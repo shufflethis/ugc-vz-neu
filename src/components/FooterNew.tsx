@@ -18,6 +18,7 @@ const FOOTER_COLUMNS = [
   {
     label: 'Für Creator',
     links: [
+      { label: 'Als Creator anmelden', href: '/creator#creator-form' },
       { label: 'Kampagnen ansehen', href: '/creator' },
       { label: 'So verdienst du', href: '/creator#so-funktionierts' },
       { label: 'UGC Creator werden', href: '/creator/ugc-creator-werden' },
@@ -68,7 +69,7 @@ export default function Footer() {
               href="/creator#creator-form"
               className="btn-press inline-flex min-h-[48px] items-center rounded-[8px] border border-white/35 px-6 text-sm font-semibold text-white hover:border-white hover:bg-white/10"
             >
-              Als Creator mitmachen
+              Als Creator anmelden
             </Link>
           </div>
         </div>

@@ -14,7 +14,7 @@ export const revalidate = 600;
 export const metadata: Metadata = {
   title: 'Für Creator: Einzelvideos verkaufen & pro 1.000 Views verdienen',
   description:
-    'Verkaufe einzelne UGC-Videos (1-Off) zum eigenen Festpreis, verdiene bei View-Kampagnen auf TikTok und Instagram oder sichere dir monatliche Retainer. Anmeldung kostenlos, 0 % Plattformgebühr.',
+    'Verkaufe einzelne UGC-Videos (1-Off) zum eigenen Festpreis, verdiene bei View-Kampagnen auf TikTok, Instagram und YouTube oder sichere dir monatliche Retainer. Anmeldung kostenlos, 0 % Plattformgebühr.',
   keywords:
     'UGC Creator werden, UGC Videos verkaufen, Geld verdienen mit Views, TikTok Creator Kampagnen, Instagram Reels Creator, UGC Creator Deutschland',
   alternates: {
@@ -110,7 +110,7 @@ export default async function CreatorPage() {
           </h1>
 
           <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-[#5C6470] sm:text-lg">
-            Nimm einzelne UGC-Aufträge (1-Off Videos zum Festpreis, auch ohne eigenes Posting) an, verdiene bei View-Kampagnen auf TikTok und Instagram oder sichere dir monatliche Retainer.
+            Nimm einzelne UGC-Aufträge (1-Off Videos zum Festpreis, auch ohne eigenes Posting) an, verdiene bei View-Kampagnen auf TikTok, Instagram und YouTube oder sichere dir monatliche Retainer.
           </p>
 
           {/* Grosse Zahl NUR aus Live-Kampagne, sonst ehrlicher Satz ohne Zahl */}
@@ -131,7 +131,7 @@ export default async function CreatorPage() {
               href="#creator-form"
               className="btn-press inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[#06458F] px-7 text-sm font-semibold text-white hover:bg-[#053673] hover:opacity-90 sm:text-base"
             >
-              <span>Kostenlos mitmachen</span>
+              <span>Jetzt als Creator anmelden</span>
               <ArrowRight size={17} aria-hidden="true" />
             </Link>
             <Link
@@ -198,7 +198,7 @@ export default async function CreatorPage() {
               [
                 'View-Kampagnen',
                 'Pro 1.000 geprüfte Views',
-                'Poste auf deinem TikTok oder Instagram und verdiene direkt an deinen Aufrufen. Der Satz pro 1.000 Views steht vorher fest.',
+                'Poste auf deinem TikTok, Instagram oder YouTube und verdiene direkt an deinen Aufrufen. Der Satz pro 1.000 Views steht vorher fest.',
               ],
               [
                 'Monats-Retainer',
@@ -221,7 +221,7 @@ export default async function CreatorPage() {
           </h2>
           <div className="mt-7 grid gap-5 md:grid-cols-3">
             {[
-              ['1. Profil anlegen', 'Mit E-Mail, Social-Handle und deinem Wunsch-Honorar für Einzelvideos bist du in zwei Minuten dabei. 0 % Gebühren.'],
+              ['1. Profil anlegen', 'Mit E-Mail, deinem TikTok-, Instagram- oder YouTube-Kanal und deinem Wunsch-Honorar bist du in zwei Minuten dabei. 0 % Gebühren.'],
               ['2. Aufträge & Kampagnen wählen', 'Du siehst vorher Festpreis pro Video, View-Satz pro 1.000 Views oder Retainer-Paket inkl. Checkliste.'],
               ['3. Liefern und 100 % kassieren', 'Video oder Beitrags-Link im Konto einreichen. Nach Freigabe bekommst du dein volles Honorar ohne Abzug.'],
             ].map(([title, copy]) => (
@@ -250,8 +250,8 @@ export default async function CreatorPage() {
               </p>
               <ul className="list-disc space-y-2 pl-5">
                 <li>Wähle bis zu 3 passende Themenbereiche statt allgemeiner Schlagworte.</li>
-                <li>Verbinde deinen aktiven TikTok- oder Instagram-Account im Konto per Bio-Code.</li>
-                <li>Hinterlege 2 bis 3 starke Beispiel-Clips mit gutem Ton und klarem Einstieg.</li>
+                <li>Verbinde deinen aktiven TikTok-, Instagram- oder YouTube-Kanal im Konto per OAuth oder Bio-Code.</li>
+                <li>Hinterlege 2 bis 3 starke Beispiel-Clips, z. B. Produktdemos, Hochkant-Clips (9:16) mit oder ohne Gesicht, Voice-over oder YouTube-Videos mit gutem Ton und klarem Einstieg.</li>
                 <li>Ergänze optional deine Stadt, falls Marken regional suchen.</li>
               </ul>
             </div>

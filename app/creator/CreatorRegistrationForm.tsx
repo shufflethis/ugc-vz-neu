@@ -9,7 +9,7 @@ import OtpInput from '../components/auth/OtpInput';
 import ResendTimer from '../components/auth/ResendTimer';
 import InlineError from '../components/auth/InlineError';
 
-type SocialPlatformChoice = 'tiktok' | 'instagram';
+type SocialPlatformChoice = 'tiktok' | 'instagram' | 'youtube';
 
 type CreatorFormState = {
   email: string;
@@ -53,6 +53,7 @@ const FORMAT_CHIPS = [
   'TikTok',
   'Instagram Reels',
   'YouTube Shorts',
+  'YouTube-Videos',
   'Produktdemo',
   'Unboxing',
   'Testimonial',
@@ -73,14 +74,31 @@ const splitLinks = (value: string) =>
 function buildSocialUrl(platform: SocialPlatformChoice, rawHandle: string): string {
   const trimmed = rawHandle.trim();
   if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed) || /^(?:www\.|tiktok\.|instagram\.)/i.test(trimmed)) {
-    return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(?:www\.|tiktok\.|instagram\.|youtube\.|youtu\.be\/)/i.test(trimmed)) {
+    return `https://${trimmed}`;
   }
   const clean = trimmed.replace(/^@+/, '').replace(/\s+/g, '');
   if (!clean) return '';
-  return platform === 'instagram'
-    ? `https://instagram.com/${clean}`
-    : `https://tiktok.com/@${clean}`;
+  if (platform === 'instagram') return `https://instagram.com/${clean}`;
+  if (platform === 'youtube') return `https://www.youtube.com/@${clean}`;
+  return `https://tiktok.com/@${clean}`;
+}
+
+function extractDisplayHandle(rawHandle: string, socialUrl: string): string {
+  const trimmed = rawHandle.trim();
+  if (trimmed && (/^https?:\/\//i.test(trimmed) || /^(?:www\.|tiktok\.|instagram\.|youtube\.|youtu\.be\/)/i.test(trimmed))) {
+    try {
+      const segments = new URL(socialUrl).pathname.split('/').filter(Boolean);
+      const segment = segments.length >= 2 && ['channel', 'c', 'user'].includes(segments[0].toLowerCase())
+        ? segments[1]
+        : segments[0];
+      if (segment) return segment.replace(/^@+/, '');
+    } catch {
+      // Fallback below
+    }
+  }
+  return trimmed.replace(/^@+/, '');
 }
 
 export default function CreatorRegistrationForm({
@@ -200,7 +218,7 @@ export default function CreatorRegistrationForm({
         return false;
       }
       if (!buildSocialUrl(form.socialPlatform, form.socialHandle)) {
-        setMessage('Bitte gib deinen TikTok- oder Instagram-Namen an.');
+        setMessage('Bitte gib deinen TikTok-, Instagram- oder YouTube-Kanal an.');
         return false;
       }
     }
@@ -234,7 +252,7 @@ export default function CreatorRegistrationForm({
     setMessage('');
     try {
       const socialUrl = buildSocialUrl(form.socialPlatform, form.socialHandle);
-      const cleanHandle = form.socialHandle.trim().replace(/^@+/, '');
+      const cleanHandle = extractDisplayHandle(form.socialHandle, socialUrl);
       const response = await fetch('/api/creators/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -419,6 +437,10 @@ export default function CreatorRegistrationForm({
             <form onSubmit={handleSubmit} noValidate>
               {/* Onboarding Progress Bar (Spec 8.10: scaleX, aria-valuenow) */}
               <div className="mb-7">
+                <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#06458F]/20 bg-white px-3 py-1 text-xs font-semibold text-[#06458F]">
+                  <span className="h-2 w-2 rounded-full bg-[#F2072A]" aria-hidden="true" />
+                  <span>Kostenlose Creator-Anmeldung · 0 % Gebühr</span>
+                </p>
                 <div className="flex items-center justify-between text-xs font-semibold text-[#5C6470]">
                   <span>Schritt {step + 1} von {STEPS.length}</span>
                   <span className="font-mono tabular-nums">{progressPct} %</span>
@@ -462,21 +484,21 @@ export default function CreatorRegistrationForm({
                   </div>
 
                   <div>
-                    <span className={labelClass}>TikTok- oder Instagram-Name *</span>
-                    <div className="mb-2.5 inline-grid grid-cols-2 rounded-full border border-[#DCE2EA] bg-white p-1">
-                      {(['tiktok', 'instagram'] as const).map((platform) => (
+                    <span className={labelClass}>TikTok-, Instagram- oder YouTube-Kanal *</span>
+                    <div className="mb-2.5 inline-grid grid-cols-3 rounded-full border border-[#DCE2EA] bg-white p-1">
+                      {(['tiktok', 'instagram', 'youtube'] as const).map((platform) => (
                         <button
                           key={platform}
                           type="button"
                           onClick={() => update('socialPlatform', platform)}
                           aria-pressed={form.socialPlatform === platform}
-                          className={`min-h-[36px] rounded-full px-4 text-xs font-semibold transition-colors ${
+                          className={`min-h-[36px] rounded-full px-3.5 text-xs font-semibold transition-colors sm:px-4 ${
                             form.socialPlatform === platform
                               ? 'bg-[#06458F] text-white'
                               : 'text-[#5C6470] hover:text-[#202124]'
                           }`}
                         >
-                          {platform === 'tiktok' ? 'TikTok' : 'Instagram'}
+                          {platform === 'tiktok' ? 'TikTok' : platform === 'instagram' ? 'Instagram' : 'YouTube'}
                         </button>
                       ))}
                     </div>
@@ -486,11 +508,17 @@ export default function CreatorRegistrationForm({
                       required
                       value={form.socialHandle}
                       onChange={(e) => update('socialHandle', e.target.value)}
-                      placeholder={form.socialPlatform === 'tiktok' ? '@dein.tiktok' : '@dein.instagram'}
+                      placeholder={
+                        form.socialPlatform === 'tiktok'
+                          ? '@dein.tiktok'
+                          : form.socialPlatform === 'instagram'
+                            ? '@dein.instagram'
+                            : '@dein.kanal oder youtube.com/@...'
+                      }
                       className={fieldClass}
                     />
                     <p className="mt-1.5 text-xs text-[#5C6470]">
-                      Direkt danach kannst du deinen Kanal im Konto per Verifizierung verbinden. Geburtsjahr und weitere Angaben sind später optional im Profil möglich.
+                      Du kannst deinen Benutzernamen oder direkt einen vollständigen Kanal-Link einfügen. Im Konto kannst du später weitere Kanäle ergänzen und verifizieren.
                     </p>
                   </div>
                 </div>
@@ -580,7 +608,7 @@ export default function CreatorRegistrationForm({
                       rows={3}
                       value={form.portfolioLinks}
                       onChange={(e) => update('portfolioLinks', e.target.value)}
-                      placeholder="Canva-, Drive-, Website- oder Video-Links (ein Link pro Zeile)"
+                      placeholder="YouTube-, Canva-, Drive-, Website- oder Video-Links (ein Link pro Zeile)"
                       className={fieldClass}
                     />
                   </div>

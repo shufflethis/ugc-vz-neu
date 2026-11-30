@@ -281,7 +281,7 @@ export default async function Home() {
             )}
 
             <p className="mt-5 max-w-xl text-base leading-7 text-white/85 sm:text-lg">
-              Mach bei Kampagnen von Marken mit, poste auf deinem TikTok oder Instagram und bekomm Geld für deine Views. Anmeldung kostenlos, 0 % Gebühr für Creator. Der Satz gehört dir.
+              Mach bei Kampagnen von Marken mit, poste auf deinem TikTok, Instagram oder YouTube und bekomm Geld für deine Views. Anmeldung kostenlos, 0 % Gebühr für Creator. Der Satz gehört dir.
             </p>
 
             <ul className="mt-6 grid gap-2.5 text-sm text-white/90 sm:grid-cols-2">
@@ -305,17 +305,17 @@ export default async function Home() {
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
-                href="/creator"
+                href="/creator#creator-form"
                 className="btn-press inline-flex min-h-[52px] items-center gap-2 rounded-[8px] bg-white px-7 text-sm font-bold text-[#06458F] hover:bg-[#F5F7FA] sm:text-base"
               >
-                <span>Kampagnen ansehen</span>
+                <span>Als Creator anmelden</span>
                 <ArrowRight size={17} aria-hidden="true" />
               </Link>
               <Link
-                href="/creator#creator-form"
+                href="/creator"
                 className="btn-press inline-flex min-h-[52px] items-center rounded-[8px] border border-white/35 px-6 text-sm font-semibold text-white hover:border-white hover:bg-white/10"
               >
-                Kostenlos mitmachen
+                Kampagnen &amp; Infos ansehen
               </Link>
             </div>
           </div>
@@ -442,10 +442,10 @@ export default async function Home() {
                 <ArrowRight size={17} aria-hidden="true" />
               </Link>
               <Link
-                href="/creator"
+                href="/creator#creator-form"
                 className="btn-press inline-flex min-h-[52px] w-full items-center justify-center rounded-[8px] border border-white/35 px-7 text-sm font-semibold text-white hover:border-white hover:bg-white/10 sm:w-auto sm:text-base"
               >
-                Ich bin Creator
+                Als Creator anmelden
               </Link>
             </div>
           </div>

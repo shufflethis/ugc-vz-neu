@@ -95,8 +95,17 @@ export default function SiteHeader() {
           })}
         </nav>
 
-        {/* Rechts: Anmelden-Dropdown + kontextabhaengiger Primary-Button + Mobile-Menu */}
+        {/* Rechts: Creator-Anmeldung + Anmelden-Dropdown + kontextabhaengiger Primary-Button + Mobile-Menu */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {!isCreatorPath && (
+            <Link
+              href="/creator#creator-form"
+              className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#F2072A]/35 bg-[#FFF5F6] px-3.5 text-sm font-semibold text-[#C90522] transition-colors hover:border-[#F2072A] hover:bg-[#FDECEF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 lg:inline-flex"
+            >
+              Creator anmelden
+            </Link>
+          )}
+
           {/* Desktop Anmelden Dropdown */}
           <div ref={loginRef} className="relative hidden md:block">
             <button
@@ -118,7 +127,7 @@ export default function SiteHeader() {
               <div
                 role="menu"
                 aria-label="Anmeldebereich wählen"
-                className="absolute right-0 top-12 w-56 rounded-[12px] border border-[#DCE2EA] bg-white p-1.5 shadow-[0_1px_2px_rgba(6,69,143,.06),0_10px_28px_rgba(32,33,36,.12)]"
+                className="absolute right-0 top-12 w-64 rounded-[12px] border border-[#DCE2EA] bg-white p-1.5 shadow-[0_1px_2px_rgba(6,69,143,.06),0_10px_28px_rgba(32,33,36,.12)]"
               >
                 <Link
                   role="menuitem"
@@ -136,7 +145,17 @@ export default function SiteHeader() {
                   className="flex flex-col rounded-[8px] px-3.5 py-2.5 text-left transition-colors hover:bg-[#F5F7FA]"
                 >
                   <span className="text-sm font-semibold text-[#06458F]">Als Creator</span>
-                  <span className="text-xs text-[#5C6470]">Profil und Kampagnen</span>
+                  <span className="text-xs text-[#5C6470]">Bestehendes Profil öffnen</span>
+                </Link>
+                <div className="my-1.5 border-t border-[#DCE2EA]" />
+                <Link
+                  role="menuitem"
+                  href="/creator#creator-form"
+                  onClick={() => setLoginOpen(false)}
+                  className="flex flex-col rounded-[8px] bg-[#FFF5F6] px-3.5 py-2.5 text-left transition-colors hover:bg-[#FDECEF]"
+                >
+                  <span className="text-sm font-semibold text-[#C90522]">Neu als Creator? Profil anlegen</span>
+                  <span className="text-xs text-[#5C6470]">Kostenlos registrieren · 0 % Gebühr</span>
                 </Link>
               </div>
             )}
@@ -180,8 +199,15 @@ export default function SiteHeader() {
                   ))}
                 </div>
                 <div className="my-2 border-t border-[#DCE2EA]" />
-                <p className="px-3.5 pb-1 pt-1 text-xs font-semibold text-[#5C6470]">Anmelden</p>
+                <p className="px-3.5 pb-1 pt-1 text-xs font-semibold text-[#5C6470]">Creator &amp; Login</p>
                 <div className="space-y-0.5">
+                  <Link
+                    href="/creator#creator-form"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex min-h-[44px] items-center rounded-[8px] bg-[#FFF5F6] px-3.5 text-sm font-semibold text-[#C90522] hover:bg-[#FDECEF]"
+                  >
+                    Als Creator anmelden (kostenlos)
+                  </Link>
                   <Link
                     href="/brand/login"
                     onClick={() => setMobileOpen(false)}
@@ -194,7 +220,7 @@ export default function SiteHeader() {
                     onClick={() => setMobileOpen(false)}
                     className="flex min-h-[44px] items-center rounded-[8px] px-3.5 text-sm font-semibold text-[#06458F] hover:bg-[#F5F7FA]"
                   >
-                    Als Creator anmelden
+                    Creator-Konto Login
                   </Link>
                 </div>
               </nav>

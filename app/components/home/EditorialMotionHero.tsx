@@ -51,7 +51,7 @@ const EDITORIAL_SPECS = [
   { label: 'Modelle', value: 'Einzelvideo (1-Off) & pro 1.000 Views' },
   { label: 'Budget-Schutz', value: 'Feste Obergrenze, kein Abo' },
   { label: 'Creator-Gebühr', value: '0 % (100 % Honorar & View-Satz)' },
-  { label: 'Formate', value: 'TikTok, Reels, Shorts & Ad-Dateien' },
+  { label: 'Formate', value: 'TikTok, Reels, YouTube & Ad-Dateien' },
 ] as const;
 
 function formatEurCentsDe(cents: number): string {
@@ -394,13 +394,17 @@ export default function EditorialMotionHero({
                 </Link>
               </div>
 
-              <div className="mt-5">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#DCE2EA] bg-[#F5F7FA] px-4 py-3">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#202124]">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#F2072A]" aria-hidden="true" />
+                  Du bist Creator? 0 % Gebühr · TikTok, Instagram &amp; YouTube
+                </span>
                 <Link
-                  href="/creator"
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#06458F] underline decoration-[#06458F]/30 underline-offset-4 transition-colors hover:text-[#053673] hover:decoration-[#F2072A]"
+                  href="/creator#creator-form"
+                  className="inline-flex items-center gap-1.5 rounded-[8px] bg-white px-3 py-1.5 text-xs font-bold text-[#06458F] shadow-sm ring-1 ring-[#DCE2EA] transition-colors hover:bg-[#06458F] hover:text-white hover:ring-[#06458F]"
                 >
-                  <span>Du bist Creator? 0 % Gebühr: Einzelvideos verkaufen &amp; Geld pro Views</span>
-                  <ArrowRight size={14} aria-hidden="true" />
+                  <span>Als Creator anmelden</span>
+                  <ArrowRight size={13} aria-hidden="true" />
                 </Link>
               </div>
 

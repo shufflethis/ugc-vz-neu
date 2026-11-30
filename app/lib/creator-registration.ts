@@ -61,7 +61,7 @@ export const normalizeWebUrls = (value: unknown, max = 8): string[] => {
 
   for (let candidate of candidates) {
     if (/^www\./i.test(candidate)) candidate = `https://${candidate}`;
-    if (/^(?:instagram|tiktok|youtube|youtu\.be|facebook|linkedin|pinterest|drive\.google)\./i.test(candidate)) {
+    if (/^(?:(?:instagram|tiktok|youtube|facebook|linkedin|pinterest|drive\.google)\.|youtu\.be\/)/i.test(candidate)) {
       candidate = `https://${candidate}`;
     }
     try {
@@ -83,6 +83,29 @@ export const normalizeWebUrls = (value: unknown, max = 8): string[] => {
   return urls;
 };
 
+export type RegistrationSocialPlatform = 'tiktok' | 'instagram' | 'youtube';
+
+/** Baut aus Plattformwahl und Handle bzw. Profil-Link eine kanonische HTTPS-URL. */
+export const buildSocialProfileUrl = (platform: string, rawHandle: string): string => {
+  const trimmed = rawHandle.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(?:www\.|tiktok\.|instagram\.|youtube\.|youtu\.be\/)/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  const clean = trimmed.replace(/^@+/, '').replace(/\s+/g, '');
+  if (!clean) return '';
+
+  switch (platform.trim().toLowerCase()) {
+    case 'instagram':
+      return `https://instagram.com/${encodeURIComponent(clean)}`;
+    case 'youtube':
+      return `https://www.youtube.com/@${encodeURIComponent(clean)}`;
+    default:
+      return `https://tiktok.com/@${encodeURIComponent(clean)}`;
+  }
+};
+
 export const socialPlatform = (url: string) => {
   const host = new URL(url).hostname.toLowerCase();
   if (host.includes('instagram')) return 'instagram';
@@ -98,7 +121,12 @@ export const socialPlatform = (url: string) => {
 
 export const socialHandle = (url: string) => {
   try {
-    return new URL(url).pathname.split('/').filter(Boolean)[0]?.replace(/^@/, '').slice(0, 120) || null;
+    const segments = new URL(url).pathname.split('/').filter(Boolean);
+    if (segments.length === 0) return null;
+    const raw = segments.length >= 2 && ['channel', 'c', 'user'].includes(segments[0].toLowerCase())
+      ? segments[1]
+      : segments[0];
+    return raw.replace(/^@/, '').slice(0, 120) || null;
   } catch {
     return null;
   }

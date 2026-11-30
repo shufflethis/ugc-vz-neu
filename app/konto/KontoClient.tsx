@@ -338,13 +338,17 @@ function LoginView({ invalid, error, noSession }: { invalid: boolean; error: boo
           )}
         </div>
 
-        <div className="mt-6 space-y-2 text-center text-xs text-[#5C6470]">
-          <p>
-            Noch kein Profil?{' '}
-            <Link href="/creator" className="font-semibold text-[#202124] underline underline-offset-2">
-              Jetzt kostenlos anlegen
+        <div className="mt-6 space-y-3 text-center text-xs text-[#5C6470]">
+          <div className="rounded-[16px] border border-[#DCE2EA] bg-white p-4 text-center shadow-[0_1px_2px_rgba(18,18,18,.04)]">
+            <p className="text-xs font-medium text-[#5C6470]">Noch kein Creator-Profil?</p>
+            <Link
+              href="/creator#creator-form"
+              className="mt-2 inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#FFF5F6] px-4 text-xs font-bold text-[#C90522] ring-1 ring-[#F2072A]/30 transition-colors hover:bg-[#FDECEF]"
+            >
+              Jetzt kostenlos als Creator anmelden →
             </Link>
-            {' · '}
+          </div>
+          <p>
             <Link href="/brand/login" className="font-semibold text-[#202124] underline underline-offset-2">
               Login für Marken
             </Link>
@@ -538,7 +542,7 @@ function EditView({
               <label className="sm:col-span-2"><span className={labelClass}>Welche Inhalte erstellst du am liebsten? *</span><textarea className={`${fieldClass} min-h-28`} value={form.preferredContent} onChange={(e) => update('preferredContent', e.target.value)} maxLength={1200} required /></label>
               <label><span className={labelClass}>Branchen / Erfahrung</span><textarea className={`${fieldClass} min-h-24`} value={form.industries} onChange={(e) => update('industries', e.target.value)} maxLength={1200} /></label>
               <label><span className={labelClass}>Preisvorstellung *</span><textarea className={`${fieldClass} min-h-24`} value={form.rateText} onChange={(e) => update('rateText', e.target.value)} maxLength={500} placeholder="z. B. Video ab 180 €" required /></label>
-              <label><span className={labelClass}>Reichweite pro Netzwerk</span><textarea className={`${fieldClass} min-h-24`} value={form.reachText} onChange={(e) => update('reachText', e.target.value)} maxLength={500} placeholder="Instagram 2.400, TikTok 5.100" /></label>
+              <label><span className={labelClass}>Reichweite pro Netzwerk</span><textarea className={`${fieldClass} min-h-24`} value={form.reachText} onChange={(e) => update('reachText', e.target.value)} maxLength={500} placeholder="Instagram 2.400, TikTok 5.100, YouTube 3.600" /></label>
               <label><span className={labelClass}>Ausrüstung</span><textarea className={`${fieldClass} min-h-24`} value={form.equipment} onChange={(e) => update('equipment', e.target.value)} maxLength={1000} /></label>
               <label><span className={labelClass}>Besondere Merkmale</span><textarea className={`${fieldClass} min-h-24`} value={form.specialTraits} onChange={(e) => update('specialTraits', e.target.value)} maxLength={1000} /></label>
               <label><span className={labelClass}>Kinder / Family-Content</span><textarea className={`${fieldClass} min-h-24`} value={form.childrenContext} onChange={(e) => update('childrenContext', e.target.value)} maxLength={700} placeholder="Optional, keine Namen nötig" /></label>
@@ -549,7 +553,7 @@ function EditView({
           <div className="mt-6 rounded-3xl border border-hairline bg-white p-6 sm:p-8 shadow-[0_24px_80px_rgba(35,22,47,0.10)]">
             <h2 className="text-xl font-bold mb-6">Links &amp; Freigabe</h2>
             <div className="space-y-5">
-              <label><span className={labelClass}>Social-Links *</span><textarea className={`${fieldClass} min-h-32`} value={form.socialLinks} onChange={(e) => update('socialLinks', e.target.value)} placeholder={'https://instagram.com/deinprofil\nhttps://tiktok.com/@deinprofil'} required /><span className="mt-2 block text-xs text-ink-soft">Ein vollständiger Link pro Zeile, maximal 8.</span></label>
+              <label><span className={labelClass}>Social-Links *</span><textarea className={`${fieldClass} min-h-32`} value={form.socialLinks} onChange={(e) => update('socialLinks', e.target.value)} placeholder={'https://instagram.com/deinprofil\nhttps://tiktok.com/@deinprofil\nhttps://youtube.com/@deinkanal'} required /><span className="mt-2 block text-xs text-ink-soft">Ein vollständiger Link pro Zeile, maximal 8.</span></label>
               <label><span className={labelClass}>Portfolio und Arbeitsproben</span><textarea className={`${fieldClass} min-h-28`} value={form.portfolioLinks} onChange={(e) => update('portfolioLinks', e.target.value)} placeholder={'Canva-, Drive-, Website- oder Video-Link\nEin Link pro Zeile'} /><span className="mt-2 block text-xs text-ink-soft">Maximal 15 Links.</span></label>
               <div className="rounded-2xl border border-hairline bg-surface p-4 text-sm leading-6 text-ink-soft">
                 <strong className="text-ink">Hinweis:</strong> UGC VZ hostet keine Dateien und nimmt aktuell nur Text- und Link-Daten an. Du kannst Videos also nicht hochladen — verlinke sie einfach (z. B. Google Drive, YouTube oder deine Website). Direkter Upload ist für die Zukunft denkbar, aktuell aber nicht möglich.

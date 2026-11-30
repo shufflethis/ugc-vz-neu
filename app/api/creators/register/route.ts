@@ -5,6 +5,7 @@ import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { buildCreatorVerificationEmail } from '@/app/lib/creator-registration-email';
 import {
   CREATOR_CONSENT_TEXT_VERSION,
+  buildSocialProfileUrl,
   normalizeImageUrl,
   normalizeWebUrls,
   socialHandle,
@@ -70,16 +71,8 @@ const normalizeSocialInput = (body: Record<string, unknown>): string[] => {
   const direct = normalizeWebUrls(body.socialLinks, 8);
   if (direct.length > 0) return direct;
 
-  const rawHandle = text(body.socialHandle, 120).replace(/^@+/, '').replace(/\s+/g, '');
-  if (!rawHandle) return [];
-  if (/^https?:\/\//i.test(rawHandle) || /^(?:www\.|tiktok\.|instagram\.)/i.test(rawHandle)) {
-    return normalizeWebUrls([rawHandle], 8);
-  }
-  const platform = text(body.socialPlatform, 20).toLowerCase() === 'instagram' ? 'instagram' : 'tiktok';
-  const built = platform === 'instagram'
-    ? `https://instagram.com/${encodeURIComponent(rawHandle)}`
-    : `https://tiktok.com/@${encodeURIComponent(rawHandle)}`;
-  return normalizeWebUrls([built], 8);
+  const built = buildSocialProfileUrl(text(body.socialPlatform, 20), text(body.socialHandle, 250));
+  return built ? normalizeWebUrls([built], 8) : [];
 };
 
 const normalizePayload = (body: Record<string, unknown>): CreatorRegistrationPayload | null => {
@@ -169,7 +162,7 @@ export async function POST(request: NextRequest) {
     if (!payload) {
       return NextResponse.json({
         success: false,
-        error: 'Bitte gib E-Mail, TikTok- oder Instagram-Name, mindestens ein Thema und Format sowie die beiden Pflicht-Einwilligungen an.',
+        error: 'Bitte gib E-Mail, TikTok-, Instagram- oder YouTube-Kanal, mindestens ein Thema und Format sowie die beiden Pflicht-Einwilligungen an.',
       }, { status: 400 });
     }
 
