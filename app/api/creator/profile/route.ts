@@ -17,6 +17,30 @@ import {
 import { tryUpdateSocialAvatar } from '@/app/lib/social-avatar';
 import { upsertCreatorSearchIndex } from '@/app/lib/search-index';
 import { queueCreatorAiAnalysis } from '@/app/lib/creator-social-analyzer';
+import { normalizeSocialHandle } from '@/app/lib/brand-workspace';
+
+const socialIdentityKey = (platform: string, url: string): string => {
+  const normalizedPlatform = platform.toLowerCase().trim();
+  if (normalizedPlatform === 'instagram' || normalizedPlatform === 'tiktok' || normalizedPlatform === 'youtube') {
+    const norm = normalizeSocialHandle(normalizedPlatform, url);
+    if (norm) return `${normalizedPlatform}:${norm.handle}`;
+  }
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const path = parsed.pathname.toLowerCase().replace(/\/+$/, '');
+    return `${normalizedPlatform}:${host}${path}`;
+  } catch {
+    return `${normalizedPlatform}:${url.trim().toLowerCase().replace(/\/+$/, '')}`;
+  }
+};
+
+const isMissingVerifiedAtError = (err: unknown): boolean => {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: string }).code;
+  const message = String((err as { message?: string }).message || '');
+  return code === '42703' || message.includes('verified_at');
+};
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -179,20 +203,97 @@ export async function POST(request: NextRequest) {
       ],
     );
 
-    // Social-Links: native Eintraege des Creators vollstaendig ersetzen.
-    // Importierte Eintraege (mit Follower-Daten) bleiben unberuehrt.
-    await sql.query(`DELETE FROM creator_social_accounts WHERE creator_id = $1 AND source = 'native'`, [creatorId]);
-    for (let index = 0; index < socialLinks.length; index += 1) {
-      const url = socialLinks[index];
+    // Social-Links diff-basiert abgleichen, damit bestehende Verifizierungen
+    // (verified_at, verification_method, verification_code, OAuth-Tokens) erhalten bleiben.
+    type ExistingSocialRow = {
+      id: string;
+      platform: string;
+      handle: string | null;
+      url: string;
+      source: string;
+      verified_at?: string | null;
+    };
+    let hasVerifiedAtColumn = true;
+    let existingSocials: ExistingSocialRow[] = [];
+    try {
+      existingSocials = (await sql.query(
+        `SELECT id, platform, handle, url, source, verified_at
+         FROM creator_social_accounts
+         WHERE creator_id = $1
+         ORDER BY verified_at DESC NULLS LAST, is_primary DESC, created_at ASC`,
+        [creatorId],
+      )) as unknown as ExistingSocialRow[];
+    } catch (err) {
+      if (!isMissingVerifiedAtError(err)) throw err;
+      hasVerifiedAtColumn = false;
+      existingSocials = (await sql.query(
+        `SELECT id, platform, handle, url, source
+         FROM creator_social_accounts
+         WHERE creator_id = $1
+         ORDER BY is_primary DESC, created_at ASC`,
+        [creatorId],
+      )) as unknown as ExistingSocialRow[];
+    }
+
+    const existingByKey = new Map<string, ExistingSocialRow>();
+    for (const row of existingSocials) {
+      const key = socialIdentityKey(String(row.platform || ''), String(row.url || ''));
+      if (!existingByKey.has(key)) {
+        existingByKey.set(key, row);
+      }
+    }
+
+    const dedupedLinks: Array<{ url: string; platform: string; key: string }> = [];
+    const seenKeys = new Set<string>();
+    for (const url of socialLinks) {
+      const platform = socialPlatform(url);
+      const key = socialIdentityKey(platform, url);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      dedupedLinks.push({ url, platform, key });
+    }
+
+    const retainedIds: string[] = [];
+    for (let index = 0; index < dedupedLinks.length; index += 1) {
+      const { url, platform, key } = dedupedLinks[index];
+      const existing = existingByKey.get(key);
+      if (existing) {
+        retainedIds.push(String(existing.id));
+        await sql.query(
+          `UPDATE creator_social_accounts SET is_primary = $2 WHERE id = $1`,
+          [existing.id, index === 0],
+        );
+      } else {
+        const [inserted] = (await sql.query(
+          `INSERT INTO creator_social_accounts (creator_id, platform, handle, url, is_primary, source)
+           VALUES ($1, $2, $3, $4, $5, 'native')
+           ON CONFLICT (creator_id, url) DO UPDATE SET
+             platform = EXCLUDED.platform,
+             handle = EXCLUDED.handle,
+             is_primary = EXCLUDED.is_primary
+           RETURNING id`,
+          [creatorId, platform, socialHandle(url), url, index === 0],
+        )) as unknown as Array<{ id: string }>;
+        if (inserted?.id) retainedIds.push(String(inserted.id));
+      }
+    }
+
+    if (hasVerifiedAtColumn) {
       await sql.query(
-        `INSERT INTO creator_social_accounts (creator_id, platform, handle, url, is_primary, source)
-         VALUES ($1, $2, $3, $4, $5, 'native')
-         ON CONFLICT (creator_id, url) DO UPDATE SET
-           platform = EXCLUDED.platform,
-           handle = EXCLUDED.handle,
-           is_primary = EXCLUDED.is_primary,
-           source = 'native'`,
-        [creatorId, socialPlatform(url), socialHandle(url), url, index === 0],
+        `DELETE FROM creator_social_accounts
+         WHERE creator_id = $1
+           AND source = 'native'
+           AND verified_at IS NULL
+           AND NOT (id = ANY($2::uuid[]))`,
+        [creatorId, retainedIds],
+      );
+    } else {
+      await sql.query(
+        `DELETE FROM creator_social_accounts
+         WHERE creator_id = $1
+           AND source = 'native'
+           AND NOT (id = ANY($2::uuid[]))`,
+        [creatorId, retainedIds],
       );
     }
 

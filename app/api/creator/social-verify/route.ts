@@ -4,13 +4,13 @@ import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { CREATOR_SESSION_COOKIE, verifySession } from '@/app/lib/creator-session';
 import { isTrustedSameOrigin } from '@/app/lib/brand-session';
 import { cleanText, listCreatorSocialConnections, normalizeSocialHandle } from '@/app/lib/brand-workspace';
+import { verifyPublicBioCode } from '@/app/lib/social-bio-verify';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 45;
 
 const ALLOWED_PLATFORMS = new Set(['instagram', 'tiktok', 'youtube']);
-const ALLOWED_HOSTS = new Set(['www.instagram.com', 'instagram.com', 'www.tiktok.com', 'tiktok.com', 'www.youtube.com', 'youtube.com']);
 
 export async function GET(request: NextRequest) {
   const creatorId = verifySession(request.cookies.get(CREATOR_SESSION_COOKIE)?.value);
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Ungültige Kanal-ID.' }, { status: 400 });
     }
     await sql.query(
-      `DELETE FROM creator_social_accounts WHERE id = $1 AND creator_id = $2`,
+      `DELETE FROM creator_social_accounts WHERE id = $1 AND creator_id = $2 AND verified_at IS NULL`,
       [accountId, creatorId],
     );
     const accounts = await listCreatorSocialConnections(sql, creatorId);
@@ -122,49 +122,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Kein offener Verifizierungscode gefunden.' }, { status: 404 });
     }
 
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(String(account.url));
-      if (parsedUrl.protocol !== 'https:' || !ALLOWED_HOSTS.has(parsedUrl.hostname.toLowerCase())) {
-        return NextResponse.json({ success: false, error: 'Profil-URL nicht zulässig.' }, { status: 400 });
-      }
-    } catch {
-      return NextResponse.json({ success: false, error: 'Ungültige Profil-URL.' }, { status: 400 });
+    const result = await verifyPublicBioCode({
+      platform: String(account.platform || ''),
+      url: String(account.url || ''),
+      handle: account.canonical_handle ? String(account.canonical_handle) : undefined,
+      code: String(account.verification_code),
+      geonodeApiKey: process.env.GEONODE_SCRAPER_API_KEY,
+    });
+
+    if (result.status === 'invalid_url') {
+      return NextResponse.json({ success: false, error: 'Profil-URL nicht zulässig.' }, { status: 400 });
     }
-
-    try {
-      const res = await fetch(parsedUrl.toString(), {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; UGC-VZ-Verify/1.0; +https://ugc-vz.de)' },
-        redirect: 'follow',
-        signal: AbortSignal.timeout(6_000),
-      });
-      const finalHost = new URL(res.url).hostname.toLowerCase();
-      if (!ALLOWED_HOSTS.has(finalHost)) {
-        return NextResponse.json({ success: false, error: 'Unerwartete Weiterleitung beim Profilabruf.' }, { status: 400 });
-      }
-      const html = (await res.text()).slice(0, 350_000);
-      const found = html.toUpperCase().includes(String(account.verification_code).toUpperCase());
-
-      if (!found) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Code „${account.verification_code}“ wurde auf der öffentlichen Profilseite noch nicht gefunden. Bitte prüfe, ob dein Profil öffentlich ist und der Code gespeichert wurde, und versuche es nach 1 Minute erneut.`,
-          },
-          { status: 422 },
-        );
-      }
-
-      await sql.query(
-        `UPDATE creator_social_accounts
-         SET verified_at = now(), verification_method = 'bio_code', last_synced_at = now()
-         WHERE id = $1`,
-        [account.id],
-      );
-
-      const accounts = await listCreatorSocialConnections(sql, creatorId);
-      return NextResponse.json({ success: true, verified: true, accounts });
-    } catch {
+    if (result.status === 'invalid_redirect') {
+      return NextResponse.json({ success: false, error: 'Unerwartete Weiterleitung beim Profilabruf.' }, { status: 400 });
+    }
+    if (result.status === 'blocked') {
       return NextResponse.json(
         {
           success: false,
@@ -173,6 +145,25 @@ export async function POST(request: NextRequest) {
         { status: 502 },
       );
     }
+    if (result.status === 'not_found') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Code „${account.verification_code}“ wurde auf der öffentlichen Profilseite noch nicht gefunden. Bitte prüfe, ob dein Profil öffentlich ist und der Code gespeichert wurde, und versuche es nach 1 Minute erneut.`,
+        },
+        { status: 422 },
+      );
+    }
+
+    await sql.query(
+      `UPDATE creator_social_accounts
+       SET verified_at = now(), verification_method = 'bio_code', last_synced_at = now()
+       WHERE id = $1`,
+      [account.id],
+    );
+
+    const accounts = await listCreatorSocialConnections(sql, creatorId);
+    return NextResponse.json({ success: true, verified: true, accounts });
   }
 
   return NextResponse.json({ success: false, error: 'Unbekannte Aktion.' }, { status: 400 });

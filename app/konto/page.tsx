@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default async function KontoPage({
   searchParams,
 }: {
-  searchParams?: { invalid?: string; error?: string; login?: string; oauth?: string };
+  searchParams?: { invalid?: string; error?: string; login?: string; oauth?: string; oauth_preview?: string };
 }) {
   const token = cookies().get(CREATOR_SESSION_COOKIE)?.value;
   const creatorId = verifySession(token);
@@ -46,7 +46,7 @@ export default async function KontoPage({
       profile={profile}
       aiProfile={aiProfile}
       socialConnections={socialConnections}
-      oauthEnabled={getSocialOAuthAvailability()}
+      oauthEnabled={getSocialOAuthAvailability({ preview: searchParams?.oauth_preview === '1' })}
       oauthStatus={searchParams?.oauth}
       loginNoSession={!profile && searchParams?.login === '1'}
     />

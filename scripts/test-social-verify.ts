@@ -1,0 +1,332 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import { NextRequest } from 'next/server';
+import { getDatabase } from '../app/lib/database';
+import { CREATOR_SESSION_COOKIE, signSession } from '../app/lib/creator-session';
+import { POST as editProfile } from '../app/api/creator/profile/route';
+import { POST as socialVerify } from '../app/api/creator/social-verify/route';
+import { verifyPublicBioCode } from '../app/lib/social-bio-verify';
+import {
+  getSocialOAuthAvailability,
+  isInstagramOAuthConfigured,
+  isInstagramOAuthPublic,
+  upsertVerifiedOAuthSocialAccount,
+} from '../app/lib/social-oauth';
+
+process.env.DATABASE_URL = 'postgres://test:test@social-verify.invalid/test';
+process.env.CREATOR_SESSION_SECRET = 'test-creator-session-secret-0123456789abcdef';
+process.env.BRAND_SESSION_SECRET = 'test-brand-session-secret-0123456789abcdef';
+process.env.SOCIAL_TOKEN_ENCRYPTION_KEY = 'test-social-token-encryption-key-0123456789abcdef';
+delete process.env.OPENROUTER_API_KEY;
+
+async function runMigrations(db: PGlite) {
+  const dir = path.join(process.cwd(), 'db/migrations');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+  for (const file of files) {
+    if (file.startsWith('020_')) continue;
+    const raw = fs.readFileSync(path.join(dir, file), 'utf8');
+    const statements = raw
+      .split(/--\s*statement-breakpoint/i)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const stmt of statements) {
+      if (/\bvector\b/i.test(stmt)) continue;
+      if (/^CREATE EXTENSION/i.test(stmt)) continue;
+      try {
+        await db.exec(stmt);
+      } catch (err) {
+        if (file.startsWith('001_') || file.startsWith('006_') || file.startsWith('017_') || file.startsWith('018_') || file.startsWith('025_')) {
+          throw err;
+        }
+      }
+    }
+  }
+}
+
+function makeProfileHtml(opts: { handle?: string; bio?: string; padBytes?: number }) {
+  const pad = 'x'.repeat(opts.padBytes ?? 0);
+  const handle = opts.handle || 'kay.thekeyproject';
+  const bio = opts.bio || 'Strip club prep. No glamour.';
+  return `<!doctype html><html><head>
+    <meta property="og:type" content="profile" />
+    <meta property="og:description" content="2,671 Followers - See Instagram photos and videos from Kay (@${handle})" />
+    <meta name="description" content="Kay (@${handle}) on Instagram: &quot;${bio}&quot;" />
+  </head><body>${pad}<div>${bio}</div></body></html>`;
+}
+
+async function main() {
+  const db = new PGlite();
+  const client = getDatabase();
+  Object.defineProperty(client, 'query', {
+    value: async (text: string, params: unknown[] = []) => (await db.query(text, params)).rows,
+  });
+
+  try {
+    await runMigrations(db);
+
+    const { rows: [creator] } = await db.query<{ id: string }>(
+      `INSERT INTO creator_profiles (id, public_id, display_name, legal_name, status)
+       VALUES (gen_random_uuid(), 'UGC-TEST0001', 'Kay', 'Kay', 'active')
+       RETURNING id`,
+    );
+    await db.query(
+      `INSERT INTO creator_private_contacts (creator_id, email) VALUES ($1, 'kay@example.test')`,
+      [creator.id],
+    );
+    const cookie = `${CREATOR_SESSION_COOKIE}=${signSession(creator.id)}`;
+
+    // 1. Bio-code verified Instagram account survives profile & portfolio edits even with URL variant
+    await db.query(
+      `INSERT INTO creator_social_accounts (
+         creator_id, platform, handle, canonical_handle, url, is_primary, source,
+         verification_method, verified_at, last_synced_at
+       ) VALUES (
+         $1, 'instagram', '@kay.thekeyproject', 'kay.thekeyproject',
+         'https://www.instagram.com/kay.thekeyproject/', true, 'native',
+         'bio_code', now(), now()
+       )`,
+      [creator.id],
+    );
+
+    const editRes = await editProfile(new NextRequest('https://ugc-vz.de/api/creator/profile', {
+      method: 'POST',
+      headers: { origin: 'https://ugc-vz.de', cookie },
+      body: JSON.stringify({
+        name: 'Kay',
+        topics: 'Lifestyle, Dance',
+        preferredContent: 'Reels',
+        rateText: 'ab 150 €',
+        socialLinks: [
+          'https://instagram.com/kay.thekeyproject',
+          'https://www.youtube.com/@Kay.TheKeyProject',
+        ],
+        portfolioLinks: ['https://www.instagram.com/reel/DgVaY88ozdZ/'],
+      }),
+    }));
+    assert.equal(editRes.status, 200, await editRes.text());
+
+    const afterBioEdit = await db.query<{
+      id: string;
+      platform: string;
+      canonical_handle: string | null;
+      url: string;
+      is_primary: boolean;
+      verification_method: string | null;
+      verified_at: string | null;
+    }>(
+      `SELECT id, platform, canonical_handle, url, is_primary, verification_method, verified_at
+       FROM creator_social_accounts
+       WHERE creator_id = $1
+       ORDER BY is_primary DESC, platform ASC`,
+      [creator.id],
+    );
+    assert.equal(afterBioEdit.rows.length, 2, 'Should have IG + YT without duplicating IG');
+    const igAfterEdit = afterBioEdit.rows.find((r) => r.platform === 'instagram')!;
+    assert.equal(igAfterEdit.is_primary, true);
+    assert.equal(igAfterEdit.canonical_handle, 'kay.thekeyproject');
+    assert.equal(igAfterEdit.verification_method, 'bio_code');
+    assert.ok(igAfterEdit.verified_at, 'verified_at must be preserved after profile edit');
+
+    // Verify action=remove refuses to delete a verified account
+    const removeVerifiedRes = await socialVerify(new NextRequest('https://ugc-vz.de/api/creator/social-verify', {
+      method: 'POST',
+      headers: { origin: 'https://ugc-vz.de', cookie },
+      body: JSON.stringify({ action: 'remove', accountId: igAfterEdit.id }),
+    }));
+    assert.equal(removeVerifiedRes.status, 200);
+    const stillThere = await db.query(
+      `SELECT id FROM creator_social_accounts WHERE id = $1`,
+      [igAfterEdit.id],
+    );
+    assert.equal(stillThere.rows.length, 1, 'remove action must not delete a verified account');
+
+    // 2. OAuth tokens preserved, unverified removed links deleted, verified accounts retained even if omitted
+    await upsertVerifiedOAuthSocialAccount(client, {
+      creatorId: creator.id,
+      platform: 'tiktok',
+      handle: 'kay.tiktok',
+      url: 'https://www.tiktok.com/@kay.tiktok',
+      providerAccountId: 'tt-provider-123',
+      followers: 12000,
+      scope: 'user.info.basic',
+      accessToken: 'secret-tiktok-access-token',
+      refreshToken: 'secret-tiktok-refresh-token',
+      expiresInSeconds: 3600,
+    });
+
+    const editOmitRes = await editProfile(new NextRequest('https://ugc-vz.de/api/creator/profile', {
+      method: 'POST',
+      headers: { origin: 'https://ugc-vz.de', cookie },
+      body: JSON.stringify({
+        name: 'Kay',
+        topics: 'Lifestyle, Dance',
+        preferredContent: 'Reels',
+        rateText: 'ab 150 €',
+        socialLinks: ['https://instagram.com/kay.thekeyproject'],
+        portfolioLinks: ['https://www.instagram.com/reel/DgVaY88ozdZ/'],
+      }),
+    }));
+    assert.equal(editOmitRes.status, 200);
+
+    const afterOmit = await db.query<{
+      platform: string;
+      verified_at: string | null;
+      provider_account_id: string | null;
+      oauth_access_token_enc: string | null;
+    }>(
+      `SELECT platform, verified_at, provider_account_id, oauth_access_token_enc
+       FROM creator_social_accounts
+       WHERE creator_id = $1`,
+      [creator.id],
+    );
+    assert.equal(afterOmit.rows.some((r) => r.platform === 'youtube'), false, 'Unverified removed YT link should be deleted');
+    const ttRow = afterOmit.rows.find((r) => r.platform === 'tiktok');
+    assert.ok(ttRow, 'Verified TikTok account must not be deleted even if omitted from stale form');
+    assert.ok(ttRow.verified_at);
+    assert.equal(ttRow.provider_account_id, 'tt-provider-123');
+    assert.ok(ttRow.oauth_access_token_enc, 'OAuth token must be preserved');
+
+    // 3. verifyPublicBioCode tests
+    // 3a. Finds code located past 350 KB (at ~500 KB)
+    const largeHtml = makeProfileHtml({ bio: 'UGCVZ-74BF6C', padBytes: 500_000 });
+    const resLarge = await verifyPublicBioCode({
+      platform: 'instagram',
+      url: 'https://www.instagram.com/kay.thekeyproject/',
+      handle: 'kay.thekeyproject',
+      code: 'UGCVZ-74BF6C',
+      fetchImpl: async () => new Response(largeHtml, { status: 200 }),
+    });
+    assert.deepEqual(resLarge, { status: 'found', via: 'direct' });
+
+    // 3b. Detects HTTP 429 and /accounts/login/ redirect as blocked (without Geonode)
+    const res429 = await verifyPublicBioCode({
+      platform: 'instagram',
+      url: 'https://www.instagram.com/kay.thekeyproject/',
+      handle: 'kay.thekeyproject',
+      code: 'UGCVZ-74BF6C',
+      fetchImpl: async () => new Response('rate limit', { status: 429 }),
+    });
+    assert.deepEqual(res429, { status: 'blocked' });
+
+    const resLoginWall = await verifyPublicBioCode({
+      platform: 'instagram',
+      url: 'https://www.instagram.com/kay.thekeyproject/',
+      handle: 'kay.thekeyproject',
+      code: 'UGCVZ-74BF6C',
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        url: 'https://www.instagram.com/accounts/login/?next=%2Fkay.thekeyproject%2F',
+        text: async () => '<html><title>Login</title></html>',
+      } as unknown as Response),
+    });
+    assert.deepEqual(resLoginWall, { status: 'blocked' });
+
+    // 3c. Falls back to Geonode when direct fetch is blocked or returns stripped HTML without code
+    const resGeonodeFoundFrom429 = await verifyPublicBioCode({
+      platform: 'instagram',
+      url: 'https://www.instagram.com/kay.thekeyproject/',
+      handle: 'kay.thekeyproject',
+      code: 'UGCVZ-3E78E3',
+      geonodeApiKey: 'geo-test-key',
+      fetchImpl: async (input) => {
+        const target = String(input);
+        if (target.includes('geonode.io')) {
+          return new Response(
+            JSON.stringify({ data: { html: makeProfileHtml({ bio: 'My bio UGCVZ-3E78E3' }) } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('blocked', { status: 429 });
+      },
+    });
+    assert.deepEqual(resGeonodeFoundFrom429, { status: 'found', via: 'geonode' });
+
+    const resGeonodeFoundFromStripped = await verifyPublicBioCode({
+      platform: 'instagram',
+      url: 'https://www.instagram.com/kay.thekeyproject/',
+      handle: 'kay.thekeyproject',
+      code: 'UGCVZ-3E78E3',
+      geonodeApiKey: 'geo-test-key',
+      fetchImpl: async (input) => {
+        const target = String(input);
+        if (target.includes('geonode.io')) {
+          return new Response(
+            JSON.stringify({ data: { html: makeProfileHtml({ bio: 'UGCVZ-3E78E3' }) } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('<html><head><title>Instagram</title></head><body></body></html>', { status: 200 });
+      },
+    });
+    assert.deepEqual(resGeonodeFoundFromStripped, { status: 'found', via: 'geonode' });
+
+    // 3d. Returns not_found via geonode when Geonode returns valid profile HTML without code
+    const resGeonodeNotFound = await verifyPublicBioCode({
+      platform: 'instagram',
+      url: 'https://www.instagram.com/kay.thekeyproject/',
+      handle: 'kay.thekeyproject',
+      code: 'UGCVZ-3E78E3',
+      geonodeApiKey: 'geo-test-key',
+      fetchImpl: async (input) => {
+        const target = String(input);
+        if (target.includes('geonode.io')) {
+          return new Response(
+            JSON.stringify({ data: { html: makeProfileHtml({ bio: 'Normal bio without code' }) } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('blocked', { status: 403 });
+      },
+    });
+    assert.deepEqual(resGeonodeNotFound, { status: 'not_found', via: 'geonode' });
+
+    // 3e. Returns blocked when both direct and Geonode fail
+    const resBothFailed = await verifyPublicBioCode({
+      platform: 'instagram',
+      url: 'https://www.instagram.com/kay.thekeyproject/',
+      handle: 'kay.thekeyproject',
+      code: 'UGCVZ-3E78E3',
+      geonodeApiKey: 'geo-test-key',
+      fetchImpl: async () => new Response('error', { status: 503 }),
+    });
+    assert.deepEqual(resBothFailed, { status: 'blocked' });
+
+    // 4. getSocialOAuthAvailability public flag tests
+    const prevAppId = process.env.INSTAGRAM_APP_ID;
+    const prevAppSecret = process.env.INSTAGRAM_APP_SECRET;
+    const prevPublic = process.env.INSTAGRAM_OAUTH_PUBLIC;
+    try {
+      process.env.INSTAGRAM_APP_ID = '123456';
+      process.env.INSTAGRAM_APP_SECRET = 'secret-value';
+      delete process.env.INSTAGRAM_OAUTH_PUBLIC;
+
+      assert.equal(isInstagramOAuthConfigured(), true);
+      assert.equal(isInstagramOAuthPublic(), false);
+      assert.equal(getSocialOAuthAvailability().instagram, false);
+      assert.equal(getSocialOAuthAvailability({ preview: true }).instagram, true);
+
+      process.env.INSTAGRAM_OAUTH_PUBLIC = 'true';
+      assert.equal(isInstagramOAuthPublic(), true);
+      assert.equal(getSocialOAuthAvailability().instagram, true);
+    } finally {
+      if (prevAppId === undefined) delete process.env.INSTAGRAM_APP_ID;
+      else process.env.INSTAGRAM_APP_ID = prevAppId;
+      if (prevAppSecret === undefined) delete process.env.INSTAGRAM_APP_SECRET;
+      else process.env.INSTAGRAM_APP_SECRET = prevAppSecret;
+      if (prevPublic === undefined) delete process.env.INSTAGRAM_OAUTH_PUBLIC;
+      else process.env.INSTAGRAM_OAUTH_PUBLIC = prevPublic;
+    }
+
+    console.log('OK: Social verification, profile edit preservation, bio-code Geonode fallback, and OAuth visibility flag');
+  } finally {
+    await db.close();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

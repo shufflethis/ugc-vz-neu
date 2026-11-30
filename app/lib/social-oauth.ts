@@ -22,12 +22,15 @@ export const isTikTokOAuthConfigured = () =>
 export const isInstagramOAuthConfigured = () =>
   Boolean(process.env.INSTAGRAM_APP_ID?.trim() && process.env.INSTAGRAM_APP_SECRET?.trim());
 
+export const isInstagramOAuthPublic = () =>
+  isInstagramOAuthConfigured() && process.env.INSTAGRAM_OAUTH_PUBLIC?.trim().toLowerCase() === 'true';
+
 export const isYouTubeApiConfigured = () =>
   Boolean(process.env.YOUTUBE_API_KEY?.trim());
 
-export const getSocialOAuthAvailability = (): SocialOAuthAvailability => ({
+export const getSocialOAuthAvailability = (options?: { preview?: boolean }): SocialOAuthAvailability => ({
   tiktok: isTikTokOAuthConfigured(),
-  instagram: isInstagramOAuthConfigured(),
+  instagram: options?.preview ? isInstagramOAuthConfigured() : isInstagramOAuthPublic(),
   youtube: isYouTubeApiConfigured(),
 });
 
