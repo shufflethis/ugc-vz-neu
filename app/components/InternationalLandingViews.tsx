@@ -543,7 +543,12 @@ export function InternationalB2bView({ locale }: { locale: IntlLocale }) {
           <h2 className="font-display text-3xl font-bold text-[#202124]">{t.searchTitle}</h2>
           <p className="mt-2 text-sm text-[#5C6470]">{t.searchSubtitle}</p>
           <div className="mt-6 rounded-[18px] border border-[#DCE2EA] bg-[#F5F7FA]/80 p-4 shadow-card sm:p-8">
-            <SearchBox initialQuery={t.searchDefaultQuery} showFeatured hideNicheChips />
+            <SearchBox
+              initialQuery={t.searchDefaultQuery}
+              initialPlatform="linkedin"
+              showFeatured
+              hideNicheChips
+            />
           </div>
         </div>
       </section>

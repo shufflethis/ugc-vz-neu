@@ -25,6 +25,7 @@ import type {
   CompensationModel,
 } from '@/app/lib/brand-workspace';
 import { detectHighRiskKeywords } from '@/app/lib/high-risk-compliance';
+import NetworkLogo from '@/app/components/NetworkLogo';
 import {
   calculateBriefingQualityScore,
   type CampaignVoiceDraft,
@@ -973,13 +974,14 @@ export default function CampaignWizard({
                       type="button"
                       aria-pressed={active}
                       onClick={() => togglePlatform(id)}
-                      className={`min-h-[40px] rounded-full border px-4 text-xs font-semibold transition-colors ${
+                      className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 text-xs font-semibold transition-colors ${
                         active
                           ? 'border-[#06458F] bg-[#06458F] text-white'
                           : 'border-[#DCE2EA] bg-white text-[#202124] hover:border-[#06458F]'
                       }`}
                     >
-                      {label}
+                      <NetworkLogo platform={id} size={15} monochrome={active} />
+                      <span>{label}</span>
                     </button>
                   );
                 })}

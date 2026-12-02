@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { CreatorCampaignItem, SubmissionStatus } from '@/app/lib/brand-workspace';
 import { trackUGCEvents } from '@/app/lib/analytics';
+import NetworkLogo from '@/app/components/NetworkLogo';
 
 const fieldClass =
   'w-full rounded-lg border border-[#DCE2EA] bg-white px-3.5 py-2.5 text-sm text-[#202124] outline-none transition focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/10';
@@ -681,14 +682,17 @@ function CampaignCard({
                     type="button"
                     aria-pressed={active}
                     onClick={() => toggleTargetPlatform(p.id)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                       active
                         ? 'border-[#06458F] bg-[#06458F] text-white'
                         : 'border-[#DCE2EA] bg-white text-[#202124] hover:border-[#06458F]'
                     }`}
                   >
-                    {active ? '✓ ' : '+ '}
-                    {p.label}
+                    <NetworkLogo platform={p.id} size={14} monochrome={active} />
+                    <span>
+                      {active ? '✓ ' : '+ '}
+                      {p.label}
+                    </span>
                   </button>
                 );
               })}

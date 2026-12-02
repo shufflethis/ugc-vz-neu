@@ -475,7 +475,7 @@ export const INTL_COPY: Record<IntlLocale, IntlDictionary> = {
         cta: 'Request Managed B2B setup',
       },
       searchTitle: 'Browse German B2B & Business creators',
-      searchSubtitle: 'Try searching by your vertical (e.g. B2B SaaS, AI, HR, Finance, Sales) and filter by LinkedIn (B2B).',
+      searchSubtitle: 'LinkedIn (B2B) is already pre-selected. Search by your vertical (e.g. B2B SaaS, AI, HR, Finance, Sales) or switch networks anytime.',
       searchDefaultQuery: 'German B2B LinkedIn creator for SaaS, AI and tech decision makers',
       faqs: [
         {
@@ -846,7 +846,7 @@ export const INTL_COPY: Record<IntlLocale, IntlDictionary> = {
         cta: '咨询全托管 B2B 方案',
       },
       searchTitle: '浏览德国 B2B 与商业领域达人',
-      searchSubtitle: '尝试输入 SaaS、AI、Tech、Finance、HR 等关键词，并勾选平台筛选“LinkedIn (B2B)”。',
+      searchSubtitle: '已为您默认预选 LinkedIn (B2B) 平台。直接输入 SaaS、AI、Tech、Finance、HR 等关键词即可搜索，也可随时切换其他平台。',
       searchDefaultQuery: 'German B2B LinkedIn creator for SaaS, AI and enterprise tech',
       faqs: [
         {

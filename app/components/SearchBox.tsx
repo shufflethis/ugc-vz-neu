@@ -16,6 +16,7 @@ import { castingLabel } from '../lib/casting';
 import CastingChips from './CastingChips';
 import CastingEvidenceList from './CastingEvidenceList';
 import CreatorAvatar from './CreatorAvatar';
+import NetworkLogo from './NetworkLogo';
 import { trackUGCEvents } from '../lib/analytics';
 import { CREATOR_COUNT_LABEL } from '../lib/creator-count';
 import { MAX_CREATORS_PER_REQUEST } from '../lib/lead-limits';
@@ -47,6 +48,8 @@ export interface SearchBoxInviteMode {
 
 interface SearchBoxProps {
   initialQuery?: string;
+  /** Optionale vorab ausgewaehlte Netzwerk-Filterung (z. B. 'linkedin' auf /b2b). */
+  initialPlatform?: 'tiktok' | 'instagram' | 'youtube' | 'linkedin';
   showFeatured?: boolean;
   /** Blendet die 11 Nischen-Chips aus (z. B. Startseite, wo Branchen bereits einmalig stehen). */
   hideNicheChips?: boolean;
@@ -55,6 +58,14 @@ interface SearchBoxProps {
   /** Eingeloggter Brand-Workspace: laedt ausgewaehlte Creator direkt in eine bestehende Kampagne ein. */
   inviteMode?: SearchBoxInviteMode;
 }
+
+const SEARCH_NETWORK_OPTIONS: Array<{ id: '' | 'tiktok' | 'instagram' | 'youtube' | 'linkedin'; label: string }> = [
+  { id: '', label: 'Alle Netzwerke' },
+  { id: 'tiktok', label: 'TikTok' },
+  { id: 'instagram', label: 'Instagram' },
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'linkedin', label: 'LinkedIn (B2B)' },
+];
 
 const understoodSummary = (analysis: SearchAnalysis | null): string => {
   if (!analysis) return '';
@@ -71,7 +82,7 @@ const understoodSummary = (analysis: SearchAnalysis | null): string => {
   ].filter(Boolean).join(' · ');
 };
 
-export default function SearchBox({ initialQuery = '', showFeatured = false, hideNicheChips = false, demoMode = false, inviteMode }: SearchBoxProps) {
+export default function SearchBox({ initialQuery = '', initialPlatform, showFeatured = false, hideNicheChips = false, demoMode = false, inviteMode }: SearchBoxProps) {
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [featuredCreators, setFeaturedCreators] = useState<SearchCreator[]>([]);
   const [featuredLoading, setFeaturedLoading] = useState(showFeatured);
@@ -108,6 +119,7 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
     lowMatchCount,
     detectedCategoryLabel,
     activeFilters,
+    setActiveFilters,
     performSearch,
     removedFilters,
     toggleCreatorSelection,
@@ -115,11 +127,12 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
     trackSearchOutreach,
     resetSearch,
     clearSelection
-  } = useSearch();
+  } = useSearch(initialPlatform ? { platform: initialPlatform } : {});
 
   const updateFilter = (patch: Partial<StructuredSearchFilters>) => {
     const nextFilters = { ...activeFilters, ...patch };
-    const effectiveQuery = submittedQuery || searchQuery.trim();
+    setActiveFilters(nextFilters);
+    const effectiveQuery = submittedQuery || (searchSubmitted ? searchQuery.trim() : '');
     if (effectiveQuery) {
       void performSearch(effectiveQuery, removedFilters, nextFilters);
     }
@@ -601,6 +614,31 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
         </div>
       </form>
 
+      {/* Netzwerk-Auswahl mit Vektor-Logos (auch vor dem Absenden sichtbar & vorauswaehlbar, z. B. LinkedIn auf /b2b) */}
+      <div className="mt-3 flex w-full flex-wrap items-center gap-2" role="group" aria-label="Netzwerk auswählen">
+        <span className="mr-0.5 text-xs font-semibold text-ink-soft">Netzwerk:</span>
+        {SEARCH_NETWORK_OPTIONS.map((opt) => {
+          const active = (activeFilters.platform || '') === opt.id;
+          return (
+            <button
+              key={opt.id || 'all'}
+              type="button"
+              aria-pressed={active}
+              disabled={isLoading}
+              onClick={() => updateFilter({ platform: opt.id || undefined })}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] disabled:opacity-50 ${
+                active
+                  ? 'border-[#06458F] bg-[#06458F] text-white shadow-[0_2px_8px_rgba(6,69,143,0.2)]'
+                  : 'border-[#DCE2EA] bg-white text-[#202124] hover:border-[#06458F] hover:text-[#06458F]'
+              }`}
+            >
+              <NetworkLogo platform={opt.id || 'all'} size={14} monochrome={active} />
+              <span>{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Privacy / KI-Hinweis – dezent unter der Eingabe */}
       <details className="mt-3 w-full text-xs leading-relaxed text-ink-soft">
         <summary className="w-fit cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-geo-violet">Wie funktioniert die KI-Suche?</summary>
@@ -710,19 +748,6 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
                 {CREATOR_TAXONOMY.map((cat) => (
                   <option key={cat.id} value={cat.id}>{cat.label}</option>
                 ))}
-              </select>
-
-              <select
-                aria-label="Plattform filtern"
-                value={activeFilters.platform || ''}
-                onChange={(e) => updateFilter({ platform: e.target.value || undefined })}
-                className="min-h-[38px] rounded-full border border-[#DCE2EA] bg-white px-3.5 text-xs font-medium text-[#202124] outline-none focus:border-[#06458F]"
-              >
-                <option value="">Alle Plattformen</option>
-                <option value="tiktok">TikTok</option>
-                <option value="instagram">Instagram</option>
-                <option value="youtube">YouTube</option>
-                <option value="linkedin">LinkedIn (B2B)</option>
               </select>
 
               <select

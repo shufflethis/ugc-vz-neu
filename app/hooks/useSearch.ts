@@ -41,7 +41,7 @@ function getOrCreateSessionSeed(): string {
   }
 }
 
-export const useSearch = () => {
+export const useSearch = (initialFilters: StructuredSearchFilters = {}) => {
   const [creators, setCreators] = useState<SearchCreator[]>([]);
   const [showingAlternatives, setShowingAlternatives] = useState(false);
   const [searchError, setSearchError] = useState('');
@@ -56,7 +56,7 @@ export const useSearch = () => {
   const [lowMatchCount, setLowMatchCount] = useState(false);
   const [detectedCategoryLabel, setDetectedCategoryLabel] = useState<string | null>(null);
   const [searchLogId, setSearchLogId] = useState<number | null>(null);
-  const [activeFilters, setActiveFilters] = useState<StructuredSearchFilters>({});
+  const [activeFilters, setActiveFilters] = useState<StructuredSearchFilters>(initialFilters);
 
   const latestRequest = useRef(0);
   const [removedFilters, setRemovedFilters] = useState<CastingFilter[]>([]);
@@ -218,6 +218,7 @@ export const useSearch = () => {
     lowMatchCount,
     detectedCategoryLabel,
     activeFilters,
+    setActiveFilters,
     performSearch,
     removedFilters,
     toggleCreatorSelection,

@@ -8,6 +8,7 @@ import { CREATOR_TAXONOMY } from '../lib/creator-taxonomy';
 import OtpInput from '../components/auth/OtpInput';
 import ResendTimer from '../components/auth/ResendTimer';
 import InlineError from '../components/auth/InlineError';
+import NetworkLogo from '../components/NetworkLogo';
 
 type SocialPlatformChoice = 'tiktok' | 'instagram' | 'youtube' | 'linkedin';
 
@@ -636,19 +637,26 @@ export default function CreatorRegistrationForm({
                           type="button"
                           onClick={() => update('socialPlatform', platform)}
                           aria-pressed={form.socialPlatform === platform}
-                          className={`min-h-[36px] rounded-full px-3.5 text-xs font-semibold transition-colors sm:px-4 ${
+                          className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors sm:px-4 ${
                             form.socialPlatform === platform
                               ? 'bg-[#06458F] text-white'
                               : 'text-[#5C6470] hover:text-[#202124]'
                           }`}
                         >
-                          {platform === 'tiktok'
-                            ? 'TikTok'
-                            : platform === 'instagram'
-                              ? 'Instagram'
-                              : platform === 'youtube'
-                                ? 'YouTube'
-                                : 'LinkedIn'}
+                          <NetworkLogo
+                            platform={platform}
+                            size={14}
+                            monochrome={form.socialPlatform === platform}
+                          />
+                          <span>
+                            {platform === 'tiktok'
+                              ? 'TikTok'
+                              : platform === 'instagram'
+                                ? 'Instagram'
+                                : platform === 'youtube'
+                                  ? 'YouTube'
+                                  : 'LinkedIn'}
+                          </span>
                         </button>
                       ))}
                     </div>

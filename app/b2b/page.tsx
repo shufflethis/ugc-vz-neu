@@ -306,13 +306,14 @@ export default function B2bLinkedinCreatorsPage() {
               Passende B2B- &amp; LinkedIn-Creator suchen
             </h2>
             <p className="mt-2 text-sm leading-6 text-[#5C6470] sm:text-base">
-              Beschreibe dein Produkt, deine Zielgruppe (z. B. HR, SaaS, FinTech, Vertrieb) und nutze bei Bedarf den Plattform-Filter „LinkedIn (B2B)“.
+              Beschreibe dein Produkt und deine Zielgruppe (z. B. HR, SaaS, FinTech, Vertrieb). Der Netzwerk-Filter „LinkedIn (B2B)“ ist bereits vorausgewählt.
             </p>
           </div>
 
           <div className="rounded-[18px] border border-[#DCE2EA] bg-[#F5F7FA]/80 p-4 shadow-card sm:p-8">
             <SearchBox
               initialQuery="B2B LinkedIn Creator für SaaS, Tech und Business in DACH"
+              initialPlatform="linkedin"
               showFeatured
               hideNicheChips
             />
