@@ -9,6 +9,7 @@ import type { SocialOAuthAvailability } from '../lib/social-oauth';
 import type { CreatorAiProfileRecord } from '../lib/creator-social-analyzer';
 import SocialVerifySection from './SocialVerifySection';
 import AiProfileReviewCard from './AiProfileReviewCard';
+import SteckbriefSettingsCard, { type KontoAutofillPatch } from './SteckbriefSettingsCard';
 import CreatorPayoutPanel from './CreatorPayoutPanel';
 import OtpInput from '@/app/components/auth/OtpInput';
 import ResendTimer from '@/app/components/auth/ResendTimer';
@@ -449,6 +450,31 @@ function EditView({
     window.location.href = '/konto';
   };
 
+  const applyAutofillPatch = (patch: KontoAutofillPatch) => {
+    setForm((current) => {
+      const mergedSocials = Array.from(
+        new Set([...splitLinks(current.socialLinks), ...(patch.socialLinks || [])]),
+      ).slice(0, 8);
+      const mergedPortfolio = Array.from(
+        new Set([...splitLinks(current.portfolioLinks), ...(patch.portfolioLinks || [])]),
+      ).slice(0, 15);
+      return {
+        ...current,
+        city: current.city || patch.city || '',
+        topics: current.topics || patch.topics || '',
+        preferredContent: current.preferredContent || patch.preferredContent || '',
+        rateText: current.rateText || patch.rateText || '',
+        equipment: current.equipment || patch.equipment || '',
+        industries: current.industries || patch.industries || '',
+        reachText: current.reachText || patch.reachText || '',
+        specialTraits: current.specialTraits || patch.specialTraits || '',
+        socialLinks: mergedSocials.join('\n'),
+        portfolioLinks: mergedPortfolio.join('\n'),
+      };
+    });
+    setSaved(false);
+  };
+
   return (
     <div className="px-4 sm:px-8 md:px-16 lg:px-24 pb-24 pt-10 sm:pt-14">
       <div className="max-w-4xl mx-auto py-10">
@@ -466,6 +492,14 @@ function EditView({
             <p className="mt-2 text-sm leading-6 text-ink-soft">Bestehende Einladungen ansehen, fehlende Angaben ergänzen und nächste Schritte fortsetzen.</p>
           </Link>
         </div>
+        <SteckbriefSettingsCard
+          profile={profile}
+          aiProfile={aiProfile}
+          socialConnections={socialConnections}
+          currentSocialLinks={splitLinks(form.socialLinks)}
+          currentPortfolioLinks={splitLinks(form.portfolioLinks)}
+          onApplyAutofill={applyAutofillPatch}
+        />
         <SocialVerifySection initialAccounts={socialConnections} oauthEnabled={oauthEnabled} oauthStatus={oauthStatus} />
         <AiProfileReviewCard initialAiProfile={aiProfile} />
         <div className="flex flex-wrap items-center justify-between gap-4 mb-8">

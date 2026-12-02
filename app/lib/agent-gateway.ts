@@ -220,47 +220,102 @@ export async function getCreator(publicId: string) {
   }
 
   const sql = getDatabase();
-  const rows = await sql.query(
-    `SELECT
-       p.public_id,
-       p.display_name,
-       p.stage_name,
-       p.city,
-       p.country_code,
-       p.gender,
-       p.topics,
-       p.industries,
-       p.preferred_content,
-       p.equipment,
-       p.special_traits,
-       p.experience_since,
-       p.rate_text,
-       p.reach_text,
-       p.total_reach,
-       p.profile_image_url,
-       COALESCE(social.accounts, '[]'::json) AS socials,
-       COALESCE(portfolio.items, '[]'::json) AS portfolio
-     FROM creator_profiles p
-     LEFT JOIN LATERAL (
-       SELECT json_agg(json_build_object(
-         'platform', a.platform,
-         'handle', a.handle,
-         'url', a.url
-       ) ORDER BY a.is_primary DESC, a.created_at) AS accounts
-       FROM creator_social_accounts a
-       WHERE a.creator_id = p.id
-     ) social ON true
-     LEFT JOIN LATERAL (
-       SELECT json_agg(f.url ORDER BY f.sort_order, f.created_at) AS items
-       FROM creator_portfolio_items f
-       WHERE f.creator_id = p.id
-     ) portfolio ON true
-     WHERE p.public_id = $1 AND p.status = 'active'
-     LIMIT 1`,
-    [publicId],
-  );
+  let row: any = null;
+  try {
+    const rows = await sql.query(
+      `SELECT
+         p.id,
+         p.public_id,
+         p.display_name,
+         p.stage_name,
+         p.city,
+         p.country_code,
+         p.gender,
+         p.topics,
+         p.industries,
+         p.preferred_content,
+         p.equipment,
+         p.special_traits,
+         p.experience_since,
+         p.rate_text,
+         p.reach_text,
+         p.total_reach,
+         p.profile_image_url,
+         p.pet_context,
+         p.children_context,
+         p.public_steckbrief_enabled,
+         p.steckbrief_motto,
+         p.steckbrief_groups,
+         COALESCE(social.accounts, '[]'::json) AS socials,
+         COALESCE(portfolio.items, '[]'::json) AS portfolio
+       FROM creator_profiles p
+       LEFT JOIN LATERAL (
+         SELECT json_agg(json_build_object(
+           'platform', a.platform,
+           'handle', a.handle,
+           'url', a.url,
+           'verified', (a.verified_at IS NOT NULL)
+         ) ORDER BY (a.verified_at IS NOT NULL) DESC, a.is_primary DESC, a.created_at) AS accounts
+         FROM creator_social_accounts a
+         WHERE a.creator_id = p.id
+       ) social ON true
+       LEFT JOIN LATERAL (
+         SELECT json_agg(f.url ORDER BY f.sort_order, f.created_at) AS items
+         FROM creator_portfolio_items f
+         WHERE f.creator_id = p.id
+       ) portfolio ON true
+       WHERE p.public_id = $1 AND p.status = 'active'
+       LIMIT 1`,
+      [publicId],
+    );
+    row = (rows as any[])[0] || null;
+  } catch (err: any) {
+    if (err?.code !== '42703') throw err;
+    const rows = await sql.query(
+      `SELECT
+         p.id,
+         p.public_id,
+         p.display_name,
+         p.stage_name,
+         p.city,
+         p.country_code,
+         p.gender,
+         p.topics,
+         p.industries,
+         p.preferred_content,
+         p.equipment,
+         p.special_traits,
+         p.experience_since,
+         p.rate_text,
+         p.reach_text,
+         p.total_reach,
+         p.profile_image_url,
+         p.pet_context,
+         p.children_context,
+         COALESCE(social.accounts, '[]'::json) AS socials,
+         COALESCE(portfolio.items, '[]'::json) AS portfolio
+       FROM creator_profiles p
+       LEFT JOIN LATERAL (
+         SELECT json_agg(json_build_object(
+           'platform', a.platform,
+           'handle', a.handle,
+           'url', a.url
+         ) ORDER BY a.is_primary DESC, a.created_at) AS accounts
+         FROM creator_social_accounts a
+         WHERE a.creator_id = p.id
+       ) social ON true
+       LEFT JOIN LATERAL (
+         SELECT json_agg(f.url ORDER BY f.sort_order, f.created_at) AS items
+         FROM creator_portfolio_items f
+         WHERE f.creator_id = p.id
+       ) portfolio ON true
+       WHERE p.public_id = $1 AND p.status = 'active'
+       LIMIT 1`,
+      [publicId],
+    );
+    row = (rows as any[])[0] || null;
+  }
 
-  const row = (rows as any[])[0];
   if (!row) {
     throw gatewayError('not_found', 'Creator-Profil nicht gefunden');
   }
@@ -271,6 +326,79 @@ export async function getCreator(publicId: string) {
   const verification = deriveVerificationLevel({
     portfolioCount: Array.isArray(portfolio) ? portfolio.length : 0,
     socialCount: Array.isArray(socials) ? socials.length : 0,
+  });
+
+  // Best-effort Steckbrief-Anreicherung (niemals private Kontaktdaten!)
+  const { deriveSteckbriefGroups } = await import('@/app/lib/creator-steckbrief');
+  const { getCategoryLabel } = await import('@/app/lib/creator-taxonomy');
+
+  let approvedSummary: string | null = null;
+  let approvedNiches: string[] = [];
+  let contentStyle: { formats: string[]; tone: string; setting: string; productionQuality: string } | null = null;
+  let categories: string[] = [];
+  let completedJobsCount = 0;
+
+  if (row.id) {
+    try {
+      const aiRows = (await sql.query(
+        `SELECT approved_summary, approved_niches, content_style
+         FROM creator_ai_profiles
+         WHERE creator_id = $1 AND status = 'approved'
+         LIMIT 1`,
+        [row.id],
+      )) as any[];
+      const ai = aiRows[0];
+      if (ai) {
+        approvedSummary = typeof ai.approved_summary === 'string' && ai.approved_summary.trim()
+          ? ai.approved_summary.trim()
+          : null;
+        approvedNiches = Array.isArray(ai.approved_niches) ? ai.approved_niches.map(String) : [];
+        if (ai.content_style && typeof ai.content_style === 'object') {
+          contentStyle = {
+            formats: Array.isArray(ai.content_style.formats) ? ai.content_style.formats.map(String) : [],
+            tone: String(ai.content_style.tone || ''),
+            setting: String(ai.content_style.setting || ''),
+            productionQuality: String(ai.content_style.productionQuality || ''),
+          };
+        }
+      }
+    } catch {
+      // optional table
+    }
+    try {
+      const catRows = (await sql.query(
+        `SELECT primary_category, secondary_categories FROM creator_profiles WHERE id = $1 LIMIT 1`,
+        [row.id],
+      )) as Array<{ primary_category?: string | null; secondary_categories?: string[] | null }>;
+      const catRow = catRows[0];
+      if (catRow) {
+        const catIds = [
+          ...(catRow.primary_category ? [catRow.primary_category] : []),
+          ...(Array.isArray(catRow.secondary_categories) ? catRow.secondary_categories : []),
+        ];
+        categories = Array.from(new Set(catIds.map((id) => getCategoryLabel(id as any)).filter(Boolean)));
+      }
+    } catch {
+      // optional columns (pre-023)
+    }
+    try {
+      const jobRows = (await sql.query(
+        `SELECT count(*)::int AS cnt FROM brand_campaign_submissions WHERE creator_id = $1 AND status = 'approved'`,
+        [row.id],
+      )) as Array<{ cnt: number }>;
+      completedJobsCount = Number(jobRows[0]?.cnt) || 0;
+    } catch {
+      // optional table
+    }
+  }
+
+  const steckbriefGroups = deriveSteckbriefGroups({
+    explicitGroups: Array.isArray(row.steckbrief_groups) ? row.steckbrief_groups.map(String) : [],
+    categories,
+    approvedNiches,
+    formats: contentStyle?.formats,
+    topics: row.topics,
+    city: row.city,
   });
 
   // Ausdruecklich nicht: legal_name, birth_year, import_key, alles aus
@@ -293,6 +421,16 @@ export async function getCreator(publicId: string) {
     reach_text: row.reach_text,
     total_reach: row.total_reach,
     profile_image_url: row.profile_image_url,
+    pet_context: row.pet_context ?? null,
+    children_context: row.children_context ?? null,
+    steckbrief_motto: row.steckbrief_motto ?? null,
+    steckbrief_groups: steckbriefGroups,
+    public_steckbrief_enabled: row.public_steckbrief_enabled === true,
+    approved_summary: approvedSummary,
+    categories,
+    content_style: contentStyle,
+    completed_jobs_count: completedJobsCount,
+    avatar_url: `/api/avatar/${encodeURIComponent(String(row.public_id))}`,
     socials,
     portfolio,
     humanVerification: { level: verification.level, name: verification.name },

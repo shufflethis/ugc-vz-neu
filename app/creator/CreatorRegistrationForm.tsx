@@ -2,14 +2,14 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Check, Mail } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, FileText, Mail, Sparkles, Upload } from 'lucide-react';
 import { trackUGCEvents } from '../lib/analytics';
 import { CREATOR_TAXONOMY } from '../lib/creator-taxonomy';
 import OtpInput from '../components/auth/OtpInput';
 import ResendTimer from '../components/auth/ResendTimer';
 import InlineError from '../components/auth/InlineError';
 
-type SocialPlatformChoice = 'tiktok' | 'instagram' | 'youtube';
+type SocialPlatformChoice = 'tiktok' | 'instagram' | 'youtube' | 'linkedin';
 
 type CreatorFormState = {
   email: string;
@@ -20,6 +20,12 @@ type CreatorFormState = {
   city: string;
   portfolioLinks: string;
   rateText: string;
+  equipment: string;
+  industries: string;
+  reachText: string;
+  specialTraits: string;
+  steckbriefMotto: string;
+  steckbriefGroups: string[];
   platformConsent: boolean;
   projectConsent: boolean;
   newsletterConsent: boolean;
@@ -37,6 +43,12 @@ const initialState: CreatorFormState = {
   city: '',
   portfolioLinks: '',
   rateText: '',
+  equipment: '',
+  industries: '',
+  reachText: '',
+  specialTraits: '',
+  steckbriefMotto: '',
+  steckbriefGroups: [],
   platformConsent: false,
   projectConsent: false,
   newsletterConsent: false,
@@ -44,9 +56,9 @@ const initialState: CreatorFormState = {
 };
 
 const STEPS = [
-  { title: "Los geht's", description: 'Deine E-Mail und dein Kanalname reichen für den Start.' },
+  { title: "Los geht's", description: 'Deine E-Mail und dein Kanalname reichen für den Start. Optional füllt unsere KI deinen Steckbrief direkt vor.' },
   { title: 'Was du machst', description: 'Wähle bis zu 3 Themen, deine Formate und optional deine Stadt.' },
-  { title: 'Fast fertig', description: 'Portfolio und Video-Preis sind optional. Danach kommt dein 6-stelliger Code.' },
+  { title: 'Fast fertig', description: 'Portfolio, Preis und Steckbrief-Motto sind optional. Danach kommt dein 6-stelliger Code.' },
 ];
 
 const FORMAT_CHIPS = [
@@ -54,6 +66,7 @@ const FORMAT_CHIPS = [
   'Instagram Reels',
   'YouTube Shorts',
   'YouTube-Videos',
+  'LinkedIn-Posts',
   'Produktdemo',
   'Unboxing',
   'Testimonial',
@@ -75,22 +88,23 @@ function buildSocialUrl(platform: SocialPlatformChoice, rawHandle: string): stri
   const trimmed = rawHandle.trim();
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (/^(?:www\.|tiktok\.|instagram\.|youtube\.|youtu\.be\/)/i.test(trimmed)) {
+  if (/^(?:www\.|tiktok\.|instagram\.|youtube\.|youtu\.be\/|linkedin\.)/i.test(trimmed)) {
     return `https://${trimmed}`;
   }
   const clean = trimmed.replace(/^@+/, '').replace(/\s+/g, '');
   if (!clean) return '';
   if (platform === 'instagram') return `https://instagram.com/${clean}`;
   if (platform === 'youtube') return `https://www.youtube.com/@${clean}`;
+  if (platform === 'linkedin') return `https://www.linkedin.com/in/${clean.replace(/^in\//i, '')}`;
   return `https://tiktok.com/@${clean}`;
 }
 
 function extractDisplayHandle(rawHandle: string, socialUrl: string): string {
   const trimmed = rawHandle.trim();
-  if (trimmed && (/^https?:\/\//i.test(trimmed) || /^(?:www\.|tiktok\.|instagram\.|youtube\.|youtu\.be\/)/i.test(trimmed))) {
+  if (trimmed && (/^https?:\/\//i.test(trimmed) || /^(?:www\.|tiktok\.|instagram\.|youtube\.|youtu\.be\/|linkedin\.)/i.test(trimmed))) {
     try {
       const segments = new URL(socialUrl).pathname.split('/').filter(Boolean);
-      const segment = segments.length >= 2 && ['channel', 'c', 'user'].includes(segments[0].toLowerCase())
+      const segment = segments.length >= 2 && ['channel', 'c', 'user', 'in'].includes(segments[0].toLowerCase())
         ? segments[1]
         : segments[0];
       if (segment) return segment.replace(/^@+/, '');
@@ -122,6 +136,11 @@ export default function CreatorRegistrationForm({
   const [shakeKey, setShakeKey] = useState(0);
   const [resendKey, setResendKey] = useState(0);
   const [message, setMessage] = useState('');
+  const [autofillConsent, setAutofillConsent] = useState(false);
+  const [autofillPdf, setAutofillPdf] = useState<File | null>(null);
+  const [autofillBusy, setAutofillBusy] = useState(false);
+  const [autofillNotice, setAutofillNotice] = useState('');
+  const [autofillExtraSocials, setAutofillExtraSocials] = useState<string[]>([]);
   const [urlFlags, setUrlFlags] = useState({ verified: false, newlyVerified: false, invalid: false, failed: false });
   const startedRef = useRef(false);
   const confirmedRef = useRef(false);
@@ -218,7 +237,7 @@ export default function CreatorRegistrationForm({
         return false;
       }
       if (!buildSocialUrl(form.socialPlatform, form.socialHandle)) {
-        setMessage('Bitte gib deinen TikTok-, Instagram- oder YouTube-Kanal an.');
+        setMessage('Bitte gib deinen TikTok-, Instagram-, YouTube- oder LinkedIn-Kanal an.');
         return false;
       }
     }
@@ -247,12 +266,131 @@ export default function CreatorRegistrationForm({
     setStep((current) => Math.min(current + 1, STEPS.length - 1));
   };
 
+  const runAiAutofill = async () => {
+    setMessage('');
+    setAutofillNotice('');
+    const currentSocialUrl = buildSocialUrl(form.socialPlatform, form.socialHandle);
+    if (!currentSocialUrl && !autofillPdf) {
+      setMessage('Gib zuerst deinen Kanal-Link an oder wähle ein PDF-Portfolio zum Auslesen aus.');
+      return;
+    }
+    if (!autofillConsent) {
+      setMessage('Bitte setze zuerst das Häkchen für die einmalige KI-Steckbrief-Analyse.');
+      return;
+    }
+
+    setAutofillBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('consent', 'true');
+      if (currentSocialUrl) fd.append('socialUrls', currentSocialUrl);
+      if (form.portfolioLinks.trim()) fd.append('portfolioUrls', form.portfolioLinks.trim());
+      if (autofillPdf) fd.append('pdf', autofillPdf);
+
+      const res = await fetch('/api/creators/autofill', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data.autofill) {
+        throw new Error(data?.error || 'Automatisches Ausfüllen hat gerade nicht geklappt.');
+      }
+
+      const ai = data.autofill as {
+        city?: string;
+        topicLabels?: string[];
+        formats?: string[];
+        rateText?: string;
+        equipment?: string;
+        industries?: string;
+        reachText?: string;
+        specialTraits?: string;
+        steckbriefMotto?: string;
+        steckbriefGroups?: string[];
+        detectedSocialUrls?: string[];
+        detectedPortfolioUrls?: string[];
+      };
+
+      const detectedSocials = Array.isArray(ai.detectedSocialUrls) ? ai.detectedSocialUrls : [];
+      if (detectedSocials.length > 0) {
+        setAutofillExtraSocials(detectedSocials);
+      }
+
+      setForm((current) => {
+        let nextPlatform = current.socialPlatform;
+        let nextHandle = current.socialHandle;
+        if (!nextHandle.trim() && detectedSocials[0]) {
+          const firstUrl = detectedSocials[0];
+          nextHandle = firstUrl;
+          if (/instagram/i.test(firstUrl)) nextPlatform = 'instagram';
+          else if (/youtube|youtu\.be/i.test(firstUrl)) nextPlatform = 'youtube';
+          else if (/linkedin/i.test(firstUrl)) nextPlatform = 'linkedin';
+          else nextPlatform = 'tiktok';
+        }
+
+        const mergedPortfolio = Array.from(
+          new Set([
+            ...splitLinks(current.portfolioLinks),
+            ...(Array.isArray(ai.detectedPortfolioUrls) ? ai.detectedPortfolioUrls : []),
+          ]),
+        ).slice(0, 15);
+
+        return {
+          ...current,
+          socialPlatform: nextPlatform,
+          socialHandle: nextHandle,
+          selectedTopics:
+            Array.isArray(ai.topicLabels) && ai.topicLabels.length > 0
+              ? ai.topicLabels.slice(0, 3)
+              : current.selectedTopics,
+          selectedFormats:
+            Array.isArray(ai.formats) && ai.formats.length > 0
+              ? ai.formats.filter((f) => FORMAT_CHIPS.includes(f))
+              : current.selectedFormats,
+          city: ai.city || current.city,
+          rateText: ai.rateText || current.rateText,
+          equipment: ai.equipment || current.equipment,
+          industries: ai.industries || current.industries,
+          reachText: ai.reachText || current.reachText,
+          specialTraits: ai.specialTraits || current.specialTraits,
+          steckbriefMotto: ai.steckbriefMotto || current.steckbriefMotto,
+          steckbriefGroups:
+            Array.isArray(ai.steckbriefGroups) && ai.steckbriefGroups.length > 0
+              ? ai.steckbriefGroups.slice(0, 8)
+              : current.steckbriefGroups,
+          portfolioLinks: mergedPortfolio.join('\n'),
+        };
+      });
+
+      const summaryParts = [
+        ai.topicLabels?.length ? `${ai.topicLabels.length} Themen` : '',
+        ai.formats?.length ? `${ai.formats.length} Formate` : '',
+        ai.steckbriefGroups?.length ? `${ai.steckbriefGroups.length} Gruppen` : '',
+        ai.city ? `Stadt ${ai.city}` : '',
+        ai.rateText ? 'Richtpreis' : '',
+      ].filter(Boolean);
+
+      setAutofillNotice(
+        summaryParts.length > 0
+          ? `Steckbrief vorbefüllt (${summaryParts.join(', ')}). Prüfe kurz die nächsten Schritte und passe alles nach Wunsch an.`
+          : 'Links ausgelesen und übernommen. Prüfe jetzt kurz die nächsten Schritte.',
+      );
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Automatisches Ausfüllen fehlgeschlagen.');
+    } finally {
+      setAutofillBusy(false);
+    }
+  };
+
   const sendRegistration = async () => {
     setSubmitting(true);
     setMessage('');
     try {
       const socialUrl = buildSocialUrl(form.socialPlatform, form.socialHandle);
       const cleanHandle = extractDisplayHandle(form.socialHandle, socialUrl);
+      const mergedSocialLinks = Array.from(
+        new Set([socialUrl, ...autofillExtraSocials].filter(Boolean)),
+      ).slice(0, 8);
       const response = await fetch('/api/creators/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -262,12 +400,18 @@ export default function CreatorRegistrationForm({
           email: form.email.trim(),
           socialPlatform: form.socialPlatform,
           socialHandle: form.socialHandle.trim(),
-          socialLinks: socialUrl ? [socialUrl] : [],
+          socialLinks: mergedSocialLinks,
           topics: form.selectedTopics.join(', '),
           preferredContent: form.selectedFormats.join(', '),
           city: form.city.trim(),
           portfolioLinks: splitLinks(form.portfolioLinks),
           rateText: form.rateText.trim(),
+          equipment: form.equipment.trim(),
+          industries: form.industries.trim(),
+          reachText: form.reachText.trim(),
+          specialTraits: form.specialTraits.trim(),
+          steckbriefMotto: form.steckbriefMotto.trim(),
+          steckbriefGroups: form.steckbriefGroups,
           platformConsent: form.platformConsent,
           projectConsent: form.projectConsent,
           newsletterConsent: form.newsletterConsent,
@@ -484,9 +628,9 @@ export default function CreatorRegistrationForm({
                   </div>
 
                   <div>
-                    <span className={labelClass}>TikTok-, Instagram- oder YouTube-Kanal *</span>
-                    <div className="mb-2.5 inline-grid grid-cols-3 rounded-full border border-[#DCE2EA] bg-white p-1">
-                      {(['tiktok', 'instagram', 'youtube'] as const).map((platform) => (
+                    <span className={labelClass}>TikTok-, Instagram-, YouTube- oder LinkedIn-Kanal *</span>
+                    <div className="mb-2.5 inline-grid grid-cols-2 gap-1 rounded-2xl border border-[#DCE2EA] bg-white p-1 sm:grid-cols-4 sm:rounded-full">
+                      {(['tiktok', 'instagram', 'youtube', 'linkedin'] as const).map((platform) => (
                         <button
                           key={platform}
                           type="button"
@@ -498,7 +642,13 @@ export default function CreatorRegistrationForm({
                               : 'text-[#5C6470] hover:text-[#202124]'
                           }`}
                         >
-                          {platform === 'tiktok' ? 'TikTok' : platform === 'instagram' ? 'Instagram' : 'YouTube'}
+                          {platform === 'tiktok'
+                            ? 'TikTok'
+                            : platform === 'instagram'
+                              ? 'Instagram'
+                              : platform === 'youtube'
+                                ? 'YouTube'
+                                : 'LinkedIn'}
                         </button>
                       ))}
                     </div>
@@ -513,13 +663,93 @@ export default function CreatorRegistrationForm({
                           ? '@dein.tiktok'
                           : form.socialPlatform === 'instagram'
                             ? '@dein.instagram'
-                            : '@dein.kanal oder youtube.com/@...'
+                            : form.socialPlatform === 'linkedin'
+                              ? 'linkedin.com/in/dein-profil'
+                              : '@dein.kanal oder youtube.com/@...'
                       }
                       className={fieldClass}
                     />
                     <p className="mt-1.5 text-xs text-[#5C6470]">
                       Du kannst deinen Benutzernamen oder direkt einen vollständigen Kanal-Link einfügen. Im Konto kannst du später weitere Kanäle ergänzen und verifizieren.
                     </p>
+                  </div>
+
+                  {/* Optionaler KI-Steckbrief Auto-Fill aus Social-Link oder PDF-Media-Kit */}
+                  <div className="rounded-[16px] border border-[#06458F]/20 bg-white p-4 sm:p-5">
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EBF2FA] text-[#06458F]">
+                        <Sparkles size={16} aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-bold text-[#202124]">
+                          Optional: Steckbrief automatisch per KI ausfüllen
+                        </p>
+                        <p className="mt-0.5 text-xs leading-5 text-[#5C6470]">
+                          Lies deinen Kanal-Link oder dein PDF-Portfolio einmalig aus. Themen, Formate, Gruppen und Richtpreis werden direkt für deinen UGC VZ Steckbrief vorbefüllt.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
+                      <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[#06458F]/40 bg-[#F5F7FA] px-3.5 text-xs font-semibold text-[#06458F] transition-colors hover:bg-[#EBF2FA]">
+                        <Upload size={14} aria-hidden="true" />
+                        <span>{autofillPdf ? 'Anderes PDF wählen' : 'PDF-Portfolio hochladen (optional, max. 6 MB)'}</span>
+                        <input
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          className="sr-only"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0] || null;
+                            setAutofillPdf(file);
+                            setAutofillNotice('');
+                          }}
+                        />
+                      </label>
+                      {autofillPdf && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EBF2FA] px-3 py-1 text-xs font-semibold text-[#06458F]">
+                          <FileText size={13} aria-hidden="true" />
+                          <span className="max-w-[200px] truncate">{autofillPdf.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => setAutofillPdf(null)}
+                            className="ml-1 text-[#D10523] hover:underline"
+                            aria-label="PDF entfernen"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )}
+                    </div>
+
+                    <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-[#5C6470]">
+                      <input
+                        type="checkbox"
+                        checked={autofillConsent}
+                        onChange={(e) => setAutofillConsent(e.target.checked)}
+                        className="mt-1 h-4 w-4 accent-[#06458F]"
+                      />
+                      <span>
+                        Einverstanden: Meine verlinkte öffentliche Profilseite bzw. das hochgeladene PDF darf einmalig per KI für den Steckbrief-Entwurf ausgelesen werden. Das PDF wird danach nicht gespeichert.
+                      </span>
+                    </label>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={autofillBusy}
+                        onClick={runAiAutofill}
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#06458F] px-4 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-60"
+                      >
+                        <Sparkles size={14} aria-hidden="true" />
+                        <span>{autofillBusy ? 'Steckbrief wird ausgelesen...' : 'Steckbrief automatisch ausfüllen'}</span>
+                      </button>
+                    </div>
+
+                    {autofillNotice && (
+                      <p role="status" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
+                        {autofillNotice}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
@@ -626,6 +856,53 @@ export default function CreatorRegistrationForm({
                       className={fieldClass}
                     />
                   </div>
+
+                  <div>
+                    <label htmlFor="creator-motto" className={labelClass}>
+                      Steckbrief-Motto (optional)
+                    </label>
+                    <input
+                      id="creator-motto"
+                      type="text"
+                      maxLength={140}
+                      value={form.steckbriefMotto}
+                      onChange={(e) => update('steckbriefMotto', e.target.value)}
+                      placeholder="z. B. Ehrliche Produktdemos ohne Werbesprech"
+                      className={fieldClass}
+                    />
+                  </div>
+
+                  {form.steckbriefGroups.length > 0 && (
+                    <div className="rounded-[12px] border border-[#DCE2EA] bg-white p-3.5">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">
+                        Vorgeschlagene Steckbrief-Gruppen
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {form.steckbriefGroups.map((group) => (
+                          <span
+                            key={group}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1 text-xs font-semibold text-[#202124]"
+                          >
+                            <span className="text-[#F2072A]">#</span>
+                            {group}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setForm((current) => ({
+                                  ...current,
+                                  steckbriefGroups: current.steckbriefGroups.filter((item) => item !== group),
+                                }))
+                              }
+                              className="ml-1 text-[#5C6470] hover:text-[#D10523]"
+                              aria-label={`Gruppe ${group} entfernen`}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-3 rounded-[16px] border border-[#DCE2EA] bg-white p-4">
                     <label className="flex cursor-pointer items-start gap-3">

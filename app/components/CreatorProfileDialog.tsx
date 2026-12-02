@@ -2,11 +2,19 @@
 
 import { Dialog } from '@headlessui/react';
 import { useEffect, useRef, useState } from 'react';
-import { humanizeCreatorText, humanizePriceText, safePortfolioUrl, type PublicCreatorProfile, type SearchCreator } from '../lib/creator-public';
+import type { PublicCreatorProfile, SearchCreator } from '../lib/creator-public';
+import CreatorSteckbrief from './CreatorSteckbrief';
 
-export default function CreatorProfileDialog({ creator, selected, onClose, onSelect }: {
+export default function CreatorProfileDialog({
+  creator,
+  selected,
+  alreadyInvited = false,
+  onClose,
+  onSelect,
+}: {
   creator: SearchCreator;
   selected: boolean;
+  alreadyInvited?: boolean;
   onClose: () => void;
   onSelect: () => void;
 }) {
@@ -21,63 +29,98 @@ export default function CreatorProfileDialog({ creator, selected, onClose, onSel
     setProfile(null);
     async function load() {
       try {
-        const response = await fetch(`/api/v1/creators/${encodeURIComponent(creator.id)}`, { signal: controller.signal });
+        const response = await fetch(`/api/v1/creators/${encodeURIComponent(creator.id)}`, {
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error('profile_unavailable');
         const data: PublicCreatorProfile = await response.json();
         if (data.public_id !== creator.id) throw new Error('profile_mismatch');
         if (!controller.signal.aborted) setProfile(data);
       } catch {
-        if (!controller.signal.aborted) setError('Das Profil konnte gerade nicht geladen werden. Bitte versuche es erneut.');
+        if (!controller.signal.aborted) {
+          setError('Der Steckbrief konnte gerade nicht geladen werden. Bitte versuche es erneut.');
+        }
       }
     }
     void load();
     return () => controller.abort();
   }, [creator.id, attempt]);
 
-  const portfolio = (profile?.portfolio || []).map(safePortfolioUrl).filter((url): url is string => Boolean(url));
-  const socials = (profile?.socials || []).filter((social) => safePortfolioUrl(social.url));
-
   return (
     <Dialog open onClose={onClose} initialFocus={closeRef} className="relative z-[70]">
-      <div className="fixed inset-0 bg-ink/60 backdrop-blur-sm" aria-hidden="true" />
+      <div className="fixed inset-0 bg-[#062A59]/60 backdrop-blur-sm" aria-hidden="true" />
       <div className="fixed inset-0 overflow-y-auto p-3 sm:p-6">
         <div className="flex min-h-full items-center justify-center">
-          <Dialog.Panel className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl sm:p-8">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold text-geo-violet">Creator-Profil</p>
-                <Dialog.Title className="mt-1 text-2xl font-bold text-ink">{profile?.display_name || creator.name}</Dialog.Title>
-              </div>
-              <button ref={closeRef} type="button" onClick={onClose} className="rounded-lg border border-hairline px-3 py-2 text-ink focus-visible:ring-2 focus-visible:ring-geo-violet">Schließen</button>
-            </div>
-            <Dialog.Description className="mt-3 text-sm leading-6 text-ink-soft">
-              Schau dir Angebot und Arbeitsproben an. Deine bisherige Auswahl bleibt erhalten.
+          <Dialog.Panel className="w-full max-w-4xl">
+            <Dialog.Title className="sr-only">
+              Steckbrief von {profile?.display_name || creator.name}
+            </Dialog.Title>
+            <Dialog.Description className="sr-only">
+              Creator-Steckbrief mit Themen, Arbeitsproben, Kanälen und Gruppen auf UGC VZ.
             </Dialog.Description>
-            {!profile && !error && <p role="status" className="py-10 text-ink-soft">Profil wird geladen …</p>}
-            {error && <div className="my-6 rounded-xl bg-amber-50 p-4"><p role="alert">{error}</p><button type="button" onClick={() => setAttempt((value) => value + 1)} className="mt-3 rounded-lg border border-hairline px-4 py-2">Erneut versuchen</button></div>}
-            {profile && <>
-              <dl className="my-6 grid gap-4 sm:grid-cols-2">
-                {[
-                  ['Stadt / Region', profile.city],
-                  ['Themen', profile.topics],
-                  ['Content-Formate', profile.preferred_content],
-                  ['Preisvorstellung', humanizePriceText(profile.rate_text) || 'Auf Anfrage'],
-                  ['Equipment', profile.equipment],
-                ].map(([label, value]) => <div key={label} className="min-w-0 rounded-xl bg-surface p-4"><dt className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{label}</dt><dd className="mt-2 whitespace-pre-line break-words text-sm text-ink">{label === 'Preisvorstellung' ? value : (humanizeCreatorText(value) || 'Nicht angegeben')}</dd></div>)}
-              </dl>
-              <section aria-labelledby="creator-portfolio-title">
-                <h3 id="creator-portfolio-title" className="text-lg font-semibold text-ink">Portfolio & Arbeitsproben</h3>
-                {portfolio.length ? <ul className="mt-3 space-y-2">{portfolio.map((url, index) => <li key={`${url}-${index}`}><a href={url} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-hairline p-3 text-geo-violet hover:bg-surface focus-visible:ring-2 focus-visible:ring-geo-violet">Arbeitsprobe {index + 1} ansehen <span className="block break-all text-xs text-ink-soft">{new URL(url).hostname} · öffnet in einem neuen Tab</span></a></li>)}</ul> : <p className="mt-2 text-sm text-ink-soft">Noch keine öffentlichen Arbeitsproben hinterlegt.</p>}
-              </section>
-              {socials.length > 0 && <section className="mt-6" aria-labelledby="creator-socials-title"><h3 id="creator-socials-title" className="text-lg font-semibold text-ink">Social-Profile</h3><div className="mt-3 flex flex-wrap gap-2">{socials.map((social, index) => <a key={`${social.url}-${index}`} href={safePortfolioUrl(social.url)!} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-hairline px-3 py-2 text-sm text-geo-violet focus-visible:ring-2 focus-visible:ring-geo-violet">{social.platform || 'Social-Profil'} ↗</a>)}</div></section>}
-              <p className="mt-6 rounded-xl bg-surface p-4 text-xs leading-5 text-ink-soft">
-                {profile.humanVerification?.level === 1 ? 'Portfolio- und Social-Links sind hinterlegt.' : 'Die Angaben stammen vom Creator selbst.'} Das ist keine Identitäts- oder Qualitätsprüfung. Honorar, Verfügbarkeit und Nutzungsrechte vereinbarst du direkt mit dem Creator.
-              </p>
-            </>}
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <button type="button" aria-pressed={selected} onClick={onSelect} className="rounded-xl bg-geo-violet px-5 py-3 font-semibold text-white focus-visible:ring-2 focus-visible:ring-geo-violet focus-visible:ring-offset-2">{selected ? 'Aus Auswahl entfernen' : 'Zur Auswahl hinzufügen'}</button>
-              <button type="button" onClick={onClose} className="rounded-xl border border-hairline px-5 py-3 text-ink focus-visible:ring-2 focus-visible:ring-geo-violet">Zurück zu den Ergebnissen</button>
-            </div>
+
+            {!profile && !error && (
+              <div className="rounded-[18px] border border-[#DCE2EA] bg-white p-8 shadow-2xl">
+                <div className="flex items-center justify-between">
+                  <p role="status" className="text-sm font-medium text-[#5C6470]">
+                    Steckbrief von {creator.name} wird geladen …
+                  </p>
+                  <button
+                    ref={closeRef}
+                    type="button"
+                    onClick={onClose}
+                    className="rounded-lg border border-[#DCE2EA] px-3 py-1.5 text-xs font-semibold text-[#202124]"
+                  >
+                    Schließen
+                  </button>
+                </div>
+                <div className="mt-6 grid gap-5 lg:grid-cols-12">
+                  <div className="aspect-[4/5] rounded-[12px] bg-[#F5F7FA] animate-pulse lg:col-span-4" />
+                  <div className="space-y-3 lg:col-span-8">
+                    <div className="h-8 w-2/3 rounded-lg bg-[#F5F7FA] animate-pulse" />
+                    <div className="h-32 rounded-[12px] bg-[#F5F7FA] animate-pulse" />
+                    <div className="h-24 rounded-[12px] bg-[#F5F7FA] animate-pulse" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div className="rounded-[18px] border border-[#DCE2EA] bg-white p-6 shadow-2xl">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-[#202124]">
+                  <p role="alert">{error}</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAttempt((value) => value + 1)}
+                      className="rounded-lg bg-[#06458F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#053673]"
+                    >
+                      Erneut versuchen
+                    </button>
+                    <button
+                      ref={closeRef}
+                      type="button"
+                      onClick={onClose}
+                      className="rounded-lg border border-[#DCE2EA] bg-white px-4 py-2 text-xs font-semibold text-[#202124]"
+                    >
+                      Schließen
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {profile && (
+              <CreatorSteckbrief
+                profile={profile}
+                mode="modal"
+                selected={selected}
+                alreadyInvited={alreadyInvited}
+                onNudge={onSelect}
+                onClose={onClose}
+                closeButtonRef={closeRef}
+              />
+            )}
           </Dialog.Panel>
         </div>
       </div>

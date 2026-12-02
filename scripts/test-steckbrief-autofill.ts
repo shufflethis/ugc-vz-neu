@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import zlib from 'node:zlib';
+import { PGlite } from '@electric-sql/pglite';
+import { NextRequest } from 'next/server';
+import { getDatabase } from '../app/lib/database';
+import { signSession, CREATOR_SESSION_COOKIE } from '../app/lib/creator-session';
+import {
+  deriveSteckbriefGroups,
+  loadPublicSteckbrief,
+  normalizeSteckbriefGroups,
+} from '../app/lib/creator-steckbrief';
+import { extractPdfSignals, isPdfBuffer } from '../app/lib/pdf-extract';
+import { autofillCreatorSteckbrief } from '../app/lib/creator-autofill';
+import { POST as postCreatorSteckbrief } from '../app/api/creator/steckbrief/route';
+import { POST as postCreatorAutofill } from '../app/api/creators/autofill/route';
+
+function buildSyntheticPdf(textLines: string[], uriLinks: string[]): Buffer {
+  const streamText = [
+    'BT',
+    '/F1 12 Tf',
+    ...textLines.map((line) => `(${line.replace(/[()\\]/g, '')}) Tj`),
+    'ET',
+  ].join('\n');
+  const compressed = zlib.deflateSync(Buffer.from(streamText, 'latin1'));
+  const uriAnnotations = uriLinks.map((u, idx) => `${idx + 10} 0 obj\n<< /Type /Annot /Subtype /Link /A << /S /URI /URI (${u}) >> >>\nendobj`).join('\n');
+
+  const header = Buffer.from(
+    `%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nendobj\n2 0 obj\n<< /Filter /FlateDecode /Length ${compressed.length} >>\nstream\n`,
+    'latin1',
+  );
+  const footer = Buffer.from(`\nendstream\nendobj\n${uriAnnotations}\n%%EOF`, 'latin1');
+  return Buffer.concat([header, compressed, footer]);
+}
+
+async function main() {
+  // 1. Unit tests for PDF extraction & deterministic Steckbrief Auto-Fill
+  const syntheticPdf = buildSyntheticPdf(
+    [
+      'Media Kit Anna Beauty Skincare Creator aus Berlin',
+      'TikTok und Instagram Reels Produktdemo Unboxing',
+      'Honorar ab 250 EUR pro Video',
+      'Kontakt privat: anna.privat@example.org',
+    ],
+    ['https://www.tiktok.com/@annaskincare', 'https://canva.site/anna-portfolio'],
+  );
+
+  assert.equal(isPdfBuffer(syntheticPdf), true, 'Valid PDF header must be recognized');
+  assert.equal(isPdfBuffer(Buffer.from('not a pdf file')), false, 'Non-PDF bytes must be rejected');
+
+  const pdfSignals = extractPdfSignals(syntheticPdf);
+  assert.ok(pdfSignals.text.includes('Skincare'), 'FlateDecode PDF text must be extracted');
+  assert.equal(
+    pdfSignals.text.includes('anna.privat@example.org'),
+    false,
+    'Private email addresses must be stripped from PDF text',
+  );
+  assert.ok(
+    pdfSignals.urls.includes('https://www.tiktok.com/@annaskincare'),
+    'Clickable /URI social links must be extracted from PDF',
+  );
+  assert.ok(
+    pdfSignals.urls.includes('https://canva.site/anna-portfolio'),
+    'Clickable /URI portfolio links must be extracted from PDF',
+  );
+
+  const autofill = await autofillCreatorSteckbrief({
+    pdfBuffer: syntheticPdf,
+    pdfFilename: 'anna-mediakit.pdf',
+    skipNetwork: true,
+    skipAi: true,
+  });
+  assert.ok(autofill.categoryIds.includes('beauty_pflege'), 'Skincare PDF must classify into beauty_pflege');
+  assert.ok(autofill.formats.includes('TikTok'), 'TikTok format must be detected');
+  assert.ok(autofill.formats.includes('Unboxing'), 'Unboxing format must be detected');
+  assert.equal(autofill.rateText, 'Ab 250 €', 'Rate from PDF must be extracted cleanly');
+  assert.ok(autofill.detectedSocialUrls.includes('https://www.tiktok.com/@annaskincare'));
+  assert.ok(autofill.detectedPortfolioUrls.includes('https://canva.site/anna-portfolio'));
+
+  // 2. Group normalization & fallback derivation
+  assert.deepEqual(normalizeSteckbriefGroups(['Beauty', 'beauty', '  Talking Head  ', 'x']), ['Beauty', 'Talking Head']);
+  const derived = deriveSteckbriefGroups({
+    categories: ['Beauty & Pflege'],
+    formats: ['talking_head'],
+    city: 'Berlin',
+  });
+  assert.ok(derived.includes('Beauty & Pflege'));
+  assert.ok(derived.includes('Talking Head'));
+  assert.ok(derived.includes('Creator aus Berlin'));
+
+  // 3. API security guards on /api/creators/autofill
+  const crossSiteAutofill = await postCreatorAutofill(
+    new NextRequest('https://ugc-vz.de/api/creators/autofill', {
+      method: 'POST',
+      headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
+    }),
+  );
+  assert.equal(crossSiteAutofill.status, 401);
+
+  const noConsentAutofill = await postCreatorAutofill(
+    new NextRequest('https://ugc-vz.de/api/creators/autofill', {
+      method: 'POST',
+      headers: { origin: 'https://ugc-vz.de', 'content-type': 'application/json' },
+      body: JSON.stringify({ consent: false, socialUrls: ['https://tiktok.com/@test'] }),
+    }),
+  );
+  assert.equal(noConsentAutofill.status, 403, 'Autofill must require explicit opt-in consent');
+
+  // 4. Full PGlite integration tests for Migration 028 + Opt-in /c/[publicId] + /api/creator/steckbrief
+  process.env.DATABASE_URL = 'postgres://test:test@steckbrief.invalid/test';
+  process.env.CREATOR_SESSION_SECRET = 'local-test-secret-for-steckbrief-tests';
+
+  const db = new PGlite();
+  const client = getDatabase();
+  Object.defineProperty(client, 'query', {
+    value: async (sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows,
+  });
+
+  try {
+    for (const migration of [
+      '001_creator_platform',
+      '002_creator_registration',
+      '012_search_log',
+      '017_brand_workspace',
+      '018_campaign_tkp_platforms_and_oauth',
+      '021_creator_ai_profiles',
+      '023_creator_taxonomy_and_consent',
+      '028_creator_steckbrief',
+    ]) {
+      const sqlText = await readFile(`db/migrations/${migration}.sql`, 'utf8');
+      const cleaned = sqlText.replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', '');
+      await db.exec(cleaned);
+    }
+
+    await db.exec(`
+      INSERT INTO creator_profiles (id, public_id, display_name, legal_name, city, topics, preferred_content, rate_text, status)
+      VALUES (gen_random_uuid(), 'UGC-AAAA111122', 'Mina Creates', 'Mina Geheimname', 'Hamburg', 'Skincare, Beauty', 'TikTok, Unboxing', 'Ab 220 €', 'active');
+    `);
+    const { rows: [creator] } = await db.query<{ id: string }>(
+      "SELECT id FROM creator_profiles WHERE public_id = 'UGC-AAAA111122'",
+    );
+    await db.query(
+      `INSERT INTO creator_private_contacts (creator_id, email) VALUES ($1, 'mina.geheim@example.test')`,
+      [creator.id],
+    );
+    await db.query(
+      `INSERT INTO creator_social_accounts (creator_id, platform, handle, url, is_primary, source, verified_at)
+       VALUES ($1, 'tiktok', 'minacreates', 'https://tiktok.com/@minacreates', true, 'native', now())`,
+      [creator.id],
+    );
+
+    // Default MUST be opt-in OFF (not public per se!)
+    const beforeOptIn = await loadPublicSteckbrief('UGC-AAAA111122', { requirePublicOptIn: true });
+    assert.equal(beforeOptIn, null, 'Public Steckbrief page must remain disabled until creator opts in');
+
+    // Internal modal view (without requirePublicOptIn) works for active search profiles
+    const modalView = await loadPublicSteckbrief('UGC-AAAA111122', { requirePublicOptIn: false });
+    assert.ok(modalView, 'Steckbrief data must load for directory modal');
+    assert.equal(modalView.public_steckbrief_enabled, false);
+    assert.equal(modalView.socials[0]?.verified, true);
+    assert.equal(JSON.stringify(modalView).includes('mina.geheim@example.test'), false, 'Must never expose private email');
+    assert.equal(JSON.stringify(modalView).includes('Mina Geheimname'), false, 'Must never expose legal_name');
+
+    // Unauthenticated toggle rejected
+    const unauthToggle = await postCreatorSteckbrief(
+      new NextRequest('https://ugc-vz.de/api/creator/steckbrief', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', 'content-type': 'application/json' },
+        body: JSON.stringify({ publicSteckbriefEnabled: true }),
+      }),
+    );
+    assert.equal(unauthToggle.status, 401);
+
+    // Authenticated creator enables opt-in Steckbrief + motto + groups
+    const creatorCookie = `${CREATOR_SESSION_COOKIE}=${signSession(creator.id)}`;
+    const enableRes = await postCreatorSteckbrief(
+      new NextRequest('https://ugc-vz.de/api/creator/steckbrief', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creatorCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          publicSteckbriefEnabled: true,
+          steckbriefMotto: 'Ehrliche Skincare-Reviews ohne Filter',
+          steckbriefGroups: ['Skincare & Beauty', 'Starke 3-Sekunden-Hooks', 'Hamburg Creator'],
+        }),
+      }),
+    );
+    assert.equal(enableRes.status, 200);
+    const enableJson = await enableRes.json();
+    assert.equal(enableJson.publicSteckbriefEnabled, true);
+    assert.equal(enableJson.publicUrl, '/c/UGC-AAAA111122');
+
+    // Now /c/[publicId] opt-in load succeeds!
+    const afterOptIn = await loadPublicSteckbrief('UGC-AAAA111122', { requirePublicOptIn: true });
+    assert.ok(afterOptIn, 'Public Steckbrief must load after creator opts in');
+    assert.equal(afterOptIn.steckbrief_motto, 'Ehrliche Skincare-Reviews ohne Filter');
+    assert.deepEqual(afterOptIn.steckbrief_groups, ['Skincare & Beauty', 'Starke 3-Sekunden-Hooks', 'Hamburg Creator']);
+    assert.equal(JSON.stringify(afterOptIn).includes('mina.geheim@example.test'), false);
+
+    // Creator can disable opt-in again at any time
+    const disableRes = await postCreatorSteckbrief(
+      new NextRequest('https://ugc-vz.de/api/creator/steckbrief', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creatorCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ publicSteckbriefEnabled: false }),
+      }),
+    );
+    assert.equal(disableRes.status, 200);
+    const afterDisable = await loadPublicSteckbrief('UGC-AAAA111122', { requirePublicOptIn: true });
+    assert.equal(afterDisable, null, 'Public Steckbrief must disappear immediately when disabled');
+
+    console.log('OK: Step 2 Steckbrief (Migration 028, Opt-in /c/[id], PII-free loader, Motto/Groups API, PDF parser & Autofill guards)');
+  } finally {
+    await db.close();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

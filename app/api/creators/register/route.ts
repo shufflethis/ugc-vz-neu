@@ -11,6 +11,7 @@ import {
   socialHandle,
   type CreatorRegistrationPayload,
 } from '@/app/lib/creator-registration';
+import { normalizeSteckbriefGroups, normalizeSteckbriefMotto } from '@/app/lib/creator-steckbrief';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -121,6 +122,8 @@ const normalizePayload = (body: Record<string, unknown>): CreatorRegistrationPay
     petContext: multiline(body.petContext, 700),
     socialLinks,
     portfolioLinks,
+    steckbriefMotto: normalizeSteckbriefMotto(body.steckbriefMotto),
+    steckbriefGroups: normalizeSteckbriefGroups(body.steckbriefGroups),
     platformConsent: true,
     projectConsent: true,
     newsletterConsent: body.newsletterConsent === true,

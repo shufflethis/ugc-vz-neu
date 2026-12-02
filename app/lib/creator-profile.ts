@@ -25,6 +25,12 @@ export type CreatorProfileView = {
   projectNotifications?: boolean;
   /** Wie oft Brands das Profil in einer Anfrage ausgewaehlt haben. */
   selectedCount?: number;
+  /** Opt-in fuer die eigene teilbare Steckbrief-Seite /c/[publicId] (Standard: aus). */
+  publicSteckbriefEnabled?: boolean;
+  /** Kurzes Creator-Motto im Steckbrief. */
+  steckbriefMotto?: string;
+  /** "Meine Gruppen"-Badges im StudiVZ-Steckbrief. */
+  steckbriefGroups?: string[];
 };
 
 type ProfileRow = {
@@ -51,6 +57,9 @@ type ProfileRow = {
   selected_count: number | null;
   social_links: string | null;
   portfolio_links: string | null;
+  public_steckbrief_enabled?: boolean | null;
+  steckbrief_motto?: string | null;
+  steckbrief_groups?: string[] | null;
 };
 
 const str = (value: string | null | undefined) => (value ?? '').trim();
@@ -64,49 +73,100 @@ export const loadCreatorProfile = async (
   sql: NeonQueryFunction<false, false>,
   creatorId: string,
 ): Promise<CreatorProfileView | null> => {
-  const rows = (await sql.query(
-    `
-    SELECT
-      p.public_id,
-      p.legal_name,
-      p.stage_name,
-      p.birth_year,
-      p.gender,
-      p.city,
-      p.profile_image_url,
-      p.topics,
-      p.preferred_content,
-      p.industries,
-      p.rate_text,
-      p.reach_text,
-      p.equipment,
-      p.special_traits,
-      p.children_context,
-      p.pet_context,
-      c.email,
-      c.newsletter_enabled,
-      c.project_notifications_enabled,
-      c.notification_paused_at,
-      (SELECT count(*)::int FROM lead_creator_matches m WHERE m.creator_id = p.id) AS selected_count,
-      s.social_links,
-      f.portfolio_links
-    FROM creator_profiles p
-    LEFT JOIN creator_private_contacts c ON c.creator_id = p.id
-    LEFT JOIN LATERAL (
-      SELECT string_agg(url, E'\\n' ORDER BY is_primary DESC, created_at) AS social_links
-      FROM creator_social_accounts
-      WHERE creator_id = p.id
-    ) s ON true
-    LEFT JOIN LATERAL (
-      SELECT string_agg(url, E'\\n' ORDER BY sort_order, created_at) AS portfolio_links
-      FROM creator_portfolio_items
-      WHERE creator_id = p.id
-    ) f ON true
-    WHERE p.id = $1
-    LIMIT 1
-  `,
-    [creatorId],
-  )) as unknown as ProfileRow[];
+  let rows: ProfileRow[];
+  try {
+    rows = (await sql.query(
+      `
+      SELECT
+        p.public_id,
+        p.legal_name,
+        p.stage_name,
+        p.birth_year,
+        p.gender,
+        p.city,
+        p.profile_image_url,
+        p.topics,
+        p.preferred_content,
+        p.industries,
+        p.rate_text,
+        p.reach_text,
+        p.equipment,
+        p.special_traits,
+        p.children_context,
+        p.pet_context,
+        p.public_steckbrief_enabled,
+        p.steckbrief_motto,
+        p.steckbrief_groups,
+        c.email,
+        c.newsletter_enabled,
+        c.project_notifications_enabled,
+        c.notification_paused_at,
+        (SELECT count(*)::int FROM lead_creator_matches m WHERE m.creator_id = p.id) AS selected_count,
+        s.social_links,
+        f.portfolio_links
+      FROM creator_profiles p
+      LEFT JOIN creator_private_contacts c ON c.creator_id = p.id
+      LEFT JOIN LATERAL (
+        SELECT string_agg(url, E'\\n' ORDER BY is_primary DESC, created_at) AS social_links
+        FROM creator_social_accounts
+        WHERE creator_id = p.id
+      ) s ON true
+      LEFT JOIN LATERAL (
+        SELECT string_agg(url, E'\\n' ORDER BY sort_order, created_at) AS portfolio_links
+        FROM creator_portfolio_items
+        WHERE creator_id = p.id
+      ) f ON true
+      WHERE p.id = $1
+      LIMIT 1
+    `,
+      [creatorId],
+    )) as unknown as ProfileRow[];
+  } catch (err: any) {
+    if (err?.code !== '42703') throw err;
+    rows = (await sql.query(
+      `
+      SELECT
+        p.public_id,
+        p.legal_name,
+        p.stage_name,
+        p.birth_year,
+        p.gender,
+        p.city,
+        p.profile_image_url,
+        p.topics,
+        p.preferred_content,
+        p.industries,
+        p.rate_text,
+        p.reach_text,
+        p.equipment,
+        p.special_traits,
+        p.children_context,
+        p.pet_context,
+        c.email,
+        c.newsletter_enabled,
+        c.project_notifications_enabled,
+        c.notification_paused_at,
+        (SELECT count(*)::int FROM lead_creator_matches m WHERE m.creator_id = p.id) AS selected_count,
+        s.social_links,
+        f.portfolio_links
+      FROM creator_profiles p
+      LEFT JOIN creator_private_contacts c ON c.creator_id = p.id
+      LEFT JOIN LATERAL (
+        SELECT string_agg(url, E'\\n' ORDER BY is_primary DESC, created_at) AS social_links
+        FROM creator_social_accounts
+        WHERE creator_id = p.id
+      ) s ON true
+      LEFT JOIN LATERAL (
+        SELECT string_agg(url, E'\\n' ORDER BY sort_order, created_at) AS portfolio_links
+        FROM creator_portfolio_items
+        WHERE creator_id = p.id
+      ) f ON true
+      WHERE p.id = $1
+      LIMIT 1
+    `,
+      [creatorId],
+    )) as unknown as ProfileRow[];
+  }
 
   const row = rows[0];
   if (!row) return null;
@@ -134,6 +194,9 @@ export const loadCreatorProfile = async (
     newsletterConsent: row.newsletter_enabled === true,
     projectNotifications: row.project_notifications_enabled === true && !row.notification_paused_at,
     selectedCount: row.selected_count ?? 0,
+    publicSteckbriefEnabled: row.public_steckbrief_enabled === true,
+    steckbriefMotto: str(row.steckbrief_motto),
+    steckbriefGroups: Array.isArray(row.steckbrief_groups) ? row.steckbrief_groups.map(String) : [],
   };
 };
 

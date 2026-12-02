@@ -19,6 +19,8 @@ export type CreatorRegistrationPayload = {
   petContext: string;
   socialLinks: string[];
   portfolioLinks: string[];
+  steckbriefMotto?: string;
+  steckbriefGroups?: string[];
   platformConsent: true;
   projectConsent: true;
   newsletterConsent: boolean;
@@ -83,14 +85,14 @@ export const normalizeWebUrls = (value: unknown, max = 8): string[] => {
   return urls;
 };
 
-export type RegistrationSocialPlatform = 'tiktok' | 'instagram' | 'youtube';
+export type RegistrationSocialPlatform = 'tiktok' | 'instagram' | 'youtube' | 'linkedin';
 
 /** Baut aus Plattformwahl und Handle bzw. Profil-Link eine kanonische HTTPS-URL. */
 export const buildSocialProfileUrl = (platform: string, rawHandle: string): string => {
   const trimmed = rawHandle.trim();
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (/^(?:www\.|tiktok\.|instagram\.|youtube\.|youtu\.be\/)/i.test(trimmed)) {
+  if (/^(?:www\.|tiktok\.|instagram\.|youtube\.|youtu\.be\/|linkedin\.)/i.test(trimmed)) {
     return `https://${trimmed}`;
   }
   const clean = trimmed.replace(/^@+/, '').replace(/\s+/g, '');
@@ -101,6 +103,8 @@ export const buildSocialProfileUrl = (platform: string, rawHandle: string): stri
       return `https://instagram.com/${encodeURIComponent(clean)}`;
     case 'youtube':
       return `https://www.youtube.com/@${encodeURIComponent(clean)}`;
+    case 'linkedin':
+      return `https://www.linkedin.com/in/${encodeURIComponent(clean.replace(/^in\//i, ''))}`;
     default:
       return `https://tiktok.com/@${encodeURIComponent(clean)}`;
   }

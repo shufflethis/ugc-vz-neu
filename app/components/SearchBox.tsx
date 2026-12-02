@@ -972,7 +972,16 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
         )}
         {showFeatured && !searchSubmitted && featuredLoading && <div className="mt-7 border-t border-hairline pt-6" role="status" aria-label="Creator-Vorschau wird geladen"><h2 className={styles.resultsHeader}>Ein Einblick ins Verzeichnis</h2><p className="mb-5 mt-2 text-xs leading-5 text-ink-soft sm:text-sm">Lerne erste Creator kennen. Für Vorschläge zu deinem Produkt nutze die Suche oben.</p><div className={`${styles.creatorsGrid} ${styles.featuredGrid}`}>{[1, 2, 3].map(index => <div key={index} className={`${styles.creatorCard} min-h-[380px] bg-surface motion-safe:animate-pulse`} />)}</div></div>}
       </div>
-      {profileCreator && <CreatorProfileDialog key={profileCreator.id} creator={profileCreator} selected={selectedCreators.includes(profileCreator.id)} onClose={() => setProfileCreator(null)} onSelect={() => handleSelectCreator(profileCreator.id)} />}
+      {profileCreator && (
+        <CreatorProfileDialog
+          key={profileCreator.id}
+          creator={profileCreator}
+          selected={selectedCreators.includes(profileCreator.id)}
+          alreadyInvited={Boolean(inviteMode && invitedSet.has(profileCreator.id))}
+          onClose={() => setProfileCreator(null)}
+          onSelect={() => handleSelectCreator(profileCreator.id)}
+        />
+      )}
     </div>
   );
 }

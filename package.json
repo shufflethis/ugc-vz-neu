@@ -21,6 +21,7 @@
     "test:payments-flow": "node --import tsx scripts/test-payments-flow.ts",
     "test:view-sync": "node --import tsx scripts/test-view-sync.ts",
     "test:ai-profile": "node --import tsx scripts/test-ai-profile.ts",
+    "test:steckbrief": "node --import tsx scripts/test-steckbrief-autofill.ts",
     "test:auth-flows": "node --import tsx scripts/test-auth-flows.ts",
     "test:platform-pricing": "node --import tsx scripts/test-platform-pricing.ts",
     "test:brand-workspace": "node --import tsx scripts/test-brand-workspace.ts",

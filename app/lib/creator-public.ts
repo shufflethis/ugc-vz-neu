@@ -22,13 +22,34 @@ export interface SearchCreator {
 export interface PublicCreatorProfile {
   public_id: string;
   display_name: string;
+  stage_name?: string | null;
   city: string | null;
+  country_code?: string | null;
   topics: string | null;
+  industries?: string | null;
   preferred_content: string | null;
   equipment: string | null;
+  special_traits?: string | null;
+  experience_since?: string | null;
   rate_text: string | null;
+  reach_text?: string | null;
+  pet_context?: string | null;
+  children_context?: string | null;
+  steckbrief_motto?: string | null;
+  steckbrief_groups?: string[];
+  public_steckbrief_enabled?: boolean;
+  approved_summary?: string | null;
+  categories?: string[];
+  content_style?: {
+    formats: string[];
+    tone: string;
+    setting: string;
+    productionQuality: string;
+  } | null;
+  completed_jobs_count?: number;
+  avatar_url?: string;
   portfolio: string[];
-  socials: Array<{ platform: string; url: string; handle?: string }>;
+  socials: Array<{ platform: string; url: string; handle?: string; verified?: boolean }>;
   humanVerification: { level: 0 | 1; name: string };
 }
 

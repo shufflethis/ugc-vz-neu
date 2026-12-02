@@ -130,6 +130,26 @@ async function activateCreatorSubmission(
     profileImageUrl,
   ]);
 
+  // Best-effort: optionale Steckbrief-Angaben (Motto + "Meine Gruppen") aus KI-Auto-Fill sichern.
+  // public_steckbrief_enabled bleibt bewusst per Default FALSE (Opt-in im Konto!).
+  const steckbriefMotto = typeof payload.steckbriefMotto === 'string' ? payload.steckbriefMotto.trim().slice(0, 140) : '';
+  const steckbriefGroups = Array.isArray(payload.steckbriefGroups)
+    ? payload.steckbriefGroups.map((g) => String(g).trim().slice(0, 48)).filter(Boolean).slice(0, 10)
+    : [];
+  if (steckbriefMotto || steckbriefGroups.length > 0) {
+    try {
+      await sql.query(
+        `UPDATE creator_profiles
+         SET steckbrief_motto = COALESCE(NULLIF($2, ''), steckbrief_motto),
+             steckbrief_groups = CASE WHEN cardinality($3::text[]) > 0 THEN $3::text[] ELSE steckbrief_groups END
+         WHERE id = $1`,
+        [creatorId, steckbriefMotto, steckbriefGroups],
+      );
+    } catch {
+      // Migration 028 noch nicht eingespielt: Registrierung darf davon nie scheitern.
+    }
+  }
+
   await sql.query(`
     INSERT INTO creator_private_contacts (
       creator_id, email, email_verified_at, project_notifications_enabled, newsletter_enabled
