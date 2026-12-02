@@ -126,6 +126,7 @@ async function main() {
       '021_creator_ai_profiles',
       '023_creator_taxonomy_and_consent',
       '028_creator_steckbrief',
+      '029_b2b_linkedin_creators',
     ]) {
       const sqlText = await readFile(`db/migrations/${migration}.sql`, 'utf8');
       const cleaned = sqlText.replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', '');
@@ -171,7 +172,7 @@ async function main() {
     );
     assert.equal(unauthToggle.status, 401);
 
-    // Authenticated creator enables opt-in Steckbrief + motto + groups
+    // Authenticated creator enables opt-in Steckbrief + motto + groups + B2B LinkedIn Creator fields
     const creatorCookie = `${CREATOR_SESSION_COOKIE}=${signSession(creator.id)}`;
     const enableRes = await postCreatorSteckbrief(
       new NextRequest('https://ugc-vz.de/api/creator/steckbrief', {
@@ -181,6 +182,11 @@ async function main() {
           publicSteckbriefEnabled: true,
           steckbriefMotto: 'Ehrliche Skincare-Reviews ohne Filter',
           steckbriefGroups: ['Skincare & Beauty', 'Starke 3-Sekunden-Hooks', 'Hamburg Creator'],
+          isB2bCreator: true,
+          b2bRole: 'Head of Growth & SaaS-Beraterin',
+          b2bIcpAudience: 'CMOs, Founder & B2B SaaS Teams in DACH',
+          linkedinPostRateEur: 950,
+          linkedinFollowers: 18500,
         }),
       }),
     );
@@ -188,12 +194,21 @@ async function main() {
     const enableJson = await enableRes.json();
     assert.equal(enableJson.publicSteckbriefEnabled, true);
     assert.equal(enableJson.publicUrl, '/c/UGC-AAAA111122');
+    assert.equal(enableJson.isB2bCreator, true);
+    assert.equal(enableJson.b2bRole, 'Head of Growth & SaaS-Beraterin');
+    assert.equal(enableJson.linkedinPostRateEur, 950);
+    assert.equal(enableJson.linkedinFollowers, 18500);
 
-    // Now /c/[publicId] opt-in load succeeds!
+    // Now /c/[publicId] opt-in load succeeds including B2B fields!
     const afterOptIn = await loadPublicSteckbrief('UGC-AAAA111122', { requirePublicOptIn: true });
     assert.ok(afterOptIn, 'Public Steckbrief must load after creator opts in');
     assert.equal(afterOptIn.steckbrief_motto, 'Ehrliche Skincare-Reviews ohne Filter');
     assert.deepEqual(afterOptIn.steckbrief_groups, ['Skincare & Beauty', 'Starke 3-Sekunden-Hooks', 'Hamburg Creator']);
+    assert.equal(afterOptIn.is_b2b_creator, true);
+    assert.equal(afterOptIn.b2b_role, 'Head of Growth & SaaS-Beraterin');
+    assert.equal(afterOptIn.b2b_icp_audience, 'CMOs, Founder & B2B SaaS Teams in DACH');
+    assert.equal(afterOptIn.linkedin_post_rate_eur, 950);
+    assert.equal(afterOptIn.linkedin_followers, 18500);
     assert.equal(JSON.stringify(afterOptIn).includes('mina.geheim@example.test'), false);
 
     // Creator can disable opt-in again at any time

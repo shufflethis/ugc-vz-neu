@@ -63,9 +63,23 @@ Wichtig: POST /api/v1/outreach loest ECHTE E-Mails aus - kein Test-Endpunkt.`,
 Creator-Kampagnen nach geprüften Views mit fester Budget-Obergrenze in Deutschland, Österreich und der Schweiz. Kein Abo, 15 % Servicegebühr im Budget enthalten, 0 % Gebühr für Creator.
 
 Für Marken: ${BASE}/brands
+B2B LinkedIn Creator: ${BASE}/b2b
 Preise & Budget-Rechner: ${BASE}/preise
 Marktpreise für UGC-Videos: ${BASE}/brands/ugc-creator-preise
 Vertrags- und Briefing-Vorlage: ${BASE}/brands/ugc-vertrag-vorlage`,
+
+  b2b: () => `# UGC VZ B2B: LinkedIn Creator in DACH
+
+Buche B2B LinkedIn Creator, Founder und Branchen-Experten in Deutschland, Österreich und der Schweiz zum transparenten Festpreis pro Post.
+
+- Kein Abo, 15 % Servicegebühr im Budget enthalten, 0 % Gebühr für Creator
+- Entwurfs-Freigabe & Checkliste vor Veröffentlichung auf LinkedIn
+- Eigener /r/CODE Tracking-Link pro Creator für Klick-Attribution
+- Self-Serve im Brand-Workspace oder voll betreut durch das Team von famefact in Berlin
+
+B2B-Übersicht & ROI-Rechner: ${BASE}/b2b
+Marken-Workspace: ${BASE}/brand
+Creator-Anmeldung: ${BASE}/creator`,
 
   creator: () => `# UGC VZ für Creator
 

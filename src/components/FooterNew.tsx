@@ -9,6 +9,7 @@ const FOOTER_COLUMNS = [
     label: 'Für Marken',
     links: [
       { label: "So funktioniert's", href: '/#so-funktionierts' },
+      { label: 'B2B LinkedIn Creator', href: '/b2b' },
       { label: 'Preise', href: '/preise' },
       { label: 'Kostenrechner', href: '/brands/ugc-kosten-rechner' },
       { label: 'Vertragsvorlage', href: '/brands/ugc-vertrag-vorlage' },

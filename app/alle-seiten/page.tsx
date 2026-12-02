@@ -17,6 +17,7 @@ export const metadata: Metadata = {
 
 const CORE_BRAND_LINKS = [
   { href: '/brands', label: 'UGC VZ für Marken' },
+  { href: '/b2b', label: 'B2B LinkedIn Creator' },
   { href: '/preise', label: 'Preise & Konditionen' },
   { href: '/brands/ugc-creator-finden', label: 'Creator-Pool durchsuchen' },
   { href: '/brands/ugc-kosten-rechner', label: 'UGC Kosten Rechner' },

@@ -53,6 +53,15 @@ export default function SteckbriefSettingsCard({
   const [motto, setMotto] = useState(profile.steckbriefMotto || '');
   const [groups, setGroups] = useState<string[]>(profile.steckbriefGroups || []);
   const [groupInput, setGroupInput] = useState('');
+  const [isB2bCreator, setIsB2bCreator] = useState(Boolean(profile.isB2bCreator));
+  const [b2bRole, setB2bRole] = useState(profile.b2bRole || '');
+  const [b2bIcpAudience, setB2bIcpAudience] = useState(profile.b2bIcpAudience || '');
+  const [linkedinPostRateEur, setLinkedinPostRateEur] = useState(
+    profile.linkedinPostRateEur != null ? String(profile.linkedinPostRateEur) : '',
+  );
+  const [linkedinFollowers, setLinkedinFollowers] = useState(
+    profile.linkedinFollowers != null ? String(profile.linkedinFollowers) : '',
+  );
   const [showPreview, setShowPreview] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -87,6 +96,11 @@ export default function SteckbriefSettingsCard({
           publicSteckbriefEnabled: nextEnabled,
           steckbriefMotto: nextMotto,
           steckbriefGroups: nextGroups,
+          isB2bCreator,
+          b2bRole,
+          b2bIcpAudience,
+          linkedinPostRateEur: linkedinPostRateEur.trim() ? Number(linkedinPostRateEur) : null,
+          linkedinFollowers: linkedinFollowers.trim() ? Number(linkedinFollowers) : null,
         }),
       });
       const data = await res.json();
@@ -225,6 +239,11 @@ export default function SteckbriefSettingsCard({
     steckbrief_motto: motto || null,
     steckbrief_groups: groups,
     public_steckbrief_enabled: publicEnabled,
+    is_b2b_creator: isB2bCreator,
+    b2b_role: b2bRole || null,
+    b2b_icp_audience: b2bIcpAudience || null,
+    linkedin_post_rate_eur: linkedinPostRateEur.trim() ? Number(linkedinPostRateEur) : null,
+    linkedin_followers: linkedinFollowers.trim() ? Number(linkedinFollowers) : null,
     approved_summary: aiProfile?.status === 'approved' ? aiProfile.approvedSummary : null,
     avatar_url: `/api/avatar/${encodeURIComponent(profile.publicId)}`,
     portfolio: currentPortfolioLinks,
@@ -405,6 +424,87 @@ export default function SteckbriefSettingsCard({
         </div>
       </div>
 
+      {/* B2B LinkedIn Creator Option (höhere Honorare für B2B-Entscheider-Posts) */}
+      <div className="mt-5 rounded-2xl border border-[#DCE2EA] bg-[#F5F7FA] p-4 sm:p-5">
+        <label className="flex cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            checked={isB2bCreator}
+            onChange={(e) => setIsB2bCreator(e.target.checked)}
+            className="mt-1 h-4 w-4 accent-[#06458F]"
+          />
+          <span className="text-sm text-[#202124]">
+            <strong>Auch als B2B LinkedIn Creator buchbar sein</strong>
+            <span className="block text-xs text-[#5C6470]">
+              Für Founder, Berater, Sales-/Tech-/HR-Experten mit aktiver LinkedIn-Reichweite. B2B-Marken buchen gesponserte Fachposts zu transparenten Festpreisen.
+            </span>
+          </span>
+        </label>
+
+        {isB2bCreator && (
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="konto-b2b-role" className="mb-1 block text-xs font-semibold text-[#202124]">
+                B2B-Rolle / Fachgebiet
+              </label>
+              <input
+                id="konto-b2b-role"
+                type="text"
+                maxLength={100}
+                value={b2bRole}
+                onChange={(e) => setB2bRole(e.target.value)}
+                placeholder="z. B. SaaS-Gründer, Head of Sales, KI-Beraterin"
+                className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+              />
+            </div>
+            <div>
+              <label htmlFor="konto-b2b-icp" className="mb-1 block text-xs font-semibold text-[#202124]">
+                Zielgruppe auf LinkedIn (ICP)
+              </label>
+              <input
+                id="konto-b2b-icp"
+                type="text"
+                maxLength={140}
+                value={b2bIcpAudience}
+                onChange={(e) => setB2bIcpAudience(e.target.value)}
+                placeholder="z. B. Geschäftsführer, Marketing-Leiter, DACH-Tech"
+                className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+              />
+            </div>
+            <div>
+              <label htmlFor="konto-b2b-rate" className="mb-1 block text-xs font-semibold text-[#202124]">
+                Festpreis pro LinkedIn-Post (€)
+              </label>
+              <input
+                id="konto-b2b-rate"
+                type="number"
+                min={0}
+                max={50000}
+                value={linkedinPostRateEur}
+                onChange={(e) => setLinkedinPostRateEur(e.target.value)}
+                placeholder="z. B. 750"
+                className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+              />
+            </div>
+            <div>
+              <label htmlFor="konto-b2b-followers" className="mb-1 block text-xs font-semibold text-[#202124]">
+                LinkedIn-Follower (ca.)
+              </label>
+              <input
+                id="konto-b2b-followers"
+                type="number"
+                min={0}
+                max={50000000}
+                value={linkedinFollowers}
+                onChange={(e) => setLinkedinFollowers(e.target.value)}
+                placeholder="z. B. 12000"
+                className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -413,7 +513,7 @@ export default function SteckbriefSettingsCard({
           className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#06458F] px-5 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-60"
         >
           <Check size={14} aria-hidden="true" />
-          <span>{saving ? 'Wird gespeichert …' : 'Motto & Gruppen speichern'}</span>
+          <span>{saving ? 'Wird gespeichert …' : 'Steckbrief & B2B-Angaben speichern'}</span>
         </button>
         {statusMsg && <span role="status" className="text-xs font-semibold text-emerald-700">{statusMsg}</span>}
       </div>

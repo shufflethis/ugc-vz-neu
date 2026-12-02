@@ -16,6 +16,7 @@ const PLATFORM_NAMES: Record<string, string> = {
   tiktok: 'TikTok',
   instagram: 'Instagram Reels',
   youtube: 'YouTube Shorts',
+  linkedin: 'LinkedIn (B2B)',
   tiktok_shop: 'TikTok Shop',
   files_only: 'Videodateien',
   other: 'Sonstige',

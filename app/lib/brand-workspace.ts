@@ -20,7 +20,7 @@ export type AffiliateType = 'percent' | 'fixed_per_sale';
 export type CampaignVisibility = 'invite_only' | 'open';
 export type CampaignStatus = 'draft' | 'active' | 'paused' | 'completed';
 export type ApplicationStatus = 'invited' | 'applied' | 'shortlisted' | 'selected' | 'delivered' | 'approved' | 'declined';
-export type SubmissionPlatform = 'tiktok' | 'instagram' | 'youtube' | 'other';
+export type SubmissionPlatform = 'tiktok' | 'instagram' | 'youtube' | 'linkedin' | 'other';
 export type SubmissionStatus = 'submitted' | 'revision_requested' | 'approved' | 'rejected';
 
 export interface BrandAccount {
@@ -279,6 +279,7 @@ export function detectSubmissionPlatform(url: string): SubmissionPlatform {
     if (host.includes('tiktok.com') || host === 'vm.tiktok.com') return 'tiktok';
     if (host.includes('instagram.com') || host === 'instagr.am') return 'instagram';
     if (host.includes('youtube.com') || host === 'youtu.be') return 'youtube';
+    if (host.includes('linkedin.com')) return 'linkedin';
     return 'other';
   } catch {
     return 'other';
@@ -714,7 +715,7 @@ export async function createBrandCampaign(
   const brandDisplayName = cleanText(input.brandDisplayName || brand.companyName || brand.contactName, 120) || 'Brand';
   const description = cleanMultiline(input.description, 3000);
   const niche = cleanText(input.niche, 80);
-  const allowedPlatforms = new Set(['tiktok', 'instagram', 'youtube', 'tiktok_shop', 'meta_ads', 'files_only']);
+  const allowedPlatforms = new Set(['tiktok', 'instagram', 'youtube', 'linkedin', 'tiktok_shop', 'meta_ads', 'files_only']);
   const platforms = [...new Set((input.platforms || []).map((p) => p.toLowerCase().trim()).filter((p) => allowedPlatforms.has(p)))];
   const deliverables = cleanText(input.deliverables, 240);
   const compensationModel: CompensationModel = ['fixed', 'tkp', 'hybrid', 'affiliate', 'retainer', 'barter'].includes(String(input.compensationModel))

@@ -130,6 +130,24 @@ export default function CreatorSteckbrief({
       value: priceDisplay,
       highlight: true,
     },
+    ...(profile.is_b2b_creator && profile.linkedin_post_rate_eur
+      ? [
+          {
+            label: 'LinkedIn-Post (B2B)',
+            value: `Ab ${profile.linkedin_post_rate_eur.toLocaleString('de-DE')} € Festpreis / Post`,
+            highlight: true,
+          },
+        ]
+      : []),
+    ...(profile.b2b_role
+      ? [{ label: 'B2B-Rolle / Expertise', value: humanizeCreatorText(profile.b2b_role) }]
+      : []),
+    ...(profile.b2b_icp_audience
+      ? [{ label: 'Zielgruppe (ICP)', value: humanizeCreatorText(profile.b2b_icp_audience) }]
+      : []),
+    ...(profile.linkedin_followers
+      ? [{ label: 'LinkedIn-Reichweite', value: `${profile.linkedin_followers.toLocaleString('de-DE')} Follower` }]
+      : []),
     ...(profile.reach_text
       ? [{ label: 'Reichweite', value: humanizeCreatorText(profile.reach_text) }]
       : []),
@@ -173,6 +191,11 @@ export default function CreatorSteckbrief({
               {verifiedSocialCount > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                   <ShieldCheck size={12} aria-hidden="true" /> Kanal verifiziert
+                </span>
+              )}
+              {profile.is_b2b_creator && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#06458F]/30 bg-[#EBF2FA] px-2.5 py-0.5 text-[11px] font-bold text-[#06458F]">
+                  B2B LinkedIn Creator
                 </span>
               )}
               {mode === 'preview' && (

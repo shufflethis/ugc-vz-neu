@@ -145,7 +145,7 @@ export async function middleware(request: NextRequest) {
 // app/md/[[...path]]/route.ts passen (plus /wissen und /wissen/<slug>).
 function isMarkdownNegotiatedPath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '') || '/';
-  if (['/', '/developers', '/brands', '/creator', '/vergleich', '/about', '/contact', '/privacy', '/wissen'].includes(normalized)) return true;
+  if (['/', '/developers', '/brands', '/b2b', '/creator', '/vergleich', '/about', '/contact', '/privacy', '/wissen'].includes(normalized)) return true;
   return /^\/wissen\/[^/]+$/.test(normalized);
 }
 

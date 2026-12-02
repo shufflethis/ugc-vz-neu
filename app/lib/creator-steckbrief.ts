@@ -265,6 +265,40 @@ export async function loadPublicSteckbrief(
     // brand_campaign_submissions optional
   }
 
+  let b2b: {
+    is_b2b_creator: boolean;
+    b2b_role: string | null;
+    b2b_icp_audience: string | null;
+    linkedin_post_rate_eur: number | null;
+    linkedin_followers: number | null;
+  } = {
+    is_b2b_creator: false,
+    b2b_role: null,
+    b2b_icp_audience: null,
+    linkedin_post_rate_eur: null,
+    linkedin_followers: null,
+  };
+  try {
+    const b2bRows = (await sql.query(
+      `SELECT is_b2b_creator, b2b_role, b2b_icp_audience, linkedin_post_rate_eur, linkedin_followers
+       FROM creator_profiles
+       WHERE id = $1
+       LIMIT 1`,
+      [creatorId],
+    )) as unknown as Array<any>;
+    if (b2bRows[0]) {
+      b2b = {
+        is_b2b_creator: b2bRows[0].is_b2b_creator === true,
+        b2b_role: b2bRows[0].b2b_role || null,
+        b2b_icp_audience: b2bRows[0].b2b_icp_audience || null,
+        linkedin_post_rate_eur: b2bRows[0].linkedin_post_rate_eur != null ? Number(b2bRows[0].linkedin_post_rate_eur) : null,
+        linkedin_followers: b2bRows[0].linkedin_followers != null ? Number(b2bRows[0].linkedin_followers) : null,
+      };
+    }
+  } catch {
+    // Migration 029 optional
+  }
+
   const socials = (typeof row.socials === 'string' ? JSON.parse(row.socials) : row.socials || []) as Array<{
     platform: string;
     url: string;
@@ -307,6 +341,11 @@ export async function loadPublicSteckbrief(
     steckbrief_motto: row.steckbrief_motto || null,
     steckbrief_groups: groups,
     public_steckbrief_enabled: publicEnabled,
+    is_b2b_creator: b2b.is_b2b_creator,
+    b2b_role: b2b.b2b_role,
+    b2b_icp_audience: b2b.b2b_icp_audience,
+    linkedin_post_rate_eur: b2b.linkedin_post_rate_eur,
+    linkedin_followers: b2b.linkedin_followers,
     approved_summary: approvedSummary,
     categories,
     content_style: contentStyle,

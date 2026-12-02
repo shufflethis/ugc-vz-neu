@@ -53,6 +53,7 @@ const TARGET_PLATFORM_LABELS: Record<string, string> = {
   tiktok: 'TikTok',
   instagram: 'Instagram Reels',
   youtube: 'YouTube Shorts',
+  linkedin: 'LinkedIn (B2B)',
   tiktok_shop: 'TikTok Shop',
   files_only: 'Nur Videodateien',
   meta_ads: 'Meta Ads',

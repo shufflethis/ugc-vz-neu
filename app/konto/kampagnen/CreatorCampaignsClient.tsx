@@ -53,6 +53,7 @@ const PLATFORM_LABEL: Record<string, string> = {
   tiktok: 'TikTok',
   instagram: 'Instagram Reels',
   youtube: 'YouTube Shorts',
+  linkedin: 'LinkedIn (B2B)',
   tiktok_shop: 'TikTok Shop',
   files_only: 'Nur Videodateien',
   meta_ads: 'Meta Ads',
@@ -63,6 +64,7 @@ const CREATOR_POST_PLATFORMS: Array<{ id: string; label: string }> = [
   { id: 'tiktok', label: 'TikTok' },
   { id: 'instagram', label: 'Instagram Reels' },
   { id: 'youtube', label: 'YouTube Shorts' },
+  { id: 'linkedin', label: 'LinkedIn (B2B)' },
   { id: 'tiktok_shop', label: 'TikTok Shop' },
   { id: 'files_only', label: 'Nur Videodateien' },
 ];

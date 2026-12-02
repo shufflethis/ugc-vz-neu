@@ -37,6 +37,7 @@ export interface SearchableCreatorProfile {
     tiktok: boolean;
     instagram: boolean;
     youtube: boolean;
+    linkedin?: boolean;
     facebook: boolean;
     twitch: boolean;
     snapchat: boolean;

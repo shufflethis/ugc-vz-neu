@@ -12,6 +12,7 @@ const nichePages = NICHES.map(nichePath);
 const staticPages = [
   '',
   '/brands',
+  '/b2b',
   '/preise',
   '/creator',
   '/faq',
@@ -91,7 +92,7 @@ export async function GET() {
       loc: `${baseUrl}${pathname}`,
       lastmod: resolvePageLastMod(pathname, latestContentChange),
       changefreq: pathname === '' || pathname === '/preise' ? 'weekly' : 'monthly',
-      priority: pathname === '' ? '1.0' : pathname === '/brands' || pathname === '/preise' || pathname === '/creator' ? '0.9' : pathname === '/wissen' ? '0.8' : '0.7',
+      priority: pathname === '' ? '1.0' : pathname === '/brands' || pathname === '/b2b' || pathname === '/preise' || pathname === '/creator' ? '0.9' : pathname === '/wissen' ? '0.8' : '0.7',
     })),
     ...paginationPages.map((pathname) => ({
       loc: `${baseUrl}${pathname}`,

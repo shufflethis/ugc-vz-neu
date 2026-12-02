@@ -38,6 +38,11 @@ export interface PublicCreatorProfile {
   steckbrief_motto?: string | null;
   steckbrief_groups?: string[];
   public_steckbrief_enabled?: boolean;
+  is_b2b_creator?: boolean;
+  b2b_role?: string | null;
+  b2b_icp_audience?: string | null;
+  linkedin_post_rate_eur?: number | null;
+  linkedin_followers?: number | null;
   approved_summary?: string | null;
   categories?: string[];
   content_style?: {

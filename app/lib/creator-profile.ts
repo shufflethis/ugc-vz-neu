@@ -31,6 +31,12 @@ export type CreatorProfileView = {
   steckbriefMotto?: string;
   /** "Meine Gruppen"-Badges im StudiVZ-Steckbrief. */
   steckbriefGroups?: string[];
+  /** B2B LinkedIn Creator Vertikale (Migration 029). */
+  isB2bCreator?: boolean;
+  b2bRole?: string;
+  b2bIcpAudience?: string;
+  linkedinPostRateEur?: number | null;
+  linkedinFollowers?: number | null;
 };
 
 type ProfileRow = {
@@ -171,6 +177,32 @@ export const loadCreatorProfile = async (
   const row = rows[0];
   if (!row) return null;
 
+  let b2b = {
+    isB2bCreator: false,
+    b2bRole: '',
+    b2bIcpAudience: '',
+    linkedinPostRateEur: null as number | null,
+    linkedinFollowers: null as number | null,
+  };
+  try {
+    const b2bRows = (await sql.query(
+      `SELECT is_b2b_creator, b2b_role, b2b_icp_audience, linkedin_post_rate_eur, linkedin_followers
+       FROM creator_profiles WHERE id = $1 LIMIT 1`,
+      [creatorId],
+    )) as unknown as Array<any>;
+    if (b2bRows[0]) {
+      b2b = {
+        isB2bCreator: b2bRows[0].is_b2b_creator === true,
+        b2bRole: str(b2bRows[0].b2b_role),
+        b2bIcpAudience: str(b2bRows[0].b2b_icp_audience),
+        linkedinPostRateEur: b2bRows[0].linkedin_post_rate_eur != null ? Number(b2bRows[0].linkedin_post_rate_eur) : null,
+        linkedinFollowers: b2bRows[0].linkedin_followers != null ? Number(b2bRows[0].linkedin_followers) : null,
+      };
+    }
+  } catch {
+    // Migration 029 optional
+  }
+
   return {
     publicId: str(row.public_id),
     name: str(row.legal_name),
@@ -197,6 +229,7 @@ export const loadCreatorProfile = async (
     publicSteckbriefEnabled: row.public_steckbrief_enabled === true,
     steckbriefMotto: str(row.steckbrief_motto),
     steckbriefGroups: Array.isArray(row.steckbrief_groups) ? row.steckbrief_groups.map(String) : [],
+    ...b2b,
   };
 };
 

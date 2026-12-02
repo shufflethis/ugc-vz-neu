@@ -53,6 +53,7 @@ type PresetId =
   | 'one_off_video'
   | 'tkp_cap'
   | 'fixed_ugc'
+  | 'b2b_linkedin'
   | 'retainer_core'
   | 'fixed_affiliate'
   | 'affiliate_only';
@@ -77,6 +78,13 @@ const MODEL_CARDS: Array<{
     badge: 'z. B. 2 € / 1.000 Views',
     description: 'Du zahlst nur für geprüfte Views auf TikTok, Reels & Shorts bis zu deiner festen Budget-Obergrenze.',
     Icon: TrendingUp,
+  },
+  {
+    id: 'b2b_linkedin',
+    title: 'B2B LinkedIn Post',
+    badge: 'z. B. 750 € / Post',
+    description: 'Fach-Creator & Founder posten auf LinkedIn für deine B2B-Zielgruppe inkl. Entwurfs-Freigabe & /r/CODE Tracking.',
+    Icon: Globe,
   },
   {
     id: 'fixed_ugc',
@@ -288,6 +296,23 @@ export default function CampaignWizard({
       setPlatforms(['tiktok', 'instagram', 'youtube']);
       setRequiresProductChoice(false);
       setProductChoicePrompt('');
+    } else if (preset === 'b2b_linkedin') {
+      setCompensationModel('fixed');
+      setTkpEur('');
+      setBudgetPerVideoEur('750');
+      setTotalBudgetEur('3000');
+      setAffiliateEnabled(true);
+      setAffiliateType('fixed_per_sale');
+      setAffiliateFixedEur('50');
+      setDeliverables('1x authentischer LinkedIn-Fachbeitrag (Text/Carousel/Video) inkl. Entwurfs-Freigabe vor Posting');
+      setUsageRights('Organisches LinkedIn-Posting + Repost auf Unternehmensseite');
+      setDeadline('Veröffentlichung innerhalb von 14 Tagen');
+      setPlatforms(['linkedin']);
+      setRequiresProductChoice(false);
+      setProductChoicePrompt('');
+      setChecklistText(
+        'Entwurf vor Veröffentlichung im Portal freigegeben\nRelevanter Fach-Einblick für B2B-Entscheider statt Werbetext\nPersönlicher Tracking-Link (/r/CODE) im Post oder ersten Kommentar\nWerbekennzeichnung (Anzeige / Werbung) korrekt gesetzt',
+      );
     } else if (preset === 'fixed_ugc') {
       setCompensationModel('fixed');
       setTkpEur('');

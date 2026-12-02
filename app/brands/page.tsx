@@ -68,6 +68,7 @@ const EXTRA_ACCORDIONS = [
 ];
 
 const BRAND_RESOURCE_LINKS = [
+  { href: '/b2b', label: 'B2B LinkedIn Creator' },
   { href: '/preise', label: 'Preise & Servicegebühr' },
   { href: '/brands/ugc-creator-finden', label: 'Creator-Pool Vorschau' },
   { href: '/brands/ugc-kosten-rechner', label: 'UGC Kosten Rechner' },

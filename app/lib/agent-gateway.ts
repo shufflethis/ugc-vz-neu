@@ -392,6 +392,34 @@ export async function getCreator(publicId: string) {
     }
   }
 
+  let b2bFields = {
+    is_b2b_creator: false,
+    b2b_role: null as string | null,
+    b2b_icp_audience: null as string | null,
+    linkedin_post_rate_eur: null as number | null,
+    linkedin_followers: null as number | null,
+  };
+  if (row.id) {
+    try {
+      const b2bRows = (await sql.query(
+        `SELECT is_b2b_creator, b2b_role, b2b_icp_audience, linkedin_post_rate_eur, linkedin_followers
+         FROM creator_profiles WHERE id = $1 LIMIT 1`,
+        [row.id],
+      )) as Array<any>;
+      if (b2bRows[0]) {
+        b2bFields = {
+          is_b2b_creator: b2bRows[0].is_b2b_creator === true,
+          b2b_role: b2bRows[0].b2b_role || null,
+          b2b_icp_audience: b2bRows[0].b2b_icp_audience || null,
+          linkedin_post_rate_eur: b2bRows[0].linkedin_post_rate_eur != null ? Number(b2bRows[0].linkedin_post_rate_eur) : null,
+          linkedin_followers: b2bRows[0].linkedin_followers != null ? Number(b2bRows[0].linkedin_followers) : null,
+        };
+      }
+    } catch {
+      // Migration 029 optional
+    }
+  }
+
   const steckbriefGroups = deriveSteckbriefGroups({
     explicitGroups: Array.isArray(row.steckbrief_groups) ? row.steckbrief_groups.map(String) : [],
     categories,
@@ -426,6 +454,7 @@ export async function getCreator(publicId: string) {
     steckbrief_motto: row.steckbrief_motto ?? null,
     steckbrief_groups: steckbriefGroups,
     public_steckbrief_enabled: row.public_steckbrief_enabled === true,
+    ...b2bFields,
     approved_summary: approvedSummary,
     categories,
     content_style: contentStyle,

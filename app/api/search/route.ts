@@ -180,7 +180,7 @@ function consumeSearchRateLimit(ip: string): { allowed: boolean; retryAfter: num
 
 const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSearchPool> => {
   const sql = getDatabase();
-  const [rows, indexedData, taxonomyRows] = await Promise.all([
+  const [rows, indexedData, taxonomyRows, b2bRows] = await Promise.all([
     sql.query(`
       SELECT
         public_id, display_name, stage_name, birth_year, gender, city, height_cm,
@@ -201,12 +201,31 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
          WHERE status = 'active' AND primary_category IS NOT NULL`,
       )
       .catch(() => [] as any[]),
+    sql
+      .query(
+        `SELECT public_id, is_b2b_creator, b2b_role, b2b_icp_audience, linkedin_post_rate_eur
+         FROM creator_profiles
+         WHERE status = 'active' AND (is_b2b_creator = true OR b2b_role IS NOT NULL OR b2b_icp_audience IS NOT NULL)`,
+      )
+      .catch(() => [] as any[]),
   ]);
   const taxonomyByPublicId = new Map<string, { primary: string | null; secondary: string[] }>();
   for (const t of taxonomyRows as any[]) {
     taxonomyByPublicId.set(String(t.public_id), {
       primary: t.primary_category ? String(t.primary_category) : null,
       secondary: Array.isArray(t.secondary_categories) ? t.secondary_categories.map(String) : [],
+    });
+  }
+  const b2bByPublicId = new Map<
+    string,
+    { isB2b: boolean; role: string; icp: string; postRateEur: number | null }
+  >();
+  for (const b of b2bRows as any[]) {
+    b2bByPublicId.set(String(b.public_id), {
+      isB2b: b.is_b2b_creator === true,
+      role: String(b.b2b_role || '').trim(),
+      icp: String(b.b2b_icp_audience || '').trim(),
+      postRateEur: b.linkedin_post_rate_eur ? Number(b.linkedin_post_rate_eur) : null,
     });
   }
   const currentYear = new Date().getFullYear();
@@ -268,6 +287,7 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
 
     // Topic-focused text intentionally excludes display_name and rate_text so creator names
     // (e.g. "Carina") or price descriptions ("Preise auf Anfrage") never cause false topic hits.
+    const b2bMeta = b2bByPublicId.get(id);
     const topicSearchText = [
       topicsText,
       formatsText,
@@ -277,6 +297,9 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
       skinType,
       experienceSince,
       workTitles,
+      b2bMeta?.isB2b ? 'b2b linkedin creator' : '',
+      b2bMeta?.role || '',
+      b2bMeta?.icp || '',
       aiProfile?.summary || '',
       aiProfile?.niches?.join(' ') || '',
       aiProfile?.visualSignalsText || '',
@@ -324,6 +347,7 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
         tiktok: socialLower.includes('tiktok'),
         instagram: socialLower.includes('instagram'),
         youtube: socialLower.includes('youtube') || socialLower.includes('youtu.be'),
+        linkedin: socialLower.includes('linkedin') || Boolean(b2bMeta?.isB2b),
         facebook: socialLower.includes('facebook'),
         twitch: socialLower.includes('twitch'),
         snapchat: socialLower.includes('snapchat'),

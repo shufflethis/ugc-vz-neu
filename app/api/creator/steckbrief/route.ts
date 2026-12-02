@@ -31,8 +31,26 @@ export async function POST(request: NextRequest) {
   const publicEnabled = typeof body.publicSteckbriefEnabled === 'boolean' ? body.publicSteckbriefEnabled : undefined;
   const motto = body.steckbriefMotto !== undefined ? normalizeSteckbriefMotto(body.steckbriefMotto) : undefined;
   const groups = body.steckbriefGroups !== undefined ? normalizeSteckbriefGroups(body.steckbriefGroups) : undefined;
+  const isB2bCreator = typeof body.isB2bCreator === 'boolean' ? body.isB2bCreator : undefined;
+  const b2bRole = body.b2bRole !== undefined ? normalizeSteckbriefMotto(body.b2bRole).slice(0, 100) : undefined;
+  const b2bIcpAudience = body.b2bIcpAudience !== undefined ? normalizeSteckbriefMotto(body.b2bIcpAudience).slice(0, 140) : undefined;
+  const parseOptionalInt = (raw: unknown, max: number): number | null | undefined => {
+    if (raw === undefined) return undefined;
+    if (raw === null || raw === '') return null;
+    const n = Math.round(Number(raw));
+    return Number.isFinite(n) && n >= 0 && n <= max ? n : null;
+  };
+  const linkedinPostRateEur = parseOptionalInt(body.linkedinPostRateEur, 50_000);
+  const linkedinFollowers = parseOptionalInt(body.linkedinFollowers, 50_000_000);
 
-  if (publicEnabled === undefined && motto === undefined && groups === undefined) {
+  const hasB2bPatch =
+    isB2bCreator !== undefined ||
+    b2bRole !== undefined ||
+    b2bIcpAudience !== undefined ||
+    linkedinPostRateEur !== undefined ||
+    linkedinFollowers !== undefined;
+
+  if (publicEnabled === undefined && motto === undefined && groups === undefined && !hasB2bPatch) {
     return NextResponse.json({ success: false, error: 'Keine Änderungen übergeben.' }, { status: 400 });
   }
 
@@ -68,16 +86,62 @@ export async function POST(request: NextRequest) {
       [creatorId, nextEnabled, nextMotto, nextGroups],
     );
 
+    let nextIsB2bCreator = isB2bCreator;
+    let nextB2bRole: string | null | undefined = b2bRole;
+    let nextB2bIcpAudience: string | null | undefined = b2bIcpAudience;
+    let nextLinkedinPostRateEur: number | null | undefined = linkedinPostRateEur;
+    let nextLinkedinFollowers: number | null | undefined = linkedinFollowers;
+
+    if (hasB2bPatch) {
+      try {
+        const [b2bCur] = (await sql.query(
+          `SELECT is_b2b_creator, b2b_role, b2b_icp_audience, linkedin_post_rate_eur, linkedin_followers
+           FROM creator_profiles WHERE id = $1 LIMIT 1`,
+          [creatorId],
+        )) as unknown as Array<any>;
+        nextIsB2bCreator = isB2bCreator ?? b2bCur?.is_b2b_creator === true;
+        nextB2bRole = b2bRole !== undefined ? (b2bRole || null) : b2bCur?.b2b_role ?? null;
+        nextB2bIcpAudience = b2bIcpAudience !== undefined ? (b2bIcpAudience || null) : b2bCur?.b2b_icp_audience ?? null;
+        nextLinkedinPostRateEur = linkedinPostRateEur !== undefined ? linkedinPostRateEur : b2bCur?.linkedin_post_rate_eur ?? null;
+        nextLinkedinFollowers = linkedinFollowers !== undefined ? linkedinFollowers : b2bCur?.linkedin_followers ?? null;
+        await sql.query(
+          `UPDATE creator_profiles
+           SET is_b2b_creator = $2,
+               b2b_role = $3,
+               b2b_icp_audience = $4,
+               linkedin_post_rate_eur = $5,
+               linkedin_followers = $6,
+               updated_at = now()
+           WHERE id = $1`,
+          [
+            creatorId,
+            nextIsB2bCreator,
+            nextB2bRole,
+            nextB2bIcpAudience,
+            nextLinkedinPostRateEur,
+            nextLinkedinFollowers,
+          ],
+        );
+      } catch (b2bErr: any) {
+        if (b2bErr?.code !== '42703') throw b2bErr;
+      }
+    }
+
     return NextResponse.json({
       success: true,
       publicId: String(existing.public_id),
       publicSteckbriefEnabled: nextEnabled,
       steckbriefMotto: nextMotto || '',
       steckbriefGroups: nextGroups,
+      isB2bCreator: nextIsB2bCreator,
+      b2bRole: nextB2bRole ?? '',
+      b2bIcpAudience: nextB2bIcpAudience ?? '',
+      linkedinPostRateEur: nextLinkedinPostRateEur ?? null,
+      linkedinFollowers: nextLinkedinFollowers ?? null,
       publicUrl: nextEnabled ? `/c/${existing.public_id}` : null,
       message: nextEnabled
-        ? 'Dein öffentlicher UGC-VZ-Steckbrief ist aktiv und teilbar.'
-        : 'Steckbrief-Einstellungen gespeichert (öffentliche Seite deaktiviert).',
+        ? 'Dein öffentlicher UGC VZ Steckbrief ist aktiv und teilbar.'
+        : 'Steckbrief-Einstellungen gespeichert.',
     });
   } catch (err: any) {
     if (err?.code === '42703') {

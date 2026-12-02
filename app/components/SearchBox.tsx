@@ -722,6 +722,7 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
                 <option value="tiktok">TikTok</option>
                 <option value="instagram">Instagram</option>
                 <option value="youtube">YouTube</option>
+                <option value="linkedin">LinkedIn (B2B)</option>
               </select>
 
               <select

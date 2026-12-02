@@ -62,6 +62,7 @@ async function main() {
   assert.equal(detectSubmissionPlatform('https://www.tiktok.com/@user/video/12345'), 'tiktok');
   assert.equal(detectSubmissionPlatform('https://www.instagram.com/reel/ABC123/'), 'instagram');
   assert.equal(detectSubmissionPlatform('https://youtube.com/shorts/XYZ789'), 'youtube');
+  assert.equal(detectSubmissionPlatform('https://www.linkedin.com/posts/founder_b2b-launch-activity-12345'), 'linkedin');
 
   // 2. Full PGlite integration tests for Brand Workspace + Creator Campaign Board
   process.env.DATABASE_URL = 'postgres://test:test@brand-workspace.invalid/test';
@@ -86,6 +87,7 @@ async function main() {
       '017_brand_workspace',
       '018_campaign_tkp_platforms_and_oauth',
       '019_otp_codes_briefing_and_reports',
+      '029_b2b_linkedin_creators',
     ]) {
       const sql = await readFile(`db/migrations/${migration}.sql`, 'utf8');
       await db.exec(sql.replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', ''));
@@ -714,7 +716,54 @@ async function main() {
     assert.ok(authDraftJson.draft.platforms.includes('linkedin'));
     assert.equal(authDraftJson.draft.totalBudgetEur, 2500);
 
-    console.log('OK: Brand-Workspace (Quick-Fixes, 6-Digit OTP, Creator Auto-Activation, TKP-Cap, Checklists, Shareable Public Report, Direct Invite API, Voice Draft Wizard, Voice Guards, OAuth, IDOR & CSV)');
+    // 9. Test Step 4 B2B LinkedIn Campaign + LinkedIn Submission (Migration 029)
+    const b2bCamp = await createBrandCampaign(client, brandA, {
+      title: 'B2B LinkedIn SaaS Launch',
+      brandDisplayName: 'Nordic SaaS GmbH',
+      niche: 'B2B / SaaS',
+      platforms: ['linkedin'],
+      compensationModel: 'fixed',
+      deliverables: '1x LinkedIn Fachpost + Tracking-Link',
+      totalBudgetEur: 2400,
+      visibility: 'open',
+    });
+    const b2bApply = await creatorApply(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${b2bCamp.publicId}/apply`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie },
+        body: JSON.stringify({ pitch: '15k B2B SaaS Entscheider auf LinkedIn', targetPlatforms: ['linkedin'] }),
+      }),
+      { params: { id: b2bCamp.publicId } },
+    );
+    assert.equal(b2bApply.status, 201);
+    const b2bAppId = (await b2bApply.json()).applicationId;
+    await patchApplication(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${b2bCamp.publicId}/applications/${b2bAppId}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandACookie },
+        body: JSON.stringify({ status: 'selected' }),
+      }),
+      { params: { id: b2bCamp.publicId, appId: b2bAppId } },
+    );
+    const b2bSubRes = await creatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${b2bCamp.publicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie },
+        body: JSON.stringify({
+          contentUrl: 'https://www.linkedin.com/posts/lukastest_saas-growth-activity-7200000000',
+          title: 'Warum B2B-Teams auf LinkedIn Creator setzen',
+          views: 24000,
+          likes: 320,
+          comments: 48,
+        }),
+      }),
+      { params: { id: b2bCamp.publicId } },
+    );
+    assert.equal(b2bSubRes.status, 201);
+    const b2bSub = (await b2bSubRes.json()).submission;
+    assert.equal(b2bSub.platform, 'linkedin', 'LinkedIn post submission must be detected & stored as platform=linkedin');
+
+    console.log('OK: Brand-Workspace (Quick-Fixes, 6-Digit OTP, Creator Auto-Activation, TKP-Cap, Checklists, Shareable Public Report, Direct Invite API, Voice Draft Wizard, B2B LinkedIn Submissions, Voice Guards, OAuth, IDOR & CSV)');
   } finally {
     await db.close();
   }

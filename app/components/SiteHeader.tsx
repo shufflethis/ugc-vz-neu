@@ -9,6 +9,7 @@ import { ChevronDown, Menu, X } from 'lucide-react';
 // Logo links, Nav-Links mittig (inkl. Creator finden), rechts Anmelden-Dropdown + kontextabhaengiger Primary-Button.
 const NAV_ITEMS = [
   { href: '/brands', label: 'Für Marken' },
+  { href: '/b2b', label: 'B2B' },
   { href: '/brands/ugc-creator-finden', label: 'Creator finden' },
   { href: '/creator', label: 'Für Creator' },
   { href: '/preise', label: 'Preise' },
