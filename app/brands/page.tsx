@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowRight, Calendar, Check, Film, Repeat, TrendingUp } from 'lucide-react';
 import BreadcrumbSchema from '../components/BreadcrumbSchema';
 import JsonLdScript from '../wissen/[slug]/JsonLdScript';
+import SearchBox from '../components/SearchBox';
 import TrustElements from '../components/TrustElements';
 import ViewBudgetCalculator from '../components/ViewBudgetCalculator';
 import VerificationProofSection from '../components/home/VerificationProofSection';
@@ -196,6 +197,41 @@ export default function BrandsPage() {
 
       {/* 2. Agentur-Logos (Spec 8.2 home.logos) */}
       <TrustElements compact />
+
+      {/* 2b. Interaktive Creator-Suche direkt auf /brands */}
+      <section
+        id="search"
+        aria-labelledby="brands-search-title"
+        className="scroll-mt-20 border-b border-[#DCE2EA] bg-white px-5 py-16 sm:px-8 sm:py-20"
+      >
+        <div className="mx-auto max-w-[1200px]">
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl">
+              <p className="text-sm font-semibold text-[#06458F]">Creator-Pool direkt durchsuchen</p>
+              <h2
+                id="brands-search-title"
+                className="mt-1 font-display text-[28px] font-bold leading-[32px] tracking-[-0.02em] text-[#202124] sm:text-[36px] sm:leading-[42px]"
+              >
+                Passende Creator sofort im DACH-Pool finden
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-[#5C6470] sm:text-base">
+                Beschreibe Produkt, Zielgruppe und Format in deinen eigenen Worten. Profile und Arbeitsproben lassen sich direkt vergleichen und für deine Kampagne auswählen.
+              </p>
+            </div>
+            <Link
+              href="/brands/ugc-creator-finden"
+              className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-[#202124] underline decoration-[#DCE2EA] underline-offset-4 hover:text-[#06458F] hover:decoration-[#06458F]"
+            >
+              <span>Zur eigenen Suchseite</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="rounded-[16px] border border-[#DCE2EA] bg-[#F5F7FA]/75 p-4 shadow-card sm:p-8">
+            <SearchBox showFeatured hideNicheChips />
+          </div>
+        </div>
+      </section>
 
       {/* 3. Zwei Wege, ein Konto (Spec 8.2 brands.ways, kein TKP in Ueberschriften) */}
       <section aria-labelledby="brands-ways-title" className="bg-white px-5 py-16 sm:px-8 sm:py-24">

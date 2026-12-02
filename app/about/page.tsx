@@ -60,7 +60,7 @@ const TEAM: Array<{
     name: 'Florian Runge',
     role: 'Brand Partnerships',
     bio: 'Direkter Ansprechpartner für Marken, Pilotkampagnen nach Views, TikTok Shop und laufende Creator-Programme.',
-    hasPhoto: false,
+    hasPhoto: true,
     initials: 'FR',
   },
   {
@@ -182,9 +182,7 @@ export default function AboutPage() {
                   ) : (
                     <div className="flex h-full w-full flex-col items-center justify-center bg-[#062A59] p-6 text-center text-[#F5F7FA]">
                       <span className="font-display text-4xl font-bold">{member.initials}</span>
-                      <span className="mt-3 rounded-lg border border-white/20 px-2.5 py-1 text-[11px] text-[#F5F7FA]/75">
-                        [PLATZHALTER: Foto Florian Runge 4:5]
-                      </span>
+                      <span className="mt-2 text-xs text-[#F5F7FA]/75">{member.name}</span>
                     </div>
                   )}
                 </div>

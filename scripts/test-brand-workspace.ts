@@ -25,6 +25,8 @@ import { POST as verifyBrandLogin } from '../app/api/brand/login/verify/route';
 import { GET as getCreatorVerify, POST as postCreatorVerify } from '../app/api/creator/login/verify/route';
 import { hashCreatorOtp } from '../app/lib/creator-login-email';
 import { GET as getBrandCampaign } from '../app/api/brand/campaigns/[id]/route';
+import { POST as inviteCampaignCreators } from '../app/api/brand/campaigns/[id]/invite/route';
+import { POST as postSearchVoice } from '../app/api/search/voice/route';
 import { PATCH as patchApplication } from '../app/api/brand/campaigns/[id]/applications/[appId]/route';
 import { PATCH as patchSubmission } from '../app/api/brand/campaigns/[id]/submissions/[subId]/route';
 import { GET as getReportCsv } from '../app/api/brand/campaigns/[id]/report.csv/route';
@@ -586,7 +588,69 @@ async function main() {
     assert.equal(JSON.stringify(publicReport).includes('lukas@creator.test'), false, 'Public report must never expose private emails');
     assert.equal(JSON.stringify(publicReport).includes('team@nordic-grooming.test'), false, 'Public report must never expose brand email');
 
-    console.log('OK: Brand-Workspace (Quick-Fixes, 6-Digit OTP, Creator Auto-Activation, TKP-Cap, Checklists, Shareable Public Report, OAuth, IDOR & CSV)');
+    // 7. Test In-Workspace Direct Creator Invite API (IDOR, validation, idempotency) & Voice Search Guards
+    delete process.env.RESEND_API_KEY;
+
+    // IDOR: Brand B cannot invite creators into Brand A's campaign
+    const idorInvite = await inviteCampaignCreators(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${checkCamp.publicId}/invite`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandBCookie },
+        body: JSON.stringify({ creatorIds: ['UGC-2222222222'] }),
+      }),
+      { params: { id: checkCamp.publicId } },
+    );
+    assert.equal(idorInvite.status, 404, 'Other brand must not be able to invite creators into foreign campaign');
+
+    // Validation: empty list rejected
+    const emptyInvite = await inviteCampaignCreators(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${checkCamp.publicId}/invite`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandACookie },
+        body: JSON.stringify({ creatorIds: [] }),
+      }),
+      { params: { id: checkCamp.publicId } },
+    );
+    assert.equal(emptyInvite.status, 400);
+
+    // Valid invite for Creator 2 + idempotent duplicate for Creator 1
+    const firstInviteRes = await inviteCampaignCreators(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${checkCamp.publicId}/invite`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandACookie },
+        body: JSON.stringify({ creatorIds: ['UGC-1111111111', 'UGC-2222222222'] }),
+      }),
+      { params: { id: checkCamp.publicId } },
+    );
+    assert.equal(firstInviteRes.status, 200);
+    const firstInviteJson = await firstInviteRes.json();
+    assert.equal(firstInviteJson.invitedCount, 1);
+    assert.equal(firstInviteJson.alreadyInCampaignCount, 1);
+
+    // Re-inviting both is completely idempotent
+    const secondInviteRes = await inviteCampaignCreators(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${checkCamp.publicId}/invite`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandACookie },
+        body: JSON.stringify({ creatorIds: ['UGC-1111111111', 'UGC-2222222222'] }),
+      }),
+      { params: { id: checkCamp.publicId } },
+    );
+    assert.equal(secondInviteRes.status, 200);
+    const secondInviteJson = await secondInviteRes.json();
+    assert.equal(secondInviteJson.invitedCount, 0);
+    assert.equal(secondInviteJson.alreadyInCampaignCount, 2);
+
+    // Voice search route rejects untrusted origin
+    const untrustedVoice = await postSearchVoice(
+      new NextRequest('https://ugc-vz.de/api/search/voice', {
+        method: 'POST',
+        headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
+      }),
+    );
+    assert.equal(untrustedVoice.status, 401);
+
+    console.log('OK: Brand-Workspace (Quick-Fixes, 6-Digit OTP, Creator Auto-Activation, TKP-Cap, Checklists, Shareable Public Report, Direct Invite API, Voice Guards, OAuth, IDOR & CSV)');
   } finally {
     await db.close();
   }

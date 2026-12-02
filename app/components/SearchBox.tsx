@@ -38,6 +38,13 @@ import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
 // WebMCP-Anbindung: Events, ueber die der Agent-Layer diese UI steuert
 import { AGENT_UI_EVENTS } from './WebMcpProvider';
 
+export interface SearchBoxInviteMode {
+  campaignPublicId: string;
+  campaignTitle: string;
+  alreadyInvitedCreatorIds?: string[];
+  onInvited?: (result: { invitedCount: number; alreadyInCampaignCount: number }) => void;
+}
+
 interface SearchBoxProps {
   initialQuery?: string;
   showFeatured?: boolean;
@@ -45,6 +52,8 @@ interface SearchBoxProps {
   hideNicheChips?: boolean;
   /** Geschuetzte Vorschau (/demo): Anfragen werden nur simuliert, nichts wird versendet. */
   demoMode?: boolean;
+  /** Eingeloggter Brand-Workspace: laedt ausgewaehlte Creator direkt in eine bestehende Kampagne ein. */
+  inviteMode?: SearchBoxInviteMode;
 }
 
 const understoodSummary = (analysis: SearchAnalysis | null): string => {
@@ -62,14 +71,25 @@ const understoodSummary = (analysis: SearchAnalysis | null): string => {
   ].filter(Boolean).join(' · ');
 };
 
-export default function SearchBox({ initialQuery = '', showFeatured = false, hideNicheChips = false, demoMode = false }: SearchBoxProps) {
+export default function SearchBox({ initialQuery = '', showFeatured = false, hideNicheChips = false, demoMode = false, inviteMode }: SearchBoxProps) {
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [featuredCreators, setFeaturedCreators] = useState<SearchCreator[]>([]);
   const [featuredLoading, setFeaturedLoading] = useState(showFeatured);
   const [profileCreator, setProfileCreator] = useState<SearchCreator | null>(null);
+  const [newlyInvitedIds, setNewlyInvitedIds] = useState<string[]>([]);
+  const [invitingCreators, setInvitingCreators] = useState(false);
   const searchInputRef = useRef<HTMLTextAreaElement>(null);
   const lastTrackedResultsRef = useRef('');
   const lastTrackedNoResultsRef = useRef('');
+
+  const invitedSet = new Set<string>([
+    ...(inviteMode?.alreadyInvitedCreatorIds || []),
+    ...newlyInvitedIds,
+  ]);
+
+  useEffect(() => {
+    setNewlyInvitedIds([]);
+  }, [inviteMode?.campaignPublicId]);
 
   // Use custom hooks
   const { isIOSDeviceState, isMobileDeviceState } = useDeviceDetection();
@@ -142,8 +162,12 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
 
   const {
     isListening,
+    isTranscribing,
+    recordingSeconds,
+    maxRecordingSeconds,
     browserSupportsSpeechRecognition,
-    toggleVoiceInput
+    toggleVoiceInput,
+    cancelVoiceInput,
   } = useVoiceRecognition(isIOSDeviceState, isMobileDeviceState, handleVoiceTranscript);
 
   // --- WebMCP-Agent-Anbindung (app/components/WebMcpProvider.tsx) ---
@@ -321,6 +345,10 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
 
   // Function to handle creator selection - use the hook function
   const handleSelectCreator = (creatorId: string) => {
+    if (inviteMode && invitedSet.has(creatorId)) {
+      toast.info('Dieser Creator ist bereits in der Kampagne.');
+      return;
+    }
     toggleCreatorSelection(creatorId);
     // Track creator selection
     const creator = creators.find(c => c.id === creatorId);
@@ -329,6 +357,43 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
 
       if (selectedCreators.includes(creatorId)) trackUGCEvents.creatorDeselected(creatorId, platform);
       else if (selectedCreators.length < MAX_CREATORS_PER_REQUEST) trackUGCEvents.creatorSelected(creatorId, platform);
+    }
+  };
+
+  const handleInviteSelected = async () => {
+    if (!inviteMode || selectedCreators.length === 0 || invitingCreators) return;
+    setInvitingCreators(true);
+    try {
+      const res = await fetch(
+        `/api/brand/campaigns/${encodeURIComponent(inviteMode.campaignPublicId)}/invite`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ creatorIds: selectedCreators }),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Einladungen konnten nicht gesendet werden.');
+      }
+      const invitedCount = Number(data.invitedCount) || 0;
+      const alreadyCount = Number(data.alreadyInCampaignCount) || 0;
+      setNewlyInvitedIds((prev) => Array.from(new Set([...prev, ...selectedCreators])));
+      clearSelection();
+      if (invitedCount > 0) {
+        toast.success(
+          invitedCount === 1
+            ? `1 Creator in „${inviteMode.campaignTitle}“ eingeladen.`
+            : `${invitedCount} Creator in „${inviteMode.campaignTitle}“ eingeladen.`,
+        );
+      } else if (alreadyCount > 0) {
+        toast.info('Die ausgewählten Creator sind bereits in dieser Kampagne.');
+      }
+      inviteMode.onInvited?.({ invitedCount, alreadyInCampaignCount: alreadyCount });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Einladung fehlgeschlagen.');
+    } finally {
+      setInvitingCreators(false);
     }
   };
 
@@ -490,27 +555,30 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
           )}
         </button>
 
-        <div className={`relative group ${isIOSDeviceState || !browserSupportsSpeechRecognition ? 'hidden' : ''}`}>
+        <div className={`relative group ${!browserSupportsSpeechRecognition ? 'hidden' : ''}`}>
           <button
             type="button"
             onClick={toggleVoiceInput}
-            disabled={isLoading || isIOSDeviceState || !browserSupportsSpeechRecognition}
-            aria-label={isListening ? 'Sprachaufnahme beenden' : 'Sprachsuche starten'}
+            disabled={isLoading || isTranscribing || !browserSupportsSpeechRecognition}
+            aria-label={isTranscribing ? 'Sprache wird erkannt' : isListening ? 'Sprachaufnahme beenden und suchen' : 'Sprachsuche starten'}
             className={`p-3 rounded-xl flex items-center justify-center focus-visible:ring-2 focus-visible:ring-geo-violet focus-visible:ring-offset-2 transition-colors ${
-              isIOSDeviceState || !browserSupportsSpeechRecognition
+              !browserSupportsSpeechRecognition
                 ? 'bg-hairline cursor-not-allowed opacity-50'
-                : 'mic-button-gradient hover:bg-hairline'
+                : isListening
+                  ? 'bg-[#FDECEF] border border-[#F2072A]/45 text-[#D10523]'
+                  : 'mic-button-gradient hover:bg-hairline'
             }`}
             style={{
               minWidth: '52px',
               height: '52px'
             }}
-            title={isIOSDeviceState ? 'Spracherkennung ist auf iOS-Geräten nicht verfügbar' : !browserSupportsSpeechRecognition ? 'Spracherkennung wird von deinem Browser nicht unterstützt' : isListening ? 'Sprachaufnahme beenden' : 'Sprachsuche starten'}
+            title={!browserSupportsSpeechRecognition ? 'Spracherkennung wird von diesem Browser nicht unterstützt' : isTranscribing ? 'Sprache wird erkannt …' : isListening ? 'Aufnahme stoppen & suchen' : 'Per Sprache suchen'}
           >
-            {isListening ? (
-              <svg className="w-5 h-5 text-red-700" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 14a3 3 0 003-3V6a3 3 0 10-6 0v5a3 3 0 003 3z" />
-                <path d="M19 11a7 7 0 01-14 0H3a9 9 0 008 8.94V23h2v-3.06A9 9 0 0021 11h-2z" />
+            {isTranscribing ? (
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#06458F] border-t-transparent" aria-hidden="true" />
+            ) : isListening ? (
+              <svg className="w-5 h-5 text-[#D10523]" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
               </svg>
             ) : (
               <svg className="w-5 h-5 text-ink-soft" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -519,16 +587,15 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
             )}
           </button>
 
-          {/* CRITICAL: Only show listening indicator if NOT on iOS */}
-          {isListening && !isIOSDeviceState && <span className="absolute -top-2 -right-2 w-5 h-5 bg-red-500 rounded-full animate-pulse"></span>}
+          {isListening && <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-[#F2072A] rounded-full animate-pulse" aria-hidden="true"></span>}
           <span className="absolute bottom-full right-0 mb-2 w-56 max-w-[calc(100vw-2rem)] bg-ink text-white text-xs text-left rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 whitespace-normal pointer-events-none">
-            {isIOSDeviceState
-              ? 'Spracherkennung ist auf iOS-Geräten nicht verfügbar'
-              : !browserSupportsSpeechRecognition
-                ? 'Spracherkennung wird von deinem Browser nicht unterstützt'
+            {!browserSupportsSpeechRecognition
+              ? 'Spracherkennung wird von diesem Browser nicht unterstützt'
+              : isTranscribing
+                ? 'Sprache wird gerade erkannt …'
                 : isListening
-                  ? 'Sprachaufnahme beenden'
-                  : 'Sprachsuche starten'
+                  ? 'Aufnahme stoppen & suchen'
+                  : 'Sprachsuche starten (auch mobil & iOS)'
             }
           </span>
         </div>
@@ -547,12 +614,40 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
         </p>
       </details>
 
-      {/* We don't need to display the transcript separately anymore since it's shown in the chat bubble */}
+      {/* Aktive Sprachaufnahme (iOS, Safari, Firefox & Chrome) */}
+      {isListening && (
+        <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F2072A]/35 bg-[#FDECEF] px-4 py-3 text-xs text-[#202124]">
+          <div className="flex items-center gap-2.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#F2072A] animate-pulse" aria-hidden="true" />
+            <span className="font-semibold text-[#C90522]">Sprachaufnahme läuft</span>
+            <span className="font-mono text-[#5C6470]">
+              00:{String(recordingSeconds).padStart(2, '0')} / 00:{String(maxRecordingSeconds).padStart(2, '0')}
+            </span>
+            <span className="hidden text-[#5C6470] sm:inline">· Beschreibe kurz Produkt, Zielgruppe und Format</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={cancelVoiceInput}
+              className="rounded-lg border border-[#DCE2EA] bg-white px-3 py-1.5 font-semibold text-[#5C6470] hover:text-[#202124]"
+            >
+              Abbrechen
+            </button>
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              className="rounded-lg bg-[#06458F] px-3.5 py-1.5 font-semibold text-white hover:bg-[#053673]"
+            >
+              Stoppen &amp; suchen
+            </button>
+          </div>
+        </div>
+      )}
 
-      {/* Visual indicator when listening - CRITICAL: Only show if NOT on iOS */}
-      {isListening && !isIOSDeviceState && (
-        <div className="text-white text-center mt-2 bg-red-900/30 p-2 rounded-lg border border-red-500/50 animate-pulse">
-          <span className="font-medium text-red-400">Spracherkennung aktiv</span> – Sprich jetzt …
+      {isTranscribing && (
+        <div role="status" className="mt-3 flex items-center justify-center gap-2.5 rounded-xl border border-[#06458F]/25 bg-[#EBF2FA] px-4 py-3 text-xs font-semibold text-[#06458F]">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#06458F] border-t-transparent" aria-hidden="true" />
+          <span>Deine Sprachsuche wird erkannt …</span>
         </div>
       )}
 
@@ -781,13 +876,23 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
                   </div>
                   <div className="mt-auto grid gap-2 pt-4">
                     <button type="button" onClick={() => { setProfileCreator(creator); trackSearchClick(creator.id); trackUGCEvents.creatorView(creator.id, 'profile'); }} aria-label={`Profil von ${creator.name} ansehen`} className="rounded-xl border border-hairline bg-white px-3 py-3 text-sm font-semibold text-ink hover:border-geo-violet focus-visible:ring-2 focus-visible:ring-geo-violet">Profil & Arbeitsproben ↗</button>
-                    <button type="button" aria-pressed={selectedCreators.includes(creator.id)} aria-label={`${creator.name} ${selectedCreators.includes(creator.id) ? 'aus Auswahl entfernen' : 'zur Auswahl hinzufügen'}`} onClick={() => handleSelectCreator(creator.id)} className={`rounded-xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-geo-violet focus-visible:ring-offset-2 ${selectedCreators.includes(creator.id) ? 'bg-[#edf5e5] text-[#385523]' : 'bg-geo-violet text-white hover:bg-[#053673]'}`}>{selectedCreators.includes(creator.id) ? '✓ In deiner Auswahl' : '+ Zur Auswahl'}</button>
+                    {inviteMode && invitedSet.has(creator.id) ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm font-semibold text-emerald-800 cursor-default"
+                      >
+                        ✓ Bereits in Kampagne
+                      </button>
+                    ) : (
+                      <button type="button" aria-pressed={selectedCreators.includes(creator.id)} aria-label={`${creator.name} ${selectedCreators.includes(creator.id) ? 'aus Auswahl entfernen' : 'zur Auswahl hinzufügen'}`} onClick={() => handleSelectCreator(creator.id)} className={`rounded-xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-geo-violet focus-visible:ring-offset-2 ${selectedCreators.includes(creator.id) ? 'bg-[#edf5e5] text-[#385523]' : 'bg-geo-violet text-white hover:bg-[#053673]'}`}>{selectedCreators.includes(creator.id) ? '✓ Ausgewählt' : inviteMode ? '+ Zum Einladen wählen' : '+ Zur Auswahl'}</button>
+                    )}
                   </div>
                 </div>
               ))}
             </div>
 
-            {searchSubmitted && lowMatchCount && creators.length > 0 && (
+            {searchSubmitted && lowMatchCount && creators.length > 0 && !inviteMode && (
               <div className="mt-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#DCE2EA] bg-[#F5F7FA] p-5 text-left sm:flex-row sm:items-center">
                 <div>
                   <p className="text-sm font-bold text-[#202124]">
@@ -806,19 +911,54 @@ export default function SearchBox({ initialQuery = '', showFeatured = false, hid
               </div>
             )}
 
-            {/* Modern Creator Selection Popup */}
-            <CreatorSelectionPopup
-              selectedCreators={selectedCreators}
-              creators={creators}
-              isVisible={selectedCreators.length > 0}
-              searchQuery={castingBrief || searchQuery}
-              demoMode={demoMode}
-              onClose={() => {
-                // Nur die Auswahl zurücksetzen, Creator-Liste bleibt
-                clearSelection();
-              }}
-              onSubmit={handleSubmitSelection}
-            />
+            {/* Direkt-Einladungsleiste im eingeloggten Brand-Workspace oder oeffentliches Auswahl-Popup */}
+            {inviteMode ? (
+              selectedCreators.length > 0 && (
+                <div className="sticky bottom-4 z-30 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#06458F]/30 bg-[#062A59] px-5 py-4 text-white shadow-[0_12px_32px_rgba(6,42,89,0.28)]">
+                  <div className="text-left">
+                    <p className="text-sm font-bold">
+                      {selectedCreators.length === 1
+                        ? '1 Creator ausgewählt'
+                        : `${selectedCreators.length} Creator ausgewählt`}
+                    </p>
+                    <p className="text-xs text-white/80">
+                      Direkt einladen in: <strong className="text-white">{inviteMode.campaignTitle}</strong>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={invitingCreators}
+                      onClick={() => clearSelection()}
+                      className="rounded-xl border border-white/30 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"
+                    >
+                      Auswahl leeren
+                    </button>
+                    <button
+                      type="button"
+                      disabled={invitingCreators}
+                      onClick={handleInviteSelected}
+                      className="rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#06458F] hover:bg-[#F5F7FA] disabled:opacity-60"
+                    >
+                      {invitingCreators ? 'Wird eingeladen …' : `Jetzt einladen (${selectedCreators.length})`}
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : (
+              <CreatorSelectionPopup
+                selectedCreators={selectedCreators}
+                creators={creators}
+                isVisible={selectedCreators.length > 0}
+                searchQuery={castingBrief || searchQuery}
+                demoMode={demoMode}
+                onClose={() => {
+                  // Nur die Auswahl zurücksetzen, Creator-Liste bleibt
+                  clearSelection();
+                }}
+                onSubmit={handleSubmitSelection}
+              />
+            )}
           </>
         )}
 

@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Calendar } from 'lucide-react';
 
@@ -12,17 +13,16 @@ export default function FloFounderCard() {
     >
       <div className="mx-auto max-w-[1200px]">
         <div className="grid items-center gap-8 rounded-[16px] border border-[#DCE2EA] bg-[#F5F7FA] p-6 shadow-[0_2px_4px_rgba(6,69,143,0.04)] sm:p-10 lg:grid-cols-12 lg:gap-12">
-          {/* 4:5 Portrait-Slot: ehrlicher Platzhalter bis Originalfoto von Florian vorliegt */}
+          {/* 4:5 Portrait von Florian Runge */}
           <div className="lg:col-span-4">
-            <div className="mx-auto flex aspect-[4/5] w-full max-w-[280px] flex-col items-center justify-center rounded-[14px] border border-[#DCE2EA] bg-white p-6 text-center shadow-card lg:mx-0">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#062A59] font-display text-2xl font-bold text-[#F5F7FA]">
-                FR
-              </div>
-              <p className="mt-4 font-display text-base font-bold text-[#202124]">Florian Runge</p>
-              <p className="mt-1 text-xs text-[#5C6470]">Brand Partnerships, UGC VZ</p>
-              <p className="mt-4 rounded-lg border border-dashed border-[#DCE2EA] bg-[#F5F7FA] px-3 py-1.5 text-[11px] text-[#5C6470]">
-                [PLATZHALTER: Foto Florian Runge 4:5]
-              </p>
+            <div className="relative mx-auto aspect-[4/5] w-full max-w-[280px] overflow-hidden rounded-[14px] border border-[#DCE2EA] bg-black shadow-card lg:mx-0">
+              <Image
+                src="/team/florian.webp"
+                alt="Florian Runge, Brand Partnerships bei UGC VZ"
+                fill
+                sizes="(max-width: 1024px) 280px, 320px"
+                className="object-cover object-top"
+              />
             </div>
           </div>
 

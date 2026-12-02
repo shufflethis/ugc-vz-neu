@@ -14,12 +14,15 @@ import {
   Lock,
   MessageSquare,
   Plus,
+  Search,
   Send,
   ShieldAlert,
   ShieldCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import SearchBox from '@/app/components/SearchBox';
 import type {
   ApplicationStatus,
   BrandCampaignDetail,
@@ -77,6 +80,7 @@ function formatAffiliateRate(campaign: BrandCampaignDetail['campaign']): string 
 export default function CampaignDetailClient({ initialDetail }: { initialDetail: BrandCampaignDetail }) {
   const [detail, setDetail] = useState<BrandCampaignDetail>(initialDetail);
   const [tab, setTab] = useState<'creators' | 'submissions' | 'affiliate' | 'report'>('creators');
+  const [showCreatorSearch, setShowCreatorSearch] = useState(false);
   const [busyId, setBusyId] = useState('');
 
   const { campaign, applications, submissions, report } = detail;
@@ -558,20 +562,80 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
         {/* TAB 1: CREATOR & BEWERBUNGEN */}
         {tab === 'creators' && (
           <section className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-[#5C6470]">
                 Eingeladene Creator &amp; Bewerbungen aus dem UGC VZ Pool. Alle Status-Updates, Videofreigaben und Auszahlungen laufen direkt über das Portal.
               </p>
-              <Link href="/brands" className="text-sm font-semibold text-[#06458F] underline">
-                Weitere Creator in der Suche finden →
-              </Link>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowCreatorSearch((v) => !v)}
+                  aria-expanded={showCreatorSearch}
+                  className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors ${
+                    showCreatorSearch
+                      ? 'border border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
+                      : 'bg-[#06458F] text-white hover:bg-[#053673]'
+                  }`}
+                >
+                  {showCreatorSearch ? <X size={14} /> : <Search size={14} />}
+                  {showCreatorSearch ? 'Creator-Suche schließen' : 'Creator suchen & einladen'}
+                </button>
+                <Link
+                  href="/brands/ugc-creator-finden"
+                  className="text-xs font-semibold text-[#06458F] underline underline-offset-2"
+                >
+                  Pool-Seite ↗
+                </Link>
+              </div>
             </div>
+
+            {showCreatorSearch && (
+              <div className="rounded-2xl border border-[#06458F]/25 bg-[#F5F7FA] p-4 sm:p-6">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">
+                      Direkt-Einladung in diese Kampagne
+                    </p>
+                    <p className="text-xs text-[#5C6470]">
+                      Wähle passende Profile aus und lade sie per Klick direkt in „{campaign.title}“ ein.
+                    </p>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#DCE2EA] bg-white p-4 sm:p-5">
+                  <SearchBox
+                    initialQuery={campaign.niche || ''}
+                    showFeatured
+                    hideNicheChips
+                    inviteMode={{
+                      campaignPublicId: campaign.publicId,
+                      campaignTitle: campaign.title,
+                      alreadyInvitedCreatorIds: applications.map((a) => a.creatorPublicId),
+                      onInvited: () => {
+                        void reload();
+                      },
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
             {applications.length === 0 ? (
               <div className="rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-8 text-center text-sm text-[#5C6470]">
-                Noch keine Creator in dieser Kampagne.
-                {campaign.visibility === 'open'
-                  ? ' Deine Ausschreibung ist live im Creator-Konto sichtbar. Bewerbungen erscheinen automatisch hier.'
-                  : ' Stelle die Kampagne auf „Offen ausschreiben“ oder lade Creator über die Suche ein.'}
+                <p>
+                  Noch keine Creator in dieser Kampagne.
+                  {campaign.visibility === 'open'
+                    ? ' Deine Ausschreibung ist live im Creator-Konto sichtbar. Bewerbungen erscheinen automatisch hier.'
+                    : ' Stelle die Kampagne auf „Offen ausschreiben“ oder lade Creator über die Suche ein.'}
+                </p>
+                {!showCreatorSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCreatorSearch(true)}
+                    className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#06458F] px-5 text-xs font-bold text-white hover:bg-[#053673]"
+                  >
+                    <Search size={14} /> Jetzt Creator suchen &amp; einladen
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-4">

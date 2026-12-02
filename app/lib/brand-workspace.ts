@@ -1931,3 +1931,118 @@ export async function getPublicCampaignReportByShareToken(
     })),
   };
 }
+
+export interface InviteCreatorsResult {
+  campaign: {
+    id: string;
+    publicId: string;
+    title: string;
+    brandDisplayName: string;
+    deliverables: string;
+    compensationSummary: string;
+  };
+  invitedCount: number;
+  alreadyInCampaignCount: number;
+  newlyInvitedCreatorIds: string[];
+}
+
+export async function inviteCreatorsToCampaign(
+  sql: DatabaseClient,
+  brandId: string,
+  campaignPublicId: string,
+  rawCreatorPublicIds: string[],
+): Promise<InviteCreatorsResult | null> {
+  const cleanCampaignId = cleanText(campaignPublicId, 30);
+  if (!cleanCampaignId) return null;
+
+  let campRow: any;
+  try {
+    const [row] = (await sql.query(
+      `SELECT id, public_id, title, brand_display_name, deliverables, compensation_model,
+              budget_per_video_eur, tkp_eur_cents, affiliate_enabled, affiliate_type,
+              affiliate_rate_bps, affiliate_fixed_cents, retainer_monthly_eur
+       FROM brand_campaigns
+       WHERE brand_id = $1 AND public_id = $2
+       LIMIT 1`,
+      [brandId, cleanCampaignId],
+    )) as unknown as Array<any>;
+    campRow = row;
+  } catch (err: any) {
+    if (err?.code !== '42703') throw err;
+    const [row] = (await sql.query(
+      `SELECT id, public_id, title, brand_display_name, deliverables, compensation_model,
+              budget_per_video_eur, tkp_eur_cents
+       FROM brand_campaigns
+       WHERE brand_id = $1 AND public_id = $2
+       LIMIT 1`,
+      [brandId, cleanCampaignId],
+    )) as unknown as Array<any>;
+    campRow = row;
+  }
+  if (!campRow) return null;
+
+  const validCreatorPublicIds = [...new Set((rawCreatorPublicIds || [])
+    .map((id) => cleanText(id, 40))
+    .filter((id) => /^UGC-[A-F0-9]{10}$/.test(id)))]
+    .slice(0, 20);
+
+  let newlyInvitedCreatorIds: string[] = [];
+  let alreadyInCampaignCount = 0;
+
+  if (validCreatorPublicIds.length > 0) {
+    const activeMatched = (await sql.query(
+      `SELECT p.id, p.public_id
+       FROM creator_profiles p
+       WHERE p.public_id = ANY($1::text[]) AND p.status = 'active'`,
+      [validCreatorPublicIds],
+    )) as unknown as Array<{ id: string; public_id: string }>;
+
+    if (activeMatched.length > 0) {
+      const inserted = (await sql.query(
+        `INSERT INTO brand_campaign_applications (campaign_id, creator_id, source, status, invited_at)
+         SELECT $1, p.id, 'invited', 'invited', now()
+         FROM creator_profiles p
+         WHERE p.public_id = ANY($2::text[]) AND p.status = 'active'
+         ON CONFLICT (campaign_id, creator_id) DO NOTHING
+         RETURNING creator_id`,
+        [campRow.id, validCreatorPublicIds],
+      )) as unknown as Array<{ creator_id: string }>;
+
+      newlyInvitedCreatorIds = inserted.map((r) => String(r.creator_id));
+      alreadyInCampaignCount = Math.max(0, activeMatched.length - newlyInvitedCreatorIds.length);
+    }
+  }
+
+  const compParts: string[] = [];
+  const tkpCents = campRow.tkp_eur_cents ? Number(campRow.tkp_eur_cents) : null;
+  const retainerMonthly = campRow.retainer_monthly_eur ? Number(campRow.retainer_monthly_eur) : null;
+  const budgetPerVideo = campRow.budget_per_video_eur ? Number(campRow.budget_per_video_eur) : null;
+  const affiliateEnabled = Boolean(campRow.affiliate_enabled) || campRow.compensation_model === 'affiliate';
+  if (tkpCents) compParts.push(`${(tkpCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
+  if (campRow.compensation_model === 'retainer' && retainerMonthly) {
+    compParts.push(`${retainerMonthly.toLocaleString('de-DE')} € / Monat Retainer`);
+  } else if (budgetPerVideo) {
+    compParts.push(`${budgetPerVideo} € Fixpreis / Video`);
+  }
+  if (affiliateEnabled) {
+    compParts.push(
+      campRow.affiliate_type === 'fixed_per_sale'
+        ? `${((Number(campRow.affiliate_fixed_cents) || 1500) / 100).toFixed(2).replace('.', ',')} € / Sale Affiliate`
+        : `${((Number(campRow.affiliate_rate_bps) || 1000) / 100).toFixed(0)} % Affiliate-Kickback`,
+    );
+  }
+
+  return {
+    campaign: {
+      id: String(campRow.id),
+      publicId: String(campRow.public_id),
+      title: String(campRow.title),
+      brandDisplayName: String(campRow.brand_display_name || 'Brand'),
+      deliverables: String(campRow.deliverables || ''),
+      compensationSummary: compParts.join(' + ') || 'Vergütung laut Briefing',
+    },
+    invitedCount: newlyInvitedCreatorIds.length,
+    alreadyInCampaignCount,
+    newlyInvitedCreatorIds,
+  };
+}

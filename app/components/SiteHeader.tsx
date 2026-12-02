@@ -6,9 +6,10 @@ import { usePathname } from 'next/navigation';
 import { ChevronDown, Menu, X } from 'lucide-react';
 
 // Globaler Header in der ugcVZ Brand Kit CI (Directory Blue #06458F + Creator Red #F2072A):
-// Logo links, max. 4 Nav-Links mittig, rechts 1 Anmelden-Dropdown + 1 kontextabhaengiger Primary-Button.
+// Logo links, Nav-Links mittig (inkl. Creator finden), rechts Anmelden-Dropdown + kontextabhaengiger Primary-Button.
 const NAV_ITEMS = [
   { href: '/brands', label: 'Für Marken' },
+  { href: '/brands/ugc-creator-finden', label: 'Creator finden' },
   { href: '/creator', label: 'Für Creator' },
   { href: '/preise', label: 'Preise' },
   { href: '/wissen', label: 'Wissen' },
@@ -74,16 +75,19 @@ export default function SiteHeader() {
           />
         </Link>
 
-        {/* Desktop Navigation: exakt 4 Links */}
-        <nav aria-label="Hauptnavigation" className="hidden items-center gap-7 md:flex">
+        {/* Desktop Navigation */}
+        <nav aria-label="Hauptnavigation" className="hidden items-center gap-5 md:flex lg:gap-6">
           {NAV_ITEMS.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active =
+              item.href === '/brands'
+                ? pathname === '/brands' || (pathname.startsWith('/brands/') && !pathname.startsWith('/brands/ugc-creator-finden'))
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`text-sm font-semibold transition-colors duration-150 ${
+                className={`whitespace-nowrap text-sm font-semibold transition-colors duration-150 ${
                   active
                     ? 'text-[#06458F] underline decoration-[#F2072A] decoration-2 underline-offset-8'
                     : 'text-[#5C6470] hover:text-[#06458F]'

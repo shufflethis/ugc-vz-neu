@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, LogOut, Mail, Plus, Search, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ExternalLink, LogOut, Mail, Plus, Search, ShieldAlert, X } from 'lucide-react';
 import type { BrandAccount, CampaignSummary, CampaignVisibility, CompensationModel } from '@/app/lib/brand-workspace';
 import {
   detectHighRiskKeywords,
@@ -17,6 +17,7 @@ import { trackUGCEvents } from '@/app/lib/analytics';
 import OtpInput from '@/app/components/auth/OtpInput';
 import ResendTimer from '@/app/components/auth/ResendTimer';
 import InlineError from '@/app/components/auth/InlineError';
+import SearchBox from '@/app/components/SearchBox';
 import BrandWalletPanel from './BrandWalletPanel';
 
 const fieldClass =
@@ -509,6 +510,11 @@ function BrandDashboard({
 }) {
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>(initialCampaigns);
   const [showCreate, setShowCreate] = useState(initialCampaigns.length === 0);
+  const [showSearch, setShowSearch] = useState(false);
+  const [inviteCampaignPublicId, setInviteCampaignPublicId] = useState<string>(() => {
+    const activeFirst = initialCampaigns.find((c) => c.status !== 'completed');
+    return activeFirst?.publicId || '';
+  });
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
@@ -791,12 +797,19 @@ function BrandDashboard({
             <p className="mt-1 text-sm text-ink-soft">{brand.email}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/brands"
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-hairline px-4 text-sm font-semibold text-ink hover:border-geo-violet"
+            <button
+              type="button"
+              onClick={() => setShowSearch((v) => !v)}
+              aria-expanded={showSearch}
+              className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors ${
+                showSearch
+                  ? 'border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
+                  : 'border-hairline text-ink hover:border-geo-violet'
+              }`}
             >
-              <Search size={15} /> Creator suchen
-            </Link>
+              {showSearch ? <X size={15} /> : <Search size={15} />}
+              {showSearch ? 'Suche schließen' : 'Creator suchen'}
+            </button>
             <button
               type="button"
               onClick={() => setShowCreate((v) => !v)}
@@ -813,6 +826,76 @@ function BrandDashboard({
             </button>
           </div>
         </div>
+
+        {/* Integrierte Creator-Suche direkt im Brand-Workspace */}
+        {showSearch && (() => {
+          const invitableCampaigns = campaigns.filter((c) => c.status !== 'completed');
+          const selectedTarget = invitableCampaigns.find((c) => c.publicId === inviteCampaignPublicId) || null;
+          return (
+            <section
+              aria-labelledby="workspace-search-title"
+              className="space-y-4 rounded-[20px] border border-[#06458F]/25 bg-[#F5F7FA] p-5 sm:p-7"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">
+                    Creator-Suche im Brand-Workspace
+                  </p>
+                  <h2 id="workspace-search-title" className="mt-1 text-xl font-bold text-[#202124]">
+                    Passende Creator finden &amp; direkt einladen
+                  </h2>
+                  <p className="mt-1 text-sm text-[#5C6470]">
+                    Beschreibe Produkt, Nische oder Format. Wähle Creator aus und lade sie direkt in eine deiner Kampagnen ein.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {invitableCampaigns.length > 0 && (
+                    <label className="flex items-center gap-2 text-xs font-semibold text-[#202124]">
+                      <span>Ziel-Kampagne:</span>
+                      <select
+                        value={inviteCampaignPublicId}
+                        onChange={(e) => setInviteCampaignPublicId(e.target.value)}
+                        className="min-h-[38px] max-w-[260px] rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#202124] outline-none focus:border-[#06458F]"
+                      >
+                        {invitableCampaigns.map((c) => (
+                          <option key={c.publicId} value={c.publicId}>
+                            {c.title} ({c.publicId})
+                          </option>
+                        ))}
+                        <option value="">+ Neue Kampagne aus Auswahl starten</option>
+                      </select>
+                    </label>
+                  )}
+                  <Link
+                    href="/brands/ugc-creator-finden"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#06458F] hover:border-[#06458F]"
+                  >
+                    <span>Pool-Seite öffnen</span>
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="rounded-[16px] border border-[#DCE2EA] bg-white p-4 sm:p-6">
+                <SearchBox
+                  showFeatured
+                  hideNicheChips
+                  inviteMode={
+                    selectedTarget
+                      ? {
+                          campaignPublicId: selectedTarget.publicId,
+                          campaignTitle: selectedTarget.title,
+                          onInvited: () => {
+                            void refresh();
+                          },
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+            </section>
+          );
+        })()}
 
         {/* KPI-Zeile */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1268,6 +1351,13 @@ function BrandDashboard({
             <div className="rounded-3xl border border-hairline bg-surface p-10 text-center">
               <p className="text-base font-semibold text-ink">Noch keine Kampagne angelegt.</p>
               <p className="mt-2 text-sm text-ink-soft">Erstelle oben deine erste Ausschreibung oder wähle direkt passende Creator in der Suche aus.</p>
+              <button
+                type="button"
+                onClick={() => setShowSearch(true)}
+                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#06458F]/30 bg-white px-4 text-sm font-semibold text-[#06458F] hover:border-[#06458F]"
+              >
+                <Search size={15} /> Creator-Suche öffnen
+              </button>
             </div>
           ) : (
             <div className="grid gap-4">
