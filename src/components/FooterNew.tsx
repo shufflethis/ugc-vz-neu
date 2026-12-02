@@ -144,6 +144,28 @@ export default function Footer() {
           </nav>
         </div>
 
+        {/* Sprach- & Markteinstieg fuer internationale Marken */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/15 py-4 text-xs text-white/75">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <span className="font-semibold uppercase tracking-wider text-white/90">International / 语言:</span>
+            <Link href="/" className="hover:text-white">
+              Deutsch (DACH)
+            </Link>
+            <Link href="/en" className="hover:text-white">
+              English (Enter Germany)
+            </Link>
+            <Link href="/zh" className="hover:text-white">
+              中文 (品牌出海德国)
+            </Link>
+            <Link href="/en/b2b" className="hover:text-white">
+              B2B LinkedIn (EN)
+            </Link>
+            <Link href="/zh/b2b" className="hover:text-white">
+              德国 B2B LinkedIn (中文)
+            </Link>
+          </div>
+        </div>
+
         {/* Eine kompakte Zeile fuer KI-Agenten statt Badge-Wand */}
         <div className="flex flex-col items-start justify-between gap-4 border-t border-white/15 py-5 sm:flex-row sm:items-center">
           <p className="text-sm text-white/75">

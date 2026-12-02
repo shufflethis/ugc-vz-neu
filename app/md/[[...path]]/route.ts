@@ -122,6 +122,24 @@ Fuer Creator-Profilfragen bitte die Profil-ID (UGC-...) angeben. Details: ${BASE
 The authoritative privacy policy (German, GDPR) lives at ${BASE}/datenschutz.
 
 Key principles: public search results never contain private contact data; creator contact details are only shared after an explicit brand request; AI services receive the search query, never the full creator database. Details: ${BASE}/privacy`,
+
+  en: () => `# UGC VZ International: Enter Germany & DACH with Native German UGC & B2B LinkedIn Creators
+
+UGC VZ connects international DTC, TikTok Shop, Amazon DE and B2B SaaS brands with native German-speaking creators across Germany, Austria and Switzerland (DACH).
+
+- Consumer UGC (TikTok, Reels, YouTube Shorts, TikTok Shop DE): Pay-per-View with hard budget cap or fixed video rates (${BASE}/en/brands)
+- B2B LinkedIn Creators in DACH: Fixed post rates, draft approval before publishing, /r/CODE click tracking (${BASE}/en/b2b)
+- Transparent pricing: 0 EUR subscription, 15% service fee included in budget cap, 0% fee for creators (${BASE}/en/pricing)
+- Berlin team support: track by track GmbH / famefact (${BASE}/contact?topic=intl-en)`,
+
+  zh: () => `# UGC VZ 德国及德语区本土达人营销平台 (面向中国及海外出海品牌)
+
+UGC VZ 助力中国出海品牌、TikTok Shop 德国站、Amazon 德国站及 B2B SaaS 企业直连德国、奥地利、瑞士 (DACH) 德语母语 UGC 与 LinkedIn 达人。
+
+- 本土 UGC 短视频投放（TikTok / Reels / TikTok Shop 德国站）：支持按真实播放量付费预算封顶或一口价买断 (${BASE}/zh/brands)
+- 德国 B2B LinkedIn 行业专家推广：发布前审稿、/r/CODE 专属点击追踪 (${BASE}/zh/b2b)
+- 透明定价：0 欧元月费，15% 平台服务费含在预算内，达人 0% 抽成，德国柏林主体正规开票 (${BASE}/zh/pricing)
+- 柏林本土团队支持：track by track GmbH / famefact (${BASE}/contact?topic=intl-zh)`,
 };
 
 export async function GET(_request: NextRequest, { params }: { params: { path?: string[] } }) {

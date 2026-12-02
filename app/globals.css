@@ -366,3 +366,192 @@ h1, h2, h3, .font-display {
     transition: none !important;
   }
 }
+
+/* ============================================================================
+   Optional Dark Mode (activated exclusively via html.dark; Light Mode is default)
+   Keeps ugcVZ Rot-Blau CI (#06458F / #F2072A) crisp with WCAG-safe dark surfaces.
+   ============================================================================ */
+html.dark {
+  color-scheme: dark;
+  --brand-primary: #3B82F6;
+  --brand-primary-hover: #60A5FA;
+  --brand-primary-soft: #16243D;
+  --brand-accent: #FF3B57;
+  --brand-accent-dark: #FF5C74;
+  --brand-accent-soft: #2E1420;
+  --text: #F1F5F9;
+  --surface: #0B1220;
+  --background: #111B2E;
+  --border: #243450;
+  --color-ink: #F1F5F9;
+  --color-paper: #111B2E;
+  --color-surface: #0B1220;
+  --color-line: #243450;
+  --color-muted: #94A3B8;
+  --color-accent: #60A5FA;
+  --color-accent-soft: #16243D;
+  --color-money: #16243D;
+  --foreground: #F1F5F9;
+  --surface-2: #17243A;
+  --ink: #F1F5F9;
+  --ink-soft: #94A3B8;
+  --hairline: #243450;
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 26px rgba(0, 0, 0, 0.28);
+}
+
+html.dark body {
+  background-color: #0B1220;
+  color: #F1F5F9;
+}
+
+/* Surface & card remapping across existing Brand Kit utility classes */
+html.dark .bg-white {
+  background-color: #111B2E;
+}
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80 {
+  background-color: rgba(11, 18, 32, 0.92);
+}
+html.dark .bg-\[\#F5F7FA\],
+html.dark .bg-\[\#F5F7FA\]\/80,
+html.dark .bg-\[\#F5F7FA\]\/70,
+html.dark .bg-paper,
+html.dark .bg-surface,
+html.dark .bg-slate-50,
+html.dark .bg-gray-50 {
+  background-color: #0F172A;
+}
+html.dark .bg-\[\#EBF2FA\],
+html.dark .bg-\[\#EAEFF5\],
+html.dark .bg-surface-2,
+html.dark .bg-slate-100,
+html.dark .bg-gray-100,
+html.dark .bg-blue-50 {
+  background-color: #16243D;
+}
+html.dark .bg-\[\#FFF5F6\],
+html.dark .bg-\[\#FDECEF\],
+html.dark .bg-rose-50,
+html.dark .bg-red-50 {
+  background-color: #2D1521;
+}
+html.dark .bg-emerald-50,
+html.dark .bg-green-50 {
+  background-color: #0F2922;
+}
+html.dark .bg-amber-50 {
+  background-color: #2A2111;
+}
+
+/* Typography contrast on dark surfaces */
+html.dark .text-\[\#202124\],
+html.dark .text-ink,
+html.dark .text-slate-900,
+html.dark .text-gray-900,
+html.dark .text-slate-800,
+html.dark .text-gray-800 {
+  color: #F1F5F9;
+}
+html.dark .text-\[\#5C6470\],
+html.dark .text-muted,
+html.dark .text-ink-soft,
+html.dark .text-slate-700,
+html.dark .text-gray-700,
+html.dark .text-slate-600,
+html.dark .text-gray-600,
+html.dark .text-slate-500,
+html.dark .text-gray-500 {
+  color: #94A3B8;
+}
+html.dark .text-\[\#06458F\],
+html.dark .text-brand-primary,
+html.dark .text-geo-violet {
+  color: #60A5FA;
+}
+html.dark .text-\[\#C90522\],
+html.dark .text-\[\#D10523\] {
+  color: #FF6B81;
+}
+html.dark .text-emerald-800,
+html.dark .text-emerald-700 {
+  color: #6EE7B7;
+}
+html.dark .text-amber-800,
+html.dark .text-amber-700 {
+  color: #FCD34D;
+}
+
+/* Borders */
+html.dark .border-\[\#DCE2EA\],
+html.dark .border-\[\#DCE2EA\]\/90,
+html.dark .border-line,
+html.dark .border-hairline,
+html.dark .border-slate-200,
+html.dark .border-gray-200,
+html.dark .border-slate-300 {
+  border-color: #243450;
+}
+
+/* Keep solid primary CTA buttons & dark-navy bands super readable */
+html.dark footer .bg-white,
+html.dark .bg-\[\#062A59\] .bg-white,
+html.dark .bg-\[\#06458F\] .bg-white {
+  background-color: #F8FAFC;
+  color: #06458F;
+}
+html.dark .home-hero {
+  background-color: #0B1220;
+  background-image:
+    radial-gradient(ellipse 65% 55% at 88% 4%, rgba(59, 130, 246, 0.16), transparent 65%),
+    radial-gradient(ellipse 45% 40% at 8% 92%, rgba(242, 7, 42, 0.10), transparent 62%),
+    radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+}
+html.dark .home-search-panel {
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+/* Form controls */
+html.dark input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html.dark textarea,
+html.dark select {
+  background-color: #0F172A;
+  color: #F1F5F9;
+  border-color: #2B3B58;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748B;
+}
+
+/* Partner logos & Blog prose in dark mode */
+html.dark .partner-logo,
+html.dark .partner-logo-gradient {
+  filter: brightness(0) invert(1) opacity(0.68);
+}
+html.dark .partner-logo:hover,
+html.dark .partner-logo-gradient:hover {
+  filter: brightness(0) invert(1) opacity(0.95);
+}
+html.dark .prose {
+  color: #E2E8F0;
+}
+html.dark .prose h1,
+html.dark .prose h2,
+html.dark .prose h3,
+html.dark .prose h4,
+html.dark .prose h5,
+html.dark .prose h6 {
+  color: #F8FAFC;
+}
+html.dark .prose p,
+html.dark .prose li {
+  color: #CBD5E1;
+}
+html.dark .prose a {
+  color: #60A5FA;
+}
+html.dark .prose a:hover {
+  color: #93C5FD;
+}

@@ -74,8 +74,14 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="de" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="de" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <head>
+        {/* Optional Dark Mode (Light Mode remains default) + Locale lang sync before first paint */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('ugcvz-theme');if(t==='dark'){document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';}var p=location.pathname||'';if(p==='/en'||p.indexOf('/en/')===0){document.documentElement.lang='en';}else if(p==='/zh'||p.indexOf('/zh/')===0){document.documentElement.lang='zh-Hans';}}catch(e){}})();`,
+          }}
+        />
         {/* Best-Practice Favicons & App Icons (SVG + Multi-Res ICO + PNG + Apple + PWA Manifest) */}
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

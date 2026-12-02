@@ -15,6 +15,16 @@ const staticPages = [
   '/b2b',
   '/preise',
   '/creator',
+  '/en',
+  '/en/brands',
+  '/en/b2b',
+  '/en/pricing',
+  '/en/creator',
+  '/zh',
+  '/zh/brands',
+  '/zh/b2b',
+  '/zh/pricing',
+  '/zh/creator',
   '/faq',
   '/wissen',
   '/about',
@@ -92,7 +102,19 @@ export async function GET() {
       loc: `${baseUrl}${pathname}`,
       lastmod: resolvePageLastMod(pathname, latestContentChange),
       changefreq: pathname === '' || pathname === '/preise' ? 'weekly' : 'monthly',
-      priority: pathname === '' ? '1.0' : pathname === '/brands' || pathname === '/b2b' || pathname === '/preise' || pathname === '/creator' ? '0.9' : pathname === '/wissen' ? '0.8' : '0.7',
+      priority:
+        pathname === ''
+          ? '1.0'
+          : pathname === '/brands' ||
+              pathname === '/b2b' ||
+              pathname === '/preise' ||
+              pathname === '/creator' ||
+              pathname === '/en' ||
+              pathname === '/zh'
+            ? '0.9'
+            : pathname === '/wissen' || pathname.startsWith('/en/') || pathname.startsWith('/zh/')
+              ? '0.8'
+              : '0.7',
     })),
     ...paginationPages.map((pathname) => ({
       loc: `${baseUrl}${pathname}`,

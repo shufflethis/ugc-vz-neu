@@ -49,6 +49,19 @@ const COMPANY_LINKS = [
   { href: '/cookies', label: 'Cookie-Hinweise' },
 ];
 
+const INTERNATIONAL_LINKS = [
+  { href: '/en', label: 'English: Launch in Germany & DACH' },
+  { href: '/en/brands', label: 'English: Native German UGC for Brands' },
+  { href: '/en/b2b', label: 'English: German B2B LinkedIn Creators' },
+  { href: '/en/pricing', label: 'English: Transparent Pricing' },
+  { href: '/en/creator', label: 'English: For Creators in DACH' },
+  { href: '/zh', label: '中文: 中国品牌出海德国达人平台' },
+  { href: '/zh/brands', label: '中文: 德国本土 UGC 达人投放' },
+  { href: '/zh/b2b', label: '中文: 德国 B2B LinkedIn 行业达人' },
+  { href: '/zh/pricing', label: '中文: 透明定价与出海套餐' },
+  { href: '/zh/creator', label: '中文: 德语区创作者免费入驻' },
+];
+
 export default function AllPagesSitemapPage() {
   const competitors = getPageCompetitors();
   const posts = getPublishedPosts();
@@ -121,6 +134,19 @@ export default function AllPagesSitemapPage() {
             <h2 className="font-display text-xl font-bold">Für Creator</h2>
             <ul className="mt-4 space-y-2.5 text-sm">
               {CORE_CREATOR_LINKS.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className="text-[#202124] underline decoration-[#DCE2EA] underline-offset-4 hover:decoration-[#06458F]">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="rounded-[20px] border border-[#DCE2EA] bg-white p-6 shadow-card">
+            <h2 className="font-display text-xl font-bold">International (English &amp; 中文)</h2>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              {INTERNATIONAL_LINKS.map((item) => (
                 <li key={item.href}>
                   <Link href={item.href} className="text-[#202124] underline decoration-[#DCE2EA] underline-offset-4 hover:decoration-[#06458F]">
                     {item.label}

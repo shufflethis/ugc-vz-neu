@@ -242,7 +242,7 @@ const nextConfig = {
         // eigenes Vary (rsc, ...) bleibt unberuehrt, beide werden per
         // HTTP-Semantik kombiniert. Pfadliste muss zu
         // isMarkdownNegotiatedPath() in src/middleware.ts passen.
-        source: '/:slug(developers|brands|creator|vergleich|about|contact|privacy|wissen)',
+        source: '/:slug(developers|brands|b2b|creator|en|zh|vergleich|about|contact|privacy|wissen)',
         headers: [{ key: 'Vary', value: 'Accept' }],
       },
       {
