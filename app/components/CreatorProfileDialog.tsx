@@ -60,26 +60,29 @@ export default function CreatorProfileDialog({
             </Dialog.Description>
 
             {!profile && !error && (
-              <div className="rounded-[18px] border border-[#DCE2EA] bg-white p-8 shadow-2xl">
-                <div className="flex items-center justify-between">
-                  <p role="status" className="text-sm font-medium text-[#5C6470]">
-                    Steckbrief von {creator.name} wird geladen …
-                  </p>
+              <div className="overflow-hidden rounded-[12px] border border-[#06458F]/30 bg-white shadow-2xl">
+                <div className="flex items-center justify-between bg-[#D10523] px-4 py-2 text-white">
+                  <span className="font-display text-xs font-extrabold uppercase tracking-[0.16em]">
+                    UGC VERZEICHNIS
+                  </span>
                   <button
                     ref={closeRef}
                     type="button"
                     onClick={onClose}
-                    className="rounded-lg border border-[#DCE2EA] px-3 py-1.5 text-xs font-semibold text-[#202124]"
+                    className="rounded bg-white/15 px-2.5 py-1 text-xs font-bold text-white hover:bg-white/25"
                   >
                     Schließen
                   </button>
                 </div>
-                <div className="mt-6 grid gap-5 lg:grid-cols-12">
-                  <div className="aspect-[4/5] rounded-[12px] bg-[#F5F7FA] animate-pulse lg:col-span-4" />
+                <div className="bg-[#06458F] px-4 py-2 text-sm font-bold text-white">
+                  <p role="status">Steckbrief von {creator.name} wird geladen …</p>
+                </div>
+                <div className="grid gap-5 p-5 lg:grid-cols-12">
+                  <div className="aspect-[4/5] bg-[#F5F7FA] animate-pulse lg:col-span-4" />
                   <div className="space-y-3 lg:col-span-8">
-                    <div className="h-8 w-2/3 rounded-lg bg-[#F5F7FA] animate-pulse" />
-                    <div className="h-32 rounded-[12px] bg-[#F5F7FA] animate-pulse" />
-                    <div className="h-24 rounded-[12px] bg-[#F5F7FA] animate-pulse" />
+                    <div className="h-7 w-full bg-[#EBF2FA] animate-pulse" />
+                    <div className="h-36 bg-[#F5F7FA] animate-pulse" />
+                    <div className="h-24 bg-[#F5F7FA] animate-pulse" />
                   </div>
                 </div>
               </div>

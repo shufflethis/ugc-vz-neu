@@ -8,11 +8,9 @@ import {
   Copy,
   ExternalLink,
   Hand,
-  MapPin,
   ShieldCheck,
-  Sparkles,
-  Users,
   Video,
+  X,
 } from 'lucide-react';
 import {
   humanizeCreatorText,
@@ -20,6 +18,7 @@ import {
   safePortfolioUrl,
   type PublicCreatorProfile,
 } from '@/app/lib/creator-public';
+import NetworkLogo from './NetworkLogo';
 
 function formatPlatformLabel(raw: string): string {
   const key = raw.toLowerCase().trim();
@@ -36,21 +35,21 @@ function formatPlatformLabel(raw: string): string {
   return labels[key] || (raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : 'Social-Profil');
 }
 
-function describePortfolioSource(url: string): { host: string; badge: string } {
+function describePortfolioSource(url: string): { host: string; badge: string; network: string } {
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.replace(/^www\./, '');
-    if (host.includes('tiktok')) return { host, badge: 'TikTok Video' };
-    if (host.includes('instagram')) return { host, badge: 'Instagram Reel' };
-    if (host.includes('youtube') || host.includes('youtu.be')) return { host, badge: 'YouTube' };
-    if (host.includes('linkedin')) return { host, badge: 'LinkedIn' };
-    if (host.includes('canva')) return { host, badge: 'Canva Portfolio' };
-    if (host.includes('drive.google')) return { host, badge: 'Google Drive' };
-    if (host.includes('notion')) return { host, badge: 'Notion Media-Kit' };
-    if (host.includes('vimeo')) return { host, badge: 'Vimeo' };
-    return { host, badge: 'Arbeitsprobe' };
+    if (host.includes('tiktok')) return { host, badge: 'TikTok Video', network: 'tiktok' };
+    if (host.includes('instagram')) return { host, badge: 'Instagram Reel', network: 'instagram' };
+    if (host.includes('youtube') || host.includes('youtu.be')) return { host, badge: 'YouTube', network: 'youtube' };
+    if (host.includes('linkedin')) return { host, badge: 'LinkedIn', network: 'linkedin' };
+    if (host.includes('canva')) return { host, badge: 'Canva Portfolio', network: 'files_only' };
+    if (host.includes('drive.google')) return { host, badge: 'Google Drive', network: 'files_only' };
+    if (host.includes('notion')) return { host, badge: 'Notion Media-Kit', network: 'files_only' };
+    if (host.includes('vimeo')) return { host, badge: 'Vimeo', network: 'files_only' };
+    return { host, badge: 'Arbeitsprobe', network: 'files_only' };
   } catch {
-    return { host: 'Externer Link', badge: 'Arbeitsprobe' };
+    return { host: 'Externer Link', badge: 'Arbeitsprobe', network: 'files_only' };
   }
 }
 
@@ -59,6 +58,74 @@ function getInitials(name: string): string {
   if (parts.length === 0) return 'CR';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function formatVzPageTitle(name: string): string {
+  const clean = name.trim();
+  if (!clean) return 'Creator-Seite';
+  return /[sßxz]$/i.test(clean) ? `${clean}’ Seite` : `${clean}s Seite`;
+}
+
+function VzSectionBar({
+  id,
+  title,
+  meta,
+  accent = 'blue',
+}: {
+  id?: string;
+  title: string;
+  meta?: string;
+  accent?: 'blue' | 'red';
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between gap-2 border-t-2 px-3 py-1.5 ${
+        accent === 'red'
+          ? 'border-t-[#D10523] bg-[#FDECEF] text-[#C90522]'
+          : 'border-t-[#06458F] bg-[#EBF2FA] text-[#06458F]'
+      }`}
+    >
+      <h3 id={id} className="text-xs font-bold tracking-wide">
+        {title}
+      </h3>
+      {meta && <span className="font-mono text-[11px] font-medium opacity-80">{meta}</span>}
+    </div>
+  );
+}
+
+interface VzInfoRow {
+  label: string;
+  value: string;
+  accent?: 'blue' | 'red' | 'pill';
+}
+
+function VzSubGroup({ title, rows }: { title: string; rows: VzInfoRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <div className="pt-3.5 first:pt-2">
+      <h4 className="mb-1.5 text-xs font-bold text-[#C90522]">{title}</h4>
+      <dl className="space-y-1.5 text-[13px] leading-5">
+        {rows.map((row) => (
+          <div key={row.label} className="grid grid-cols-1 gap-0.5 sm:grid-cols-12 sm:gap-3">
+            <dt className="text-xs text-[#5C6470] sm:col-span-4">{row.label}:</dt>
+            <dd className="min-w-0 whitespace-pre-line break-words sm:col-span-8">
+              {row.accent === 'pill' ? (
+                <span className="inline-block rounded bg-[#EBF2FA] px-2 py-0.5 font-semibold text-[#06458F]">
+                  {row.value}
+                </span>
+              ) : row.accent === 'blue' ? (
+                <span className="font-medium text-[#06458F]">{row.value}</span>
+              ) : row.accent === 'red' ? (
+                <span className="font-semibold text-[#C90522]">{row.value}</span>
+              ) : (
+                <span className="text-[#202124]">{row.value}</span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
 export interface CreatorSteckbriefProps {
@@ -104,14 +171,45 @@ export default function CreatorSteckbrief({
     profile.content_style?.setting ? `Setting: ${profile.content_style.setting}` : '',
   ].filter(Boolean);
 
-  const steckbriefRows: Array<{ label: string; value: string; highlight?: boolean }> = [
+  // Klassische VZ-Untergruppen wie im historischen Steckbrief (Account / Allgemeines / Content / B2B)
+  const profilRows: VzInfoRow[] = [
+    { label: 'Name', value: profile.display_name },
+    { label: 'Profil-ID', value: profile.public_id },
+    ...(profile.experience_since
+      ? [{ label: 'Aktiv seit', value: humanizeCreatorText(profile.experience_since) }]
+      : []),
+    {
+      label: 'Status',
+      value: [
+        verifiedSocialCount > 0 ? `${verifiedSocialCount} Kanal verifiziert` : 'Verzeichnisprofil',
+        profile.is_b2b_creator ? 'B2B LinkedIn Creator' : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      accent: verifiedSocialCount > 0 || profile.is_b2b_creator ? 'blue' : undefined,
+    },
+  ];
+
+  const allgemeinesRows: VzInfoRow[] = [
     {
       label: 'Wohnort / Region',
       value: profile.city ? humanizeCreatorText(profile.city) : 'Remote im DACH-Raum',
+      accent: 'blue',
     },
+    ...(categories.length > 0
+      ? [{ label: 'Kategorien', value: categories.join(', '), accent: 'blue' as const }]
+      : []),
     ...(profile.topics
       ? [{ label: 'Themen & Nischen', value: humanizeCreatorText(profile.topics) }]
       : []),
+    {
+      label: 'Richtpreis',
+      value: priceDisplay,
+      accent: 'pill',
+    },
+  ];
+
+  const contentRows: VzInfoRow[] = [
     ...(profile.preferred_content || styleExtras.length > 0
       ? [
           {
@@ -125,29 +223,6 @@ export default function CreatorSteckbrief({
           },
         ]
       : []),
-    {
-      label: 'Richtpreis',
-      value: priceDisplay,
-      highlight: true,
-    },
-    ...(profile.is_b2b_creator && profile.linkedin_post_rate_eur
-      ? [
-          {
-            label: 'LinkedIn-Post (B2B)',
-            value: `Ab ${profile.linkedin_post_rate_eur.toLocaleString('de-DE')} € Festpreis / Post`,
-            highlight: true,
-          },
-        ]
-      : []),
-    ...(profile.b2b_role
-      ? [{ label: 'B2B-Rolle / Expertise', value: humanizeCreatorText(profile.b2b_role) }]
-      : []),
-    ...(profile.b2b_icp_audience
-      ? [{ label: 'Zielgruppe (ICP)', value: humanizeCreatorText(profile.b2b_icp_audience) }]
-      : []),
-    ...(profile.linkedin_followers
-      ? [{ label: 'LinkedIn-Reichweite', value: `${profile.linkedin_followers.toLocaleString('de-DE')} Follower` }]
-      : []),
     ...(profile.reach_text
       ? [{ label: 'Reichweite', value: humanizeCreatorText(profile.reach_text) }]
       : []),
@@ -160,8 +235,26 @@ export default function CreatorSteckbrief({
     ...(castingContextParts.length > 0
       ? [{ label: 'Alltag & Besonderes', value: castingContextParts.join('\n') }]
       : []),
-    ...(profile.experience_since
-      ? [{ label: 'Aktiv seit', value: humanizeCreatorText(profile.experience_since) }]
+  ];
+
+  const b2bRows: VzInfoRow[] = [
+    ...(profile.b2b_role
+      ? [{ label: 'Position / Expertise', value: humanizeCreatorText(profile.b2b_role), accent: 'blue' as const }]
+      : []),
+    ...(profile.b2b_icp_audience
+      ? [{ label: 'Zielgruppe (ICP)', value: humanizeCreatorText(profile.b2b_icp_audience) }]
+      : []),
+    ...(profile.linkedin_post_rate_eur
+      ? [
+          {
+            label: 'LinkedIn-Post (B2B)',
+            value: `Ab ${profile.linkedin_post_rate_eur.toLocaleString('de-DE')} € Festpreis / Post`,
+            accent: 'pill' as const,
+          },
+        ]
+      : []),
+    ...(profile.linkedin_followers
+      ? [{ label: 'LinkedIn-Reichweite', value: `${profile.linkedin_followers.toLocaleString('de-DE')} Follower` }]
       : []),
   ];
 
@@ -177,60 +270,40 @@ export default function CreatorSteckbrief({
     }
   };
 
+  const scrollToPortfolio = () => {
+    const el = document.getElementById(`steckbrief-portfolio-${profile.public_id}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const regionTag = profile.city
+    ? humanizeCreatorText(profile.city)
+    : profile.is_b2b_creator
+      ? 'B2B LinkedIn · DACH'
+      : 'DACH-Verzeichnis';
+
   return (
-    <div className="overflow-hidden rounded-[18px] border border-[#DCE2EA] bg-white text-[#202124] shadow-[0_8px_32px_rgba(6,42,89,0.08)]">
-      {/* Klassischer VZ-Profil-Header mit ugcVZ Rot-Blau CI Akzent */}
-      <div className="border-t-[3px] border-t-[#F2072A] border-b border-b-[#DCE2EA] bg-[#F5F7FA] px-5 py-4 sm:px-7">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-[6px] bg-[#06458F] px-2 py-0.5 font-mono text-[11px] font-bold tracking-wide text-white">
-                ugcVZ Steckbrief
+    <div className="overflow-hidden rounded-[12px] border border-[#06458F]/30 bg-white text-[#202124] shadow-[0_14px_44px_rgba(6,42,89,0.22)]">
+      {/* 1. Klassische VZ-Doppel-Kopfleiste in ugcVZ Rot-Blau CI */}
+      <div>
+        {/* Obere Leiste: sattes ugcVZ Rot (wie die historische VZ-Titelzeile) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#D10523] px-4 py-2 text-white sm:px-5">
+          <div className="flex items-center gap-2.5">
+            <span className="font-display text-xs font-extrabold uppercase tracking-[0.16em] text-white">
+              UGC VERZEICHNIS
+            </span>
+            {mode === 'preview' && (
+              <span className="rounded bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                Live-Vorschau
               </span>
-              <span className="font-mono text-xs text-[#5C6470]">{profile.public_id}</span>
-              {verifiedSocialCount > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                  <ShieldCheck size={12} aria-hidden="true" /> Kanal verifiziert
-                </span>
-              )}
-              {profile.is_b2b_creator && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#06458F]/30 bg-[#EBF2FA] px-2.5 py-0.5 text-[11px] font-bold text-[#06458F]">
-                  B2B LinkedIn Creator
-                </span>
-              )}
-              {mode === 'preview' && (
-                <span className="rounded-full border border-[#06458F]/25 bg-[#EBF2FA] px-2.5 py-0.5 text-[11px] font-semibold text-[#06458F]">
-                  Live-Vorschau
-                </span>
-              )}
-            </div>
-            <h2 className="mt-2 font-display text-2xl font-extrabold tracking-[-0.02em] text-[#202124] sm:text-3xl">
-              {profile.display_name}
-            </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C6470]">
-              {profile.city && (
-                <span className="inline-flex items-center gap-1 font-medium text-[#202124]">
-                  <MapPin size={13} className="text-[#06458F]" aria-hidden="true" />
-                  {profile.city}
-                </span>
-              )}
-              {categories.length > 0 && (
-                <span>{categories.slice(0, 3).join(' · ')}</span>
-              )}
-            </div>
-            {profile.steckbrief_motto && (
-              <p className="mt-2 max-w-2xl text-sm italic text-[#5C6470]">
-                „{profile.steckbrief_motto}“
-              </p>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex items-center gap-3 text-xs font-semibold">
             {profile.public_steckbrief_enabled && mode !== 'preview' && (
               <button
                 type="button"
                 onClick={handleCopyPublicLink}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#06458F] transition-colors hover:border-[#06458F]"
+                className="inline-flex items-center gap-1 text-white/95 underline-offset-2 hover:underline"
               >
                 {copiedLink ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
                 <span>{copiedLink ? 'Link kopiert' : 'Steckbrief teilen'}</span>
@@ -241,22 +314,45 @@ export default function CreatorSteckbrief({
                 ref={closeButtonRef}
                 type="button"
                 onClick={onClose}
-                className="min-h-[38px] rounded-lg border border-[#DCE2EA] bg-white px-3.5 text-xs font-semibold text-[#202124] hover:border-[#06458F] focus-visible:ring-2 focus-visible:ring-[#06458F]"
+                className="inline-flex items-center gap-1 rounded bg-white/15 px-2.5 py-1 text-xs font-bold text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                Schließen
+                <X size={13} aria-hidden="true" />
+                <span>Schließen</span>
               </button>
             )}
           </div>
         </div>
+
+        {/* Zweite Leiste: sattes ugcVZ Blau — „{Name}s Seite“ links & Region/B2B rechts */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#053673] bg-[#06458F] px-4 py-2 text-white sm:px-5">
+          <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
+            {formatVzPageTitle(profile.display_name)}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-white/90">
+            {profile.is_b2b_creator && (
+              <span className="inline-flex items-center gap-1 rounded bg-white/15 px-2 py-0.5 text-[11px] font-bold text-white">
+                <NetworkLogo platform="linkedin" size={12} monochrome />
+                B2B LinkedIn
+              </span>
+            )}
+            {verifiedSocialCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded bg-emerald-500/25 px-2 py-0.5 text-[11px] font-semibold text-white">
+                <ShieldCheck size={12} aria-hidden="true" />
+                Verifiziert
+              </span>
+            )}
+            <span>{regionTag}</span>
+          </div>
+        </div>
       </div>
 
-      {/* Klassisches 2-Spalten-Steckbrief-Layout */}
-      <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-12 lg:gap-8">
-        {/* LINKE SPALTE: Profilbild, Anstupsen-Aktion, Kanäle & Vertrauens-Check */}
+      {/* 2. Klassisches 2-Spalten-VZ-Steckbrief-Raster */}
+      <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-12 lg:gap-6">
+        {/* LINKE SPALTE: Rechteckiges Profilfoto, klassische VZ-Aktionslinks, Kanäle, Steckbrief-Check */}
         <aside className="space-y-4 lg:col-span-4">
-          {/* Profilbild-Rahmen */}
-          <div className="overflow-hidden rounded-[14px] border border-[#DCE2EA] bg-[#F5F7FA] p-2 shadow-sm">
-            <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[10px] bg-[#062A59]">
+          {/* Klassisch gerahmtes Portrait */}
+          <div className="border border-[#DCE2EA] bg-[#F5F7FA] p-1.5">
+            <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#062A59]">
               {!avatarFailed ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -276,94 +372,118 @@ export default function CreatorSteckbrief({
             </div>
           </div>
 
-          {/* Aktions-Box: Anstupsen (= für Projekt vormerken / einladen) */}
-          {mode !== 'preview' && onNudge && (
-            <div className="rounded-[12px] border border-[#06458F]/20 bg-[#EBF2FA]/65 p-3.5">
-              {alreadyInvited ? (
-                <button
-                  type="button"
-                  disabled
-                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[10px] border border-emerald-200 bg-emerald-50 px-4 text-sm font-bold text-emerald-800"
-                >
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  Bereits in Kampagne
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={onNudge}
-                  className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 ${
-                    selected
-                      ? 'bg-emerald-700 text-white hover:bg-emerald-800'
-                      : 'bg-[#06458F] text-white shadow-[0_4px_14px_rgba(6,69,143,0.2)] hover:bg-[#053673]'
-                  }`}
-                >
-                  {selected ? (
-                    <>
-                      <Check size={16} aria-hidden="true" />
-                      <span>Angestupst · In Auswahl</span>
-                    </>
-                  ) : (
-                    <>
-                      <Hand size={16} aria-hidden="true" />
-                      <span>{mode === 'page' ? 'Für Projekt anstupsen' : 'Anstupsen & vormerken'}</span>
-                    </>
-                  )}
-                </button>
-              )}
-              <p className="mt-2 text-center text-[11px] leading-4 text-[#5C6470]">
-                {mode === 'page'
-                  ? 'Starte direkt eine unverbindliche Kampagnen-Einladung über UGC VZ.'
-                  : 'Merkt das Profil für dein Projekt oder deine direkte Kampagnen-Einladung vor.'}
-              </p>
-            </div>
-          )}
+          {/* Klassische VZ-Aktionsliste direkt unter dem Foto (Anstupsen = Projekt-Einladung) */}
+          <div className="border-y border-[#DCE2EA] divide-y divide-[#DCE2EA] text-xs">
+            {mode !== 'preview' && onNudge && (
+              <div className="py-2">
+                {alreadyInvited ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded bg-emerald-50 px-3 text-xs font-bold text-emerald-800 border border-emerald-200"
+                  >
+                    <CheckCircle2 size={14} aria-hidden="true" />
+                    <span>Bereits in Kampagne</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={onNudge}
+                    className={`flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] ${
+                      selected
+                        ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                        : 'bg-[#06458F] text-white hover:bg-[#053673]'
+                    }`}
+                  >
+                    {selected ? (
+                      <>
+                        <Check size={14} aria-hidden="true" />
+                        <span>Angestupst · In Auswahl</span>
+                      </>
+                    ) : (
+                      <>
+                        <Hand size={14} aria-hidden="true" />
+                        <span>{mode === 'page' ? 'Für Projekt anstupsen' : 'Anstupsen (ins Projekt einladen)'}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
 
-          {/* Verifizierte & hinterlegte Kanäle */}
-          <div className="rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA] p-4">
-            <h3 className="border-l-[3px] border-[#06458F] pl-2 text-xs font-bold uppercase tracking-[0.1em] text-[#06458F]">
-              Kanäle ({socials.length})
-            </h3>
-            {socials.length > 0 ? (
-              <ul className="mt-3 space-y-2">
-                {socials.map((social, index) => {
-                  const href = safePortfolioUrl(social.url);
-                  if (!href) return null;
-                  return (
-                    <li key={`${href}-${index}`}>
-                      <a
-                        href={href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-between gap-2 rounded-[8px] border border-[#DCE2EA] bg-white px-3 py-2 text-xs font-semibold text-[#202124] transition-colors hover:border-[#06458F] hover:text-[#06458F]"
-                      >
-                        <span className="flex min-w-0 items-center gap-1.5 truncate">
-                          {social.verified && (
-                            <ShieldCheck size={13} className="shrink-0 text-emerald-600" aria-hidden="true" />
-                          )}
-                          <span className="truncate">
-                            {formatPlatformLabel(social.platform)}
-                            {social.handle ? ` · @${social.handle.replace(/^@/, '')}` : ''}
-                          </span>
-                        </span>
-                        <ExternalLink size={12} className="shrink-0 text-[#5C6470]" aria-hidden="true" />
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="mt-2.5 text-xs text-[#5C6470]">Noch keine öffentlichen Kanäle verlinkt.</p>
+            <button
+              type="button"
+              onClick={scrollToPortfolio}
+              className="flex w-full items-center justify-between py-2 text-left font-semibold text-[#C90522] hover:underline"
+            >
+              <span>Arbeitsproben ansehen</span>
+              <span className="font-mono text-[11px] text-[#5C6470]">({portfolio.length})</span>
+            </button>
+
+            {profile.public_steckbrief_enabled && mode !== 'preview' && (
+              <button
+                type="button"
+                onClick={handleCopyPublicLink}
+                className="flex w-full items-center justify-between py-2 text-left font-semibold text-[#06458F] hover:underline"
+              >
+                <span>{copiedLink ? 'Steckbrief-Link kopiert!' : 'Öffentlichen Steckbrief teilen'}</span>
+                <Copy size={12} aria-hidden="true" />
+              </button>
+            )}
+
+            {mode !== 'preview' && (
+              <div className="py-2 text-[11px] text-[#5C6470]">
+                Richtpreis: <strong className="text-[#202124]">{priceDisplay}</strong>
+              </div>
             )}
           </div>
 
-          {/* Steckbrief-Check / Vertrauens-Signale */}
-          <div className="rounded-[12px] border border-[#DCE2EA] bg-white p-4">
-            <h3 className="border-l-[3px] border-[#F2072A] pl-2 text-xs font-bold uppercase tracking-[0.1em] text-[#202124]">
-              Steckbrief-Check
-            </h3>
-            <ul className="mt-3 space-y-2 text-xs text-[#5C6470]">
+          {/* Linke VZ-Box 1: Verknüpfte Kanäle mit echten Vektor-Logos */}
+          <div>
+            <VzSectionBar title={`Kanäle (${socials.length})`} />
+            <div className="border-x border-b border-[#DCE2EA] bg-white p-2.5">
+              {socials.length > 0 ? (
+                <ul className="space-y-1.5">
+                  {socials.map((social, index) => {
+                    const href = safePortfolioUrl(social.url);
+                    if (!href) return null;
+                    return (
+                      <li key={`${href}-${index}`}>
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-between gap-2 rounded border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1.5 text-xs font-semibold text-[#202124] transition-colors hover:border-[#06458F] hover:bg-white hover:text-[#06458F]"
+                        >
+                          <span className="flex min-w-0 items-center gap-2 truncate">
+                            <NetworkLogo platform={social.platform} size={14} />
+                            <span className="truncate">
+                              {formatPlatformLabel(social.platform)}
+                              {social.handle ? ` · @${social.handle.replace(/^@/, '')}` : ''}
+                            </span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1">
+                            {social.verified && (
+                              <ShieldCheck size={12} className="text-emerald-600" aria-label="Verifiziert" />
+                            )}
+                            <ExternalLink size={11} className="text-[#5C6470]" aria-hidden="true" />
+                          </span>
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-xs text-[#5C6470]">Noch keine öffentlichen Kanäle verlinkt.</p>
+              )}
+            </div>
+          </div>
+
+          {/* Linke VZ-Box 2: Steckbrief-Check */}
+          <div>
+            <VzSectionBar title="Steckbrief-Check" accent="red" />
+            <ul className="space-y-1.5 border-x border-b border-[#DCE2EA] bg-white p-2.5 text-xs text-[#5C6470]">
               <li className="flex items-center justify-between gap-2">
                 <span>Arbeitsproben</span>
                 <strong className="text-[#202124]">{portfolio.length} hinterlegt</strong>
@@ -384,137 +504,132 @@ export default function CreatorSteckbrief({
           </div>
         </aside>
 
-        {/* RECHTE HAUPTSPALTE: Steckbrief-Tabelle, Über mich, Arbeitsproben, Meine Gruppen */}
-        <div className="min-w-0 space-y-6 lg:col-span-8">
-          {/* 1. Klassischer Steckbrief als saubere 2-Spalten-Tabelle */}
+        {/* RECHTE HAUPTSPALTE: Klassische VZ-Balken-Sektionen */}
+        <div className="min-w-0 space-y-5 lg:col-span-8">
+          {/* Sektion 1: Information (mit Motto-Zeile + roten VZ-Unterkategorien) */}
           <section aria-labelledby={`steckbrief-data-${profile.public_id}`}>
-            <h3
-              id={`steckbrief-data-${profile.public_id}`}
-              className="border-l-[3px] border-[#F2072A] pl-2.5 text-xs font-bold uppercase tracking-[0.12em] text-[#06458F]"
-            >
-              Steckbrief
-            </h3>
-            <dl className="mt-3 divide-y divide-[#DCE2EA] rounded-[12px] border border-[#DCE2EA] bg-white">
-              {steckbriefRows.map((row) => (
-                <div
-                  key={row.label}
-                  className="grid gap-1 px-4 py-3 sm:grid-cols-12 sm:items-baseline sm:gap-4"
-                >
-                  <dt className="text-xs font-semibold text-[#5C6470] sm:col-span-4">
-                    {row.label}
-                  </dt>
-                  <dd className="min-w-0 whitespace-pre-line break-words text-sm text-[#202124] sm:col-span-8">
-                    {row.highlight ? (
-                      <span className="inline-block rounded-md bg-[#EBF2FA] px-2.5 py-0.5 font-semibold text-[#06458F]">
-                        {row.value}
-                      </span>
-                    ) : (
-                      row.value
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <VzSectionBar id={`steckbrief-data-${profile.public_id}`} title="Information" meta={profile.public_id} />
+            <div className="border-x border-b border-[#DCE2EA] bg-white px-4 pb-4 pt-2 divide-y divide-[#DCE2EA]/70">
+              {profile.steckbrief_motto && (
+                <p className="py-2.5 text-center text-sm font-medium italic text-[#202124]">
+                  „{profile.steckbrief_motto}“
+                </p>
+              )}
+              <VzSubGroup title="Profil" rows={profilRows} />
+              <VzSubGroup title="Allgemeines" rows={allgemeinesRows} />
+              <VzSubGroup title="Content & Setup" rows={contentRows} />
+              {b2bRows.length > 0 && <VzSubGroup title="B2B & LinkedIn" rows={b2bRows} />}
+            </div>
           </section>
 
-          {/* 2. Über mich (vom Creator freigegebenes KI-Kurzprofil) */}
+          {/* Sektion 2: Über mich */}
           {profile.approved_summary && (
             <section aria-labelledby={`steckbrief-bio-${profile.public_id}`}>
-              <h3
-                id={`steckbrief-bio-${profile.public_id}`}
-                className="flex items-center gap-1.5 border-l-[3px] border-[#06458F] pl-2.5 text-xs font-bold uppercase tracking-[0.12em] text-[#06458F]"
-              >
-                <Sparkles size={13} aria-hidden="true" />
-                <span>Über mich</span>
-              </h3>
-              <p className="mt-3 rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA] p-4 text-sm leading-6 text-[#202124]">
+              <VzSectionBar id={`steckbrief-bio-${profile.public_id}`} title="Über mich" />
+              <p className="border-x border-b border-[#DCE2EA] bg-white px-4 py-3 text-[13px] leading-6 text-[#202124]">
                 {profile.approved_summary}
               </p>
             </section>
           )}
 
-          {/* 3. Arbeitsproben („Album“) */}
+          {/* Sektion 3: Arbeitsproben & Portfolio */}
           <section aria-labelledby={`steckbrief-portfolio-${profile.public_id}`}>
-            <h3
+            <VzSectionBar
               id={`steckbrief-portfolio-${profile.public_id}`}
-              className="flex items-center gap-1.5 border-l-[3px] border-[#F2072A] pl-2.5 text-xs font-bold uppercase tracking-[0.12em] text-[#06458F]"
-            >
-              <Video size={13} aria-hidden="true" />
-              <span>Arbeitsproben &amp; Portfolio ({portfolio.length})</span>
-            </h3>
-            {portfolio.length > 0 ? (
-              <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                {portfolio.map((url, index) => {
-                  const meta = describePortfolioSource(url);
-                  return (
-                    <li key={`${url}-${index}`}>
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="group flex h-full items-center justify-between gap-3 rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA] p-3.5 transition-colors hover:border-[#06458F] hover:bg-white"
-                      >
-                        <div className="min-w-0">
-                          <span className="inline-block rounded bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#06458F] ring-1 ring-[#DCE2EA]">
-                            {meta.badge} #{index + 1}
-                          </span>
-                          <span className="mt-1.5 block truncate text-xs font-semibold text-[#202124] group-hover:text-[#06458F]">
-                            {meta.host}
-                          </span>
-                        </div>
-                        <ExternalLink size={15} className="shrink-0 text-[#5C6470] group-hover:text-[#06458F]" aria-hidden="true" />
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="mt-3 rounded-[12px] border border-dashed border-[#DCE2EA] bg-[#F5F7FA] px-4 py-3 text-xs text-[#5C6470]">
-                Noch keine öffentlichen Arbeitsproben hinterlegt.
-              </p>
-            )}
+              title={`Arbeitsproben & Portfolio (${portfolio.length})`}
+              accent="red"
+            />
+            <div className="border-x border-b border-[#DCE2EA] bg-white p-3.5">
+              {portfolio.length > 0 ? (
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {portfolio.map((url, index) => {
+                    const meta = describePortfolioSource(url);
+                    return (
+                      <li key={`${url}-${index}`}>
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="group flex h-full items-center justify-between gap-2.5 rounded border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-2.5 transition-colors hover:border-[#06458F] hover:bg-white"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#DCE2EA] bg-white">
+                              <NetworkLogo platform={meta.network} size={16} />
+                            </span>
+                            <div className="min-w-0">
+                              <span className="block text-[11px] font-bold text-[#06458F]">
+                                {meta.badge} #{index + 1}
+                              </span>
+                              <span className="block truncate text-xs text-[#5C6470] group-hover:text-[#202124]">
+                                {meta.host}
+                              </span>
+                            </div>
+                          </div>
+                          <ExternalLink
+                            size={13}
+                            className="shrink-0 text-[#5C6470] group-hover:text-[#06458F]"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="flex items-center gap-2 text-xs text-[#5C6470]">
+                  <Video size={14} aria-hidden="true" />
+                  <span>Noch keine öffentlichen Arbeitsproben hinterlegt.</span>
+                </p>
+              )}
+            </div>
           </section>
 
-          {/* 4. Meine Gruppen (modernes StudiVZ-Erbe mit echtem Nutzen) */}
+          {/* Sektion 4: Gruppen — klassische VZ-Bullet-Liste mit rotem Punkt */}
           {groups.length > 0 && (
             <section aria-labelledby={`steckbrief-groups-${profile.public_id}`}>
-              <h3
-                id={`steckbrief-groups-${profile.public_id}`}
-                className="flex items-center gap-1.5 border-l-[3px] border-[#06458F] pl-2.5 text-xs font-bold uppercase tracking-[0.12em] text-[#06458F]"
-              >
-                <Users size={13} aria-hidden="true" />
-                <span>Meine Gruppen ({groups.length})</span>
-              </h3>
-              <ul className="mt-3 flex flex-wrap gap-2">
-                {groups.map((group) => (
-                  <li key={group}>
-                    {mode === 'page' ? (
-                      <Link
-                        href={`/brands/ugc-creator-finden?query=${encodeURIComponent(group)}`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-1.5 text-xs font-semibold text-[#202124] transition-colors hover:border-[#06458F] hover:bg-[#EBF2FA] hover:text-[#06458F]"
-                      >
-                        <span className="text-[#F2072A]" aria-hidden="true">#</span>
-                        <span>{group}</span>
-                      </Link>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-1.5 text-xs font-semibold text-[#202124]">
-                        <span className="text-[#F2072A]" aria-hidden="true">#</span>
-                        <span>{group}</span>
+              <VzSectionBar id={`steckbrief-groups-${profile.public_id}`} title={`Gruppen (${groups.length})`} />
+              <div className="border-x border-b border-[#DCE2EA] bg-white px-4 py-3">
+                <ul className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+                  {groups.map((group) => (
+                    <li key={group} className="flex items-start gap-2 text-xs leading-5">
+                      <span className="mt-0.5 font-bold text-[#D10523]" aria-hidden="true">
+                        •
                       </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+                      {mode === 'page' ? (
+                        <Link
+                          href={`/brands/ugc-creator-finden?query=${encodeURIComponent(group)}`}
+                          className="font-medium text-[#06458F] hover:underline"
+                        >
+                          {group}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-[#06458F]">{group}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </section>
           )}
 
-          <p className="rounded-[10px] border border-[#DCE2EA] bg-[#F5F7FA] px-4 py-3 text-[11px] leading-5 text-[#5C6470]">
-            {profile.humanVerification?.level === 1
-              ? 'Portfolio- und Social-Links sind hinterlegt.'
-              : 'Die Angaben stammen vom Creator selbst.'}{' '}
-            Private Kontaktdaten werden auf UGC VZ nie öffentlich angezeigt. Honorar, Briefing und Nutzungsrechte vereinbarst du direkt im Portal.
-          </p>
+          {/* Sektion 5: Projekt-Anfrage & Datenschutz */}
+          <section aria-label="Projekt-Hinweis">
+            <VzSectionBar title="Projekt-Anfrage & Datenschutz" />
+            <p className="border-x border-b border-[#DCE2EA] bg-[#F5F7FA] px-4 py-2.5 text-[11px] leading-5 text-[#5C6470]">
+              {profile.humanVerification?.level === 1
+                ? 'Portfolio- und Social-Links sind hinterlegt.'
+                : 'Die Angaben stammen vom Creator selbst.'}{' '}
+              Private Kontaktdaten werden auf UGC VZ nie öffentlich angezeigt. Mit einem Klick auf{' '}
+              <strong className="text-[#202124]">Anstupsen</strong> merkst du das Profil unverbindlich für deine Kampagne vor.
+            </p>
+          </section>
         </div>
+      </div>
+
+      {/* 3. Klassischer schmaler VZ-Abschlussbalken */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-t-[#D10523] bg-[#F5F7FA] px-4 py-2 text-[11px] text-[#5C6470] sm:px-5">
+        <span>UGC VZ Creator-Steckbrief · {profile.public_id}</span>
+        <span>0 % Gebühr für Creator · Privatsphäre geschützt</span>
       </div>
     </div>
   );
