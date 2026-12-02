@@ -26,7 +26,12 @@ import { GET as getCreatorVerify, POST as postCreatorVerify } from '../app/api/c
 import { hashCreatorOtp } from '../app/lib/creator-login-email';
 import { GET as getBrandCampaign } from '../app/api/brand/campaigns/[id]/route';
 import { POST as inviteCampaignCreators } from '../app/api/brand/campaigns/[id]/invite/route';
+import { POST as draftCampaignFromVoice } from '../app/api/brand/campaigns/draft-from-voice/route';
 import { POST as postSearchVoice } from '../app/api/search/voice/route';
+import {
+  buildDeterministicCampaignDraft,
+  calculateBriefingQualityScore,
+} from '../app/lib/campaign-voice-draft';
 import { PATCH as patchApplication } from '../app/api/brand/campaigns/[id]/applications/[appId]/route';
 import { PATCH as patchSubmission } from '../app/api/brand/campaigns/[id]/submissions/[subId]/route';
 import { GET as getReportCsv } from '../app/api/brand/campaigns/[id]/report.csv/route';
@@ -650,7 +655,66 @@ async function main() {
     );
     assert.equal(untrustedVoice.status, 401);
 
-    console.log('OK: Brand-Workspace (Quick-Fixes, 6-Digit OTP, Creator Auto-Activation, TKP-Cap, Checklists, Shareable Public Report, Direct Invite API, Voice Guards, OAuth, IDOR & CSV)');
+    // 8. Test Step 3 Campaign Wizard Voice/Text Draft, Briefing Score & Auth Guards
+    const parsedDraft = buildDeterministicCampaignDraft({
+      text: 'Veganes Proteinpulver, 5 TikTok-Videos von Fitness-Creatorn, Budget 1500 Euro, 10 % Affiliate',
+      brandName: 'PlantFuel',
+    });
+    assert.ok(parsedDraft.platforms.includes('tiktok'));
+    assert.equal(parsedDraft.niche, 'Fitness & Supplements');
+    assert.equal(parsedDraft.totalBudgetEur, 1500);
+    assert.equal(parsedDraft.affiliateEnabled, true);
+    assert.equal(parsedDraft.affiliateRatePercent, 10);
+    assert.ok(parsedDraft.deliverables.includes('5x'));
+
+    const lowScore = calculateBriefingQualityScore({
+      title: '',
+      niche: '',
+      platforms: [],
+      deliverables: '',
+      totalBudgetEur: null,
+      checklistCount: 0,
+      description: '',
+    });
+    assert.equal(lowScore.score, 0);
+    const fullScore = calculateBriefingQualityScore({
+      title: 'Sommer Protein Launch',
+      niche: 'Fitness',
+      platforms: ['tiktok'],
+      deliverables: '5x 30s Videos',
+      totalBudgetEur: 1500,
+      checklistCount: 3,
+      description: 'Authentische Produktdemos unseres neuen veganen Proteinpulvers im Alltag mit klarem CTA.',
+    });
+    assert.equal(fullScore.score, 100);
+
+    // Unauthenticated voice draft rejected
+    const unauthDraft = await draftCampaignFromVoice(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns/draft-from-voice', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Test Kampagne' }),
+      }),
+    );
+    assert.equal(unauthDraft.status, 401);
+
+    // Authenticated text draft succeeds (deterministic fallback when AI keys absent in test env)
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const authDraftRes = await draftCampaignFromVoice(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns/draft-from-voice', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandACookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt: 'B2B LinkedIn Post Kampagne für SaaS Tool, Budget 2500 Euro' }),
+      }),
+    );
+    assert.equal(authDraftRes.status, 200);
+    const authDraftJson = await authDraftRes.json();
+    assert.equal(authDraftJson.success, true);
+    assert.ok(authDraftJson.draft.platforms.includes('linkedin'));
+    assert.equal(authDraftJson.draft.totalBudgetEur, 2500);
+
+    console.log('OK: Brand-Workspace (Quick-Fixes, 6-Digit OTP, Creator Auto-Activation, TKP-Cap, Checklists, Shareable Public Report, Direct Invite API, Voice Draft Wizard, Voice Guards, OAuth, IDOR & CSV)');
   } finally {
     await db.close();
   }

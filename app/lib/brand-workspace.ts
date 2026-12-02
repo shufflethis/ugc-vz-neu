@@ -327,6 +327,7 @@ export const ALLOWED_CAMPAIGN_PLATFORMS = new Set([
   'tiktok',
   'instagram',
   'youtube',
+  'linkedin',
   'tiktok_shop',
   'meta_ads',
   'files_only',

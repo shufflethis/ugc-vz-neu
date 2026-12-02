@@ -1,0 +1,1652 @@
+'use client';
+
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Coins,
+  Film,
+  Globe,
+  Hand,
+  Mic,
+  Package,
+  Repeat,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import type {
+  BrandAccount,
+  CampaignVisibility,
+  CompensationModel,
+} from '@/app/lib/brand-workspace';
+import { detectHighRiskKeywords } from '@/app/lib/high-risk-compliance';
+import {
+  calculateBriefingQualityScore,
+  type CampaignVoiceDraft,
+} from '@/app/lib/campaign-brief-score';
+import {
+  clearQuickBriefDraft,
+  loadQuickBriefDraft,
+} from '@/app/lib/quick-brief';
+import { trackUGCEvents } from '@/app/lib/analytics';
+import { humanizePriceText, type SearchCreator } from '@/app/lib/creator-public';
+import CreatorAvatar from '@/app/components/CreatorAvatar';
+
+const fieldClass =
+  'min-h-[46px] w-full rounded-xl border border-[#DCE2EA] bg-white px-4 py-2.5 text-sm text-[#202124] outline-none transition-colors focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15';
+const labelClass = 'mb-1.5 block text-sm font-semibold text-[#202124]';
+
+const WIZARD_STEPS = [
+  { id: 0, short: 'Ziel & Kanal', title: 'Welches Kampagnenmodell passt zu deinem Ziel?' },
+  { id: 1, short: 'Produkt & Story', title: 'Worum geht es in deiner Kampagne?' },
+  { id: 2, short: 'Budget', title: 'Vergütung, Budget-Obergrenze & Sichtbarkeit' },
+  { id: 3, short: 'Regeln & Extras', title: 'Checkliste, Nutzungsrechte & optionale Extras' },
+  { id: 4, short: 'Vorschau & Start', title: 'Vorschau prüfen & passende Creator einladen' },
+] as const;
+
+type PresetId =
+  | 'one_off_video'
+  | 'tkp_cap'
+  | 'fixed_ugc'
+  | 'retainer_core'
+  | 'fixed_affiliate'
+  | 'affiliate_only';
+
+const MODEL_CARDS: Array<{
+  id: PresetId;
+  title: string;
+  badge: string;
+  description: string;
+  Icon: typeof Film;
+}> = [
+  {
+    id: 'one_off_video',
+    title: '1-Off Einzelvideo',
+    badge: 'z. B. 200 € Festpreis',
+    description: '1 fertiges Produktvideo inkl. Rohdatei & Hooks, auch ohne Creator-Posting für deine Ads.',
+    Icon: Film,
+  },
+  {
+    id: 'tkp_cap',
+    title: 'Pay-per-View (TKP)',
+    badge: 'z. B. 2 € / 1.000 Views',
+    description: 'Du zahlst nur für geprüfte Views auf TikTok, Reels & Shorts bis zu deiner festen Budget-Obergrenze.',
+    Icon: TrendingUp,
+  },
+  {
+    id: 'fixed_ugc',
+    title: 'UGC-Videopaket',
+    badge: 'z. B. 4x 250 €',
+    description: 'Mehrere Creator-Clips zum Festpreis mit abgesicherter Freigabe für Paid & Organic.',
+    Icon: Package,
+  },
+  {
+    id: 'retainer_core',
+    title: 'Monats-Retainer',
+    badge: 'Stamm-Creator',
+    description: 'Laufende Zusammenarbeit wie ein externer Dienstleister: feste Clips pro Monat + optional %.',
+    Icon: Repeat,
+  },
+  {
+    id: 'fixed_affiliate',
+    title: 'Fixpreis + Affiliate',
+    badge: 'Video + Provision',
+    description: 'Günstigeres Grundhonorar pro Video kombiniert mit automatischem Creator-Code & Kickback.',
+    Icon: Coins,
+  },
+  {
+    id: 'affiliate_only',
+    title: 'Affiliate / Kickback',
+    badge: 'z. B. 15 % pro Sale',
+    description: 'Persönlicher Tracking-Link (/r/CODE) pro Creator. Auszahlung je bestätigtem Verkauf.',
+    Icon: Sparkles,
+  },
+];
+
+const PLATFORM_OPTIONS: Array<[string, string]> = [
+  ['tiktok', 'TikTok'],
+  ['instagram', 'Instagram Reels'],
+  ['youtube', 'YouTube Shorts'],
+  ['linkedin', 'LinkedIn (B2B)'],
+  ['tiktok_shop', 'TikTok Shop'],
+  ['files_only', 'Nur Videodateien (kein Posting)'],
+  ['meta_ads', 'Meta Paid Ads'],
+];
+
+const NICHE_CHIPS = [
+  'Beauty & Pflege',
+  'Food & Getränke',
+  'Fitness & Supplements',
+  'Mode & Schmuck',
+  'Apps & Software (B2B)',
+  'Home & Living',
+  'Haustiere',
+  'Familie & Kinder',
+];
+
+const RIGHTS_CHIPS = [
+  'Organische Nutzung + 6 Monate Repost-Rechte',
+  '12 Monate Paid Ads (Meta & TikTok) + Organisch',
+  'Unbegrenzte Paid Ads & Organisch (Buyout)',
+];
+
+const DEADLINE_CHIPS = [
+  'Lieferung innerhalb von 7 Tagen',
+  'Lieferung innerhalb von 14 Tagen',
+  'Laufzeit 30 Tage oder bis Budget-Limit erreicht',
+];
+
+const CHECKLIST_SUGGESTIONS = [
+  'Produkt oder Shop-Aktion klar in den ersten 3 Sekunden im Bild',
+  'Konkreter Nutzen im Alltag und klarer Call-to-Action genannt',
+  'Werbekennzeichnung (Werbung / Anzeige) gut sichtbar markiert',
+  'Hochformat 9:16, gute Ausleuchtung und klarer Ton ohne Wasserzeichen',
+];
+
+function pickAudioMime(): string {
+  if (typeof window === 'undefined' || typeof MediaRecorder === 'undefined') return '';
+  for (const mime of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg']) {
+    if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(mime)) return mime;
+  }
+  return '';
+}
+
+export default function CampaignWizard({
+  brand,
+  onCreated,
+  onRefresh,
+}: {
+  brand: BrandAccount;
+  onCreated: (campaignPublicId: string) => void;
+  onRefresh?: () => void;
+}) {
+  const [step, setStep] = useState(0);
+  const [activePreset, setActivePreset] = useState<PresetId | null>('tkp_cap');
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+
+  // Form fields
+  const [title, setTitle] = useState('');
+  const [brandDisplayName, setBrandDisplayName] = useState(brand.companyName || brand.contactName || '');
+  const [niche, setNiche] = useState('');
+  const [deliverables, setDeliverables] = useState('1 bis 3 authentische Short-Videos (TikTok / Reels / Shorts)');
+  const [compensationModel, setCompensationModel] = useState<CompensationModel>('tkp');
+  const [budgetPerVideoEur, setBudgetPerVideoEur] = useState('');
+  const [tkpEur, setTkpEur] = useState('2.00');
+  const [totalBudgetEur, setTotalBudgetEur] = useState('500');
+  const [requiresProductChoice, setRequiresProductChoice] = useState(false);
+  const [productChoicePrompt, setProductChoicePrompt] = useState('');
+  const [discountCode, setDiscountCode] = useState('');
+  const [affiliateEnabled, setAffiliateEnabled] = useState(false);
+  const [affiliateType, setAffiliateType] = useState<'percent' | 'fixed_per_sale'>('percent');
+  const [affiliateRatePercent, setAffiliateRatePercent] = useState('10');
+  const [affiliateFixedEur, setAffiliateFixedEur] = useState('15');
+  const [affiliateTargetUrl, setAffiliateTargetUrl] = useState('');
+  const [retainerMonthlyEur, setRetainerMonthlyEur] = useState('1000');
+  const [retainerVideosPerMonth, setRetainerVideosPerMonth] = useState('4');
+  const [retainerMinMonths, setRetainerMinMonths] = useState('3');
+  const [retainerPerks, setRetainerPerks] = useState('Monatlicher Store-Credit + 20 % Community-Rabattcode');
+  const [requiredMention, setRequiredMention] = useState('');
+  const [requiredHashtags, setRequiredHashtags] = useState('');
+  const [checklistText, setChecklistText] = useState(
+    'Produkt oder Shop-Aktion klar in den ersten 3 Sekunden im Bild\nKonkreter Nutzen im Alltag und klarer Call-to-Action genannt\nWerbekennzeichnung (Werbung / Anzeige) gut sichtbar markiert',
+  );
+  const [usageRights, setUsageRights] = useState('Organische Nutzung + 6 Monate Repost-Rechte');
+  const [deadline, setDeadline] = useState('Laufzeit 14 Tage oder bis Budget-Limit erreicht');
+  const [visibility, setVisibility] = useState<CampaignVisibility>('open');
+  const [platforms, setPlatforms] = useState<string[]>(['tiktok', 'instagram', 'youtube']);
+  const [description, setDescription] = useState('');
+  const [loadedFromQuickBrief, setLoadedFromQuickBrief] = useState(false);
+
+  // Voice / AI Draft state
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiWebsiteUrl, setAiWebsiteUrl] = useState(brand.website || '');
+  const [aiDraftBusy, setAiDraftBusy] = useState(false);
+  const [aiDraftNotice, setAiDraftNotice] = useState('');
+  const [aiDraftError, setAiDraftError] = useState('');
+  const [recording, setRecording] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [canRecord, setCanRecord] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Live Creator Pool Preview (Gamification + Step 5 Invite)
+  const [poolMatches, setPoolMatches] = useState<SearchCreator[]>([]);
+  const [poolTotalCount, setPoolTotalCount] = useState<number | null>(null);
+  const [poolLoading, setPoolLoading] = useState(false);
+  const [selectedInviteIds, setSelectedInviteIds] = useState<string[]>([]);
+  const lastPoolQueryRef = useRef('');
+
+  useEffect(() => {
+    setCanRecord(
+      typeof window !== 'undefined' &&
+        typeof navigator !== 'undefined' &&
+        Boolean(navigator.mediaDevices?.getUserMedia) &&
+        typeof MediaRecorder !== 'undefined',
+    );
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  // Uebernimmt gespeicherten 60-Sekunden-Brief aus localStorage automatisch
+  useEffect(() => {
+    const draft = loadQuickBriefDraft();
+    if (!draft) return;
+    const nextModel = draft.compensationModel === 'fixed' ? 'fixed' : 'tkp';
+    setCompensationModel(nextModel);
+    setActivePreset(nextModel === 'fixed' ? 'one_off_video' : 'tkp_cap');
+    setTitle((prev) => prev || draft.goal.slice(0, 90));
+    setDescription((prev) => prev || draft.goal);
+    setPlatforms(draft.platforms);
+    if (nextModel === 'fixed') {
+      setBudgetPerVideoEur(String(draft.budgetPerVideoEur || 200));
+      setTkpEur('');
+    } else {
+      setTkpEur(draft.pricePerThousandEur.toFixed(2));
+    }
+    setTotalBudgetEur(String(draft.budgetCapEur));
+    if (draft.affiliateEnabled) {
+      setAffiliateEnabled(true);
+      setAffiliateRatePercent(String(draft.affiliatePercent || 10));
+    }
+    setLoadedFromQuickBrief(true);
+    setStep(1);
+  }, []);
+
+  const applyPreset = (preset: PresetId) => {
+    setActivePreset(preset);
+    if (preset === 'one_off_video') {
+      setCompensationModel('fixed');
+      setTkpEur('');
+      setBudgetPerVideoEur('200');
+      setTotalBudgetEur('235');
+      setAffiliateEnabled(false);
+      setDeliverables('1x 30s UGC-Einzelvideo (9:16) inkl. Rohdatei & 2 Hooks');
+      setUsageRights('12 Monate Paid Ads (Meta & TikTok) + Organisch');
+      setDeadline('Lieferung innerhalb von 7 Tagen');
+      setPlatforms(['files_only', 'meta_ads']);
+      setRequiresProductChoice(false);
+      setProductChoicePrompt('');
+    } else if (preset === 'tkp_cap') {
+      setCompensationModel('tkp');
+      setTkpEur('2.00');
+      setBudgetPerVideoEur('');
+      setTotalBudgetEur('500');
+      setAffiliateEnabled(false);
+      setDeliverables('1 bis 3 authentische Short-Videos (TikTok / Reels / Shorts) inkl. Aktions-Hinweis');
+      setUsageRights('Organische Nutzung + 6 Monate Repost-Rechte');
+      setDeadline('Laufzeit 14 Tage oder bis Budget-Limit erreicht');
+      setPlatforms(['tiktok', 'instagram', 'youtube']);
+      setRequiresProductChoice(false);
+      setProductChoicePrompt('');
+    } else if (preset === 'fixed_ugc') {
+      setCompensationModel('fixed');
+      setTkpEur('');
+      setBudgetPerVideoEur('250');
+      setTotalBudgetEur('1000');
+      setAffiliateEnabled(false);
+      setDeliverables('4x 30s UGC-Produktvideos (9:16) inkl. 2 Hooks');
+      setUsageRights('12 Monate Paid Ads (Meta & TikTok) + Organisch');
+      setDeadline('Lieferung innerhalb von 14 Tagen');
+      setPlatforms(['tiktok', 'instagram', 'meta_ads']);
+      setRequiresProductChoice(false);
+      setProductChoicePrompt('');
+    } else if (preset === 'fixed_affiliate') {
+      setCompensationModel('fixed');
+      setTkpEur('');
+      setBudgetPerVideoEur('150');
+      setTotalBudgetEur('900');
+      setAffiliateEnabled(true);
+      setAffiliateType('percent');
+      setAffiliateRatePercent('10');
+      setDeliverables('1 UGC-Video + persönlicher Rabattcode & Tracking-Link');
+      setUsageRights('Organische Nutzung + 6 Monate Repost-Rechte');
+      setDeadline('Lieferung innerhalb von 14 Tagen');
+      setPlatforms(['tiktok', 'instagram', 'tiktok_shop']);
+      setRequiresProductChoice(true);
+      setProductChoicePrompt('Welches Produkt / welche Variante möchtest du testen?');
+    } else if (preset === 'retainer_core') {
+      setCompensationModel('retainer');
+      setTkpEur('');
+      setBudgetPerVideoEur('250');
+      setRetainerMonthlyEur('1000');
+      setRetainerVideosPerMonth('4');
+      setRetainerMinMonths('3');
+      setRetainerPerks('Monatlicher Store-Credit + 20 % Community-Code + direktes Portal-Onboarding');
+      setTotalBudgetEur('3000');
+      setAffiliateEnabled(true);
+      setAffiliateType('percent');
+      setAffiliateRatePercent('20');
+      setDeliverables('Core-Creator Partnerschaft: 4 Videos / Monat + 20 % laufende Provision');
+      setUsageRights('12 Monate Paid Ads (Meta & TikTok) + Organisch');
+      setDeadline('Start flexibel · monatliche Freigabe im Portal');
+      setPlatforms(['tiktok', 'instagram', 'meta_ads']);
+      setRequiresProductChoice(true);
+      setProductChoicePrompt('Welche Produkte / Varianten passen am besten zu deinem Profil?');
+    } else {
+      setCompensationModel('affiliate');
+      setTkpEur('');
+      setBudgetPerVideoEur('');
+      setTotalBudgetEur('1000');
+      setAffiliateEnabled(true);
+      setAffiliateType('percent');
+      setAffiliateRatePercent('15');
+      setDeliverables('Authentische Empfehlung mit individuellem Creator-Code & Tracking-Link');
+      setUsageRights('Organische Nutzung + 6 Monate Repost-Rechte');
+      setDeadline('Laufend · Abrechnung pro bestätigtem Sale');
+      setPlatforms(['tiktok', 'instagram', 'youtube']);
+      setRequiresProductChoice(false);
+      setProductChoicePrompt('');
+    }
+  };
+
+  const applyAiDraft = (draft: CampaignVoiceDraft) => {
+    if (draft.title) setTitle(draft.title);
+    if (draft.niche) setNiche(draft.niche);
+    if (draft.compensationModel) setCompensationModel(draft.compensationModel);
+    if (draft.platforms.length > 0) setPlatforms(draft.platforms);
+    if (draft.deliverables) setDeliverables(draft.deliverables);
+    if (draft.budgetPerVideoEur !== null) setBudgetPerVideoEur(String(draft.budgetPerVideoEur));
+    if (draft.tkpEur !== null) setTkpEur(draft.tkpEur.toFixed(2));
+    if (draft.totalBudgetEur !== null) setTotalBudgetEur(String(draft.totalBudgetEur));
+    if (draft.retainerMonthlyEur !== null) setRetainerMonthlyEur(String(draft.retainerMonthlyEur));
+    if (draft.retainerVideosPerMonth !== null) setRetainerVideosPerMonth(String(draft.retainerVideosPerMonth));
+    if (draft.retainerMinMonths !== null) setRetainerMinMonths(String(draft.retainerMinMonths));
+    setAffiliateEnabled(Boolean(draft.affiliateEnabled || draft.compensationModel === 'affiliate'));
+    if (draft.affiliateRatePercent !== null) setAffiliateRatePercent(String(draft.affiliateRatePercent));
+    if (draft.discountCode) setDiscountCode(draft.discountCode);
+    if (draft.usageRights) setUsageRights(draft.usageRights);
+    if (draft.deadline) setDeadline(draft.deadline);
+    setRequiresProductChoice(Boolean(draft.requiresProductChoice));
+    if (draft.productChoicePrompt) setProductChoicePrompt(draft.productChoicePrompt);
+    if (draft.requiredMention) setRequiredMention(draft.requiredMention);
+    if (draft.requiredHashtags) setRequiredHashtags(draft.requiredHashtags);
+    if (draft.briefingChecklist.length > 0) setChecklistText(draft.briefingChecklist.join('\n'));
+    if (draft.description) setDescription(draft.description);
+    setVisibility(draft.visibility || 'open');
+    setActivePreset(null);
+
+    if (draft.transcript && !aiPrompt.trim()) {
+      setAiPrompt(draft.transcript);
+    }
+    setAiDraftNotice(draft.summaryNote || 'Kampagnen-Schritte wurden automatisch vorausgefüllt.');
+    // Direkt zu Schritt 2 springen, damit die Marke die vorbefüllten Details prüft
+    setStep(1);
+  };
+
+  const requestAiDraft = useCallback(async (audioBlob?: Blob, mimeType?: string) => {
+    setAiDraftError('');
+    setAiDraftNotice('');
+    if (!audioBlob && !aiPrompt.trim() && !aiWebsiteUrl.trim()) {
+      setAiDraftError('Sprich kurz dein Ziel ein, tippe 1 Satz oder gib deine Website-URL an.');
+      return;
+    }
+    setAiDraftBusy(true);
+    try {
+      let res: Response;
+      if (audioBlob) {
+        const fd = new FormData();
+        const ext = (mimeType || '').includes('mp4') ? 'm4a' : (mimeType || '').includes('ogg') ? 'ogg' : 'webm';
+        fd.append('audio', audioBlob, `campaign-voice.${ext}`);
+        if (aiPrompt.trim()) fd.append('prompt', aiPrompt.trim());
+        if (aiWebsiteUrl.trim()) fd.append('websiteUrl', aiWebsiteUrl.trim());
+        res = await fetch('/api/brand/campaigns/draft-from-voice', { method: 'POST', body: fd });
+      } else {
+        res = await fetch('/api/brand/campaigns/draft-from-voice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: aiPrompt.trim(),
+            websiteUrl: aiWebsiteUrl.trim(),
+          }),
+        });
+      }
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data.draft) {
+        throw new Error(data?.error || 'Entwurf konnte gerade nicht erstellt werden.');
+      }
+      applyAiDraft(data.draft as CampaignVoiceDraft);
+    } catch (err) {
+      setAiDraftError(err instanceof Error ? err.message : 'Fehler beim KI-Entwurf.');
+    } finally {
+      setAiDraftBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiPrompt, aiWebsiteUrl]);
+
+  const stopRecording = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    setRecording(false);
+    setRecSeconds(0);
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        streamRef.current?.getTracks().forEach((t) => t.stop());
+      }
+    }
+  }, []);
+
+  const toggleVoiceRecording = async () => {
+    if (aiDraftBusy) return;
+    if (recording) {
+      stopRecording();
+      return;
+    }
+    setAiDraftError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      chunksRef.current = [];
+      const mime = pickAudioMime();
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const effMime = recorder.mimeType || mime || 'audio/webm';
+        const blob = new Blob(chunksRef.current, { type: effMime });
+        chunksRef.current = [];
+        streamRef.current?.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+        recorderRef.current = null;
+        if (blob.size < 256) {
+          setAiDraftError('Aufnahme war zu kurz. Sprich kurz 1 bis 2 Sätze ein und stoppe danach.');
+          return;
+        }
+        void requestAiDraft(blob, effMime);
+      };
+      recorder.start();
+      setRecording(true);
+      setRecSeconds(0);
+      timerRef.current = setInterval(() => {
+        setRecSeconds((prev) => {
+          if (prev + 1 >= 60) {
+            stopRecording();
+            return 60;
+          }
+          return prev + 1;
+        });
+      }, 1000);
+    } catch {
+      setAiDraftError('Mikrofon-Zugriff wurde abgelehnt oder ist nicht verfügbar. Tippe dein Briefing einfach kurz ein.');
+    }
+  };
+
+  // Live Pool-Match-Preview (debounced, leichtgewichtig)
+  const poolQuery = useMemo(() => {
+    const parts = [
+      niche.trim(),
+      title.trim(),
+      platforms.filter((p) => ['tiktok', 'instagram', 'youtube', 'linkedin'].includes(p)).join(' '),
+    ].filter(Boolean);
+    return parts.join(' ').trim();
+  }, [niche, title, platforms]);
+
+  useEffect(() => {
+    if (poolQuery.length < 3 || poolQuery === lastPoolQueryRef.current) return;
+    const handle = setTimeout(async () => {
+      lastPoolQueryRef.current = poolQuery;
+      setPoolLoading(true);
+      try {
+        const res = await fetch('/api/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: poolQuery }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const found: SearchCreator[] = Array.isArray(data?.creators) ? data.creators : [];
+        setPoolMatches(found.slice(0, 4));
+        setPoolTotalCount(typeof data?.totalCount === 'number' ? data.totalCount : found.length);
+      } catch {
+        // Non-critical live preview
+      } finally {
+        setPoolLoading(false);
+      }
+    }, 650);
+    return () => clearTimeout(handle);
+  }, [poolQuery]);
+
+  const tkpNumeric = Number(String(tkpEur).replace(',', '.'));
+  const totalBudgetNumeric = Number(totalBudgetEur);
+  const perVideoNumeric = Number(budgetPerVideoEur);
+  const estimatedCapViews =
+    (compensationModel === 'tkp' || compensationModel === 'hybrid') && tkpNumeric > 0 && totalBudgetNumeric > 0
+      ? Math.floor((totalBudgetNumeric / tkpNumeric) * 1000)
+      : null;
+  const estimatedVideos =
+    compensationModel === 'fixed' && perVideoNumeric > 0 && totalBudgetNumeric > 0
+      ? Math.max(1, Math.floor((totalBudgetNumeric * 0.85) / perVideoNumeric))
+      : null;
+
+  const checklistLines = useMemo(
+    () => checklistText.split('\n').map((l) => l.trim()).filter(Boolean),
+    [checklistText],
+  );
+
+  const briefingScore = useMemo(
+    () =>
+      calculateBriefingQualityScore({
+        title,
+        niche,
+        platforms,
+        deliverables,
+        totalBudgetEur: Number.isFinite(totalBudgetNumeric) && totalBudgetNumeric > 0 ? totalBudgetNumeric : null,
+        checklistCount: checklistLines.length,
+        description,
+      }),
+    [title, niche, platforms, deliverables, totalBudgetNumeric, checklistLines.length, description],
+  );
+
+  const highRiskCheck = useMemo(
+    () => detectHighRiskKeywords(title, brandDisplayName, niche, description, retainerPerks),
+    [title, brandDisplayName, niche, description, retainerPerks],
+  );
+
+  const togglePlatform = (p: string) => {
+    setPlatforms((prev) => (prev.includes(p) ? prev.filter((item) => item !== p) : [...prev, p]));
+  };
+
+  const toggleChecklistSuggestion = (line: string) => {
+    const exists = checklistLines.includes(line);
+    if (exists) {
+      setChecklistText(checklistLines.filter((l) => l !== line).join('\n'));
+    } else {
+      setChecklistText([...checklistLines, line].join('\n'));
+    }
+  };
+
+  const toggleInviteCreator = (publicId: string) => {
+    setSelectedInviteIds((prev) =>
+      prev.includes(publicId) ? prev.filter((id) => id !== publicId) : [...prev, publicId].slice(0, 10),
+    );
+  };
+
+  const validateAndAdvance = () => {
+    setCreateError('');
+    if (step === 0 && platforms.length === 0) {
+      setCreateError('Bitte wähle mindestens eine Plattform aus.');
+      return;
+    }
+    if (step === 1 && !title.trim()) {
+      setCreateError('Bitte gib einen kurzen Kampagnentitel an.');
+      return;
+    }
+    if (step === 2 && compensationModel === 'tkp' && (!totalBudgetNumeric || totalBudgetNumeric <= 0)) {
+      setCreateError('Für jede View-Kampagne ist eine feste Budget-Obergrenze in Euro Pflicht.');
+      return;
+    }
+    setStep((s) => Math.min(WIZARD_STEPS.length - 1, s + 1));
+  };
+
+  const handleCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    setCreateError('');
+    if (!title.trim()) {
+      setCreateError('Bitte gib einen Kampagnentitel an.');
+      setStep(1);
+      return;
+    }
+    if (!platforms.length) {
+      setCreateError('Bitte wähle mindestens eine Plattform aus.');
+      setStep(0);
+      return;
+    }
+    if (compensationModel === 'tkp' && (!totalBudgetNumeric || totalBudgetNumeric <= 0)) {
+      setCreateError('Für jede View-Kampagne ist eine feste Budget-Obergrenze in Euro Pflicht.');
+      setStep(2);
+      return;
+    }
+
+    setCreating(true);
+    try {
+      const tkpCents =
+        (compensationModel === 'tkp' || compensationModel === 'hybrid') && tkpNumeric > 0
+          ? Math.round(tkpNumeric * 100)
+          : null;
+      const res = await fetch('/api/brand/campaigns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          brandDisplayName,
+          niche,
+          deliverables,
+          compensationModel,
+          budgetPerVideoEur: budgetPerVideoEur ? Number(budgetPerVideoEur) : null,
+          totalBudgetEur: totalBudgetEur ? Number(totalBudgetEur) : null,
+          tkpEurCents: tkpCents,
+          affiliateEnabled: compensationModel === 'affiliate' || affiliateEnabled,
+          affiliateType,
+          affiliateRateBps:
+            (compensationModel === 'affiliate' || affiliateEnabled) && affiliateType === 'percent'
+              ? Math.round((Number(affiliateRatePercent.replace(',', '.')) || 10) * 100)
+              : null,
+          affiliateFixedCents:
+            (compensationModel === 'affiliate' || affiliateEnabled) && affiliateType === 'fixed_per_sale'
+              ? Math.round((Number(affiliateFixedEur.replace(',', '.')) || 15) * 100)
+              : null,
+          affiliateTargetUrl: affiliateTargetUrl.trim(),
+          retainerMonthlyEur: compensationModel === 'retainer' && retainerMonthlyEur ? Number(retainerMonthlyEur) : null,
+          retainerVideosPerMonth:
+            compensationModel === 'retainer' && retainerVideosPerMonth ? Number(retainerVideosPerMonth) : null,
+          retainerMinMonths: compensationModel === 'retainer' && retainerMinMonths ? Number(retainerMinMonths) : null,
+          retainerPerks: compensationModel === 'retainer' ? retainerPerks.trim() : '',
+          requiresProductChoice,
+          productChoicePrompt,
+          discountCode,
+          briefingChecklist: checklistLines,
+          requiredMention,
+          requiredHashtags,
+          usageRights,
+          deadline,
+          visibility,
+          platforms,
+          description,
+          creatorPublicIds: selectedInviteIds,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Kampagne konnte nicht angelegt werden.');
+
+      trackUGCEvents.campaignCreated({
+        model: compensationModel,
+        affiliate: compensationModel === 'affiliate' || affiliateEnabled,
+        highRisk: brand.billingTier === 'high_risk_custom' || highRiskCheck.flagged,
+        source: 'brand_workspace',
+      });
+      if (highRiskCheck.flagged) {
+        trackUGCEvents.highRiskDetected({ category: highRiskCheck.suggestedCategory, surface: 'campaign_builder' });
+      }
+      clearQuickBriefDraft();
+      onCreated(String(data.campaign.publicId));
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Fehler beim Anlegen.');
+      setCreating(false);
+    }
+  };
+
+  const progressPct = Math.round(((step + 1) / WIZARD_STEPS.length) * 100);
+
+  return (
+    <div className="space-y-5 rounded-[22px] border border-[#DCE2EA] bg-[#F5F7FA] p-5 sm:p-8">
+      {/* Kopfzeile mit Briefing-Score & Live-Pool-Counter */}
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#DCE2EA] pb-5">
+        <div>
+          <p className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#06458F] px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
+            Kampagnen-Wizard · Schritt {step + 1} von {WIZARD_STEPS.length}
+          </p>
+          <h2 className="mt-2 font-display text-2xl font-bold text-[#202124]">
+            Neue Kampagne Schritt für Schritt anlegen
+          </h2>
+          <p className="mt-1 text-sm text-[#5C6470]">
+            Einfach kurz einsprechen oder in 5 klaren Schritten durchklicken.
+          </p>
+        </div>
+
+        {/* Seriöse Gamification: Briefing-Score + Live-Pool-Counter */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="rounded-xl border border-[#DCE2EA] bg-white px-4 py-2.5">
+            <div className="flex items-center justify-between gap-4 text-[11px] font-bold uppercase tracking-wider text-[#5C6470]">
+              <span>Briefing-Qualität</span>
+              <span className={briefingScore.score >= 80 ? 'text-emerald-700' : 'text-[#06458F]'}>
+                {briefingScore.score} %
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 w-44 overflow-hidden rounded-full bg-[#EAEFF5]">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  briefingScore.score >= 80 ? 'bg-emerald-600' : 'bg-[#06458F]'
+                }`}
+                style={{ width: `${briefingScore.score}%` }}
+              />
+            </div>
+            <p className="mt-1 text-[11px] text-[#5C6470]">{briefingScore.nextTip}</p>
+          </div>
+
+          <div className="rounded-xl border border-[#06458F]/20 bg-[#EBF2FA] px-4 py-2.5 text-left">
+            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#06458F]">
+              <Users size={12} aria-hidden="true" />
+              <span>Passende Creator</span>
+            </p>
+            <p className="mt-1 font-mono text-lg font-extrabold text-[#202124]">
+              {poolLoading
+                ? 'Prüfe …'
+                : poolTotalCount !== null
+                  ? `${poolTotalCount} im Pool`
+                  : '770+ im Pool'}
+            </p>
+          </div>
+
+          {onRefresh && (
+            <button type="button" onClick={onRefresh} className="text-xs font-semibold text-[#06458F] underline">
+              Aktualisieren
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* VOICE-FIRST & URL SHORTCUT */}
+      <div className="rounded-2xl border border-[#06458F]/25 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#062A59] text-white">
+              <Sparkles size={17} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-sm font-bold text-[#202124]">
+                Schnellstart: In 30 Sekunden per Sprache oder Website vorbefüllen
+              </p>
+              <p className="text-xs text-[#5C6470]">
+                Sprich einfach dein Ziel ein (z. B. Produkt, Anzahl Videos, Budget) — die KI füllt alle 5 Schritte für dich vor.
+              </p>
+            </div>
+          </div>
+
+          {canRecord && (
+            <button
+              type="button"
+              disabled={aiDraftBusy}
+              onClick={toggleVoiceRecording}
+              className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:opacity-60 ${
+                recording
+                  ? 'bg-[#F2072A] text-white hover:bg-[#D10523]'
+                  : 'bg-[#06458F] text-white hover:bg-[#053673]'
+              }`}
+            >
+              {recording ? <Square size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}
+              <span>
+                {recording
+                  ? `Stoppen & ausfüllen (00:${String(recSeconds).padStart(2, '0')})`
+                  : 'Per Sprache einsprechen'}
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3.5 grid gap-2.5 lg:grid-cols-12">
+          <input
+            type="text"
+            value={aiPrompt}
+            onChange={(e) => setAiPrompt(e.target.value)}
+            placeholder="z. B. Veganes Proteinpulver, 5 TikTok-Videos von Fitness-Creatorn in DE, 1.500 € Budget, 10 % Affiliate"
+            className="min-h-[42px] rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 text-xs text-[#202124] outline-none focus:border-[#06458F] focus:bg-white lg:col-span-6"
+          />
+          <div className="relative lg:col-span-4">
+            <Globe size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#5C6470]" aria-hidden="true" />
+            <input
+              type="url"
+              value={aiWebsiteUrl}
+              onChange={(e) => setAiWebsiteUrl(e.target.value)}
+              placeholder="Optional: https://deinshop.de (zieht Produktinfos)"
+              className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] pl-8 pr-3 text-xs text-[#202124] outline-none focus:border-[#06458F] focus:bg-white"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={aiDraftBusy || recording}
+            onClick={() => void requestAiDraft()}
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#06458F] bg-[#EBF2FA] px-4 text-xs font-bold text-[#06458F] transition-colors hover:bg-[#06458F] hover:text-white disabled:opacity-60 lg:col-span-2"
+          >
+            <Sparkles size={13} aria-hidden="true" />
+            <span>{aiDraftBusy ? 'Analysiert …' : 'KI vorbefüllen'}</span>
+          </button>
+        </div>
+
+        {aiDraftNotice && (
+          <p role="status" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-900">
+            ✓ {aiDraftNotice}
+          </p>
+        )}
+        {aiDraftError && (
+          <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-800">
+            {aiDraftError}
+          </p>
+        )}
+      </div>
+
+      {loadedFromQuickBrief && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#06458F]/20 bg-white px-4 py-3 text-xs text-[#202124]">
+          <p>
+            <span className="mr-2 inline-block rounded bg-[#EBF2FA] px-2 py-0.5 font-bold text-[#06458F]">Übernommen</span>
+            Dein 60-Sekunden-Brief wurde vorausgefüllt. Prüfe kurz die Schritte und schalte die Kampagne live.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              clearQuickBriefDraft();
+              setLoadedFromQuickBrief(false);
+            }}
+            className="font-semibold text-[#5C6470] underline hover:text-[#202124]"
+          >
+            Hinweis schließen
+          </button>
+        </div>
+      )}
+
+      {/* Fortschrittsleiste & anklickbare Schritt-Tabs */}
+      <div className="space-y-3">
+        <div
+          role="progressbar"
+          aria-label="Kampagnen-Wizard Fortschritt"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPct}
+          className="h-2 w-full overflow-hidden rounded-full bg-[#DCE2EA]"
+        >
+          <div
+            className="h-full w-full origin-left rounded-full bg-[#06458F] transition-transform duration-200"
+            style={{ transform: `scaleX(${progressPct / 100})` }}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {WIZARD_STEPS.map((s) => {
+            const isCurrent = step === s.id;
+            const isDone = step > s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  setCreateError('');
+                  setStep(s.id);
+                }}
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  isCurrent
+                    ? 'border-[#06458F] bg-[#06458F] text-white shadow-sm'
+                    : isDone
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:border-[#06458F]'
+                      : 'border-[#DCE2EA] bg-white text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]'
+                }`}
+              >
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                    isCurrent
+                      ? 'bg-white text-[#06458F]'
+                      : isDone
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[#F5F7FA] text-[#5C6470]'
+                  }`}
+                >
+                  {isDone ? <Check size={12} /> : s.id + 1}
+                </span>
+                <span className="truncate">{s.short}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* WIZARD FORM BODY */}
+      <form onSubmit={handleCreate} className="rounded-2xl border border-[#DCE2EA] bg-white p-5 sm:p-7">
+        <h3 className="font-display text-lg font-bold text-[#202124] sm:text-xl">
+          {step + 1}. {WIZARD_STEPS[step].title}
+        </h3>
+
+        {/* SCHRITT 1: ZIEL & PLATTFORMEN */}
+        {step === 0 && (
+          <div className="mt-5 space-y-6">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {MODEL_CARDS.map((card) => {
+                const Icon = card.Icon;
+                const selected = activePreset === card.id;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => applyPreset(card.id)}
+                    aria-pressed={selected}
+                    className={`flex flex-col rounded-2xl border p-4 text-left transition-all ${
+                      selected
+                        ? 'border-[#06458F] bg-[#EBF2FA]/60 ring-2 ring-[#06458F]/20'
+                        : 'border-[#DCE2EA] bg-[#F5F7FA]/50 hover:border-[#06458F] hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                          selected ? 'bg-[#06458F] text-white' : 'bg-white text-[#06458F] border border-[#DCE2EA]'
+                        }`}
+                      >
+                        <Icon size={17} aria-hidden="true" />
+                      </span>
+                      <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#06458F] ring-1 ring-[#DCE2EA]">
+                        {card.badge}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-sm font-bold text-[#202124]">{card.title}</p>
+                    <p className="mt-1 text-xs leading-5 text-[#5C6470]">{card.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div>
+              <span className={labelClass}>Auf welchen Kanälen soll Content entstehen? *</span>
+              <div className="flex flex-wrap gap-2">
+                {PLATFORM_OPTIONS.map(([id, label]) => {
+                  const active = platforms.includes(id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => togglePlatform(id)}
+                      className={`min-h-[40px] rounded-full border px-4 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-[#06458F] bg-[#06458F] text-white'
+                          : 'border-[#DCE2EA] bg-white text-[#202124] hover:border-[#06458F]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-[#5C6470]">
+                Hinweis: Öffentliche Creator-Postings müssen klar als „Werbung“ oder „Anzeige“ gekennzeichnet sein.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* SCHRITT 2: PRODUKT & STORY */}
+        {step === 1 && (
+          <div className="mt-5 space-y-5">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <label htmlFor="wiz-title" className={labelClass}>Kampagnentitel *</label>
+                <input
+                  id="wiz-title"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="z. B. Sommer-Launch Protein-Shake Short-Videos (DE)"
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="wiz-brand" className={labelClass}>Anzeigename der Brand</label>
+                <input
+                  id="wiz-brand"
+                  value={brandDisplayName}
+                  onChange={(e) => setBrandDisplayName(e.target.value)}
+                  placeholder="z. B. GlowSkin"
+                  className={fieldClass}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="wiz-niche" className={labelClass}>Branche / Nische (für präzises Creator-Matching)</label>
+              <input
+                id="wiz-niche"
+                value={niche}
+                onChange={(e) => setNiche(e.target.value)}
+                placeholder="z. B. Skincare, Fitness & Supplements, B2B SaaS"
+                className={fieldClass}
+              />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {NICHE_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setNiche(chip)}
+                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                      niche === chip
+                        ? 'border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
+                        : 'border-[#DCE2EA] bg-[#F5F7FA] text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="wiz-deliverables" className={labelClass}>Deliverables (was genau liefern Creator?)</label>
+              <input
+                id="wiz-deliverables"
+                value={deliverables}
+                onChange={(e) => setDeliverables(e.target.value)}
+                className={fieldClass}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="wiz-desc" className={labelClass}>Briefing &amp; Produktdetails</label>
+              <textarea
+                id="wiz-desc"
+                rows={4}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Was macht euer Produkt besonders? Wer ist die Zielgruppe? Welche Hooks oder Do's & Don'ts sind euch wichtig?"
+                className={fieldClass}
+              />
+            </div>
+
+            {highRiskCheck.flagged && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-[#F2072A]/35 bg-[#F2072A]/5 p-4 text-xs leading-5 text-[#202124]">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#D10523]" aria-hidden="true" />
+                <div>
+                  <p className="font-bold text-[#D10523]">Hinweis: Sonderbranche / Stripe-Restricted erkannt</p>
+                  <p className="mt-0.5 text-[#5C6470]">{highRiskCheck.summary}</p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SCHRITT 3: BUDGET, VERGÜTUNG & SICHTBARKEIT */}
+        {step === 2 && (
+          <div className="mt-5 space-y-5">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label htmlFor="wiz-model" className={labelClass}>Vergütungsmodell</label>
+                <select
+                  id="wiz-model"
+                  value={compensationModel}
+                  onChange={(e) => {
+                    const next = e.target.value as CompensationModel;
+                    setCompensationModel(next);
+                    if (next === 'affiliate' || next === 'retainer') setAffiliateEnabled(true);
+                  }}
+                  className={fieldClass}
+                >
+                  <option value="tkp">Pay-per-View (TKP)</option>
+                  <option value="fixed">Pay-per-Video (Fixpreis)</option>
+                  <option value="retainer">Monats-Retainer (Stamm-Creator)</option>
+                  <option value="hybrid">Hybrid (Fixpreis + TKP-Bonus)</option>
+                  <option value="affiliate">Affiliate / Kickback</option>
+                  <option value="barter">Produkt / Seeding</option>
+                </select>
+              </div>
+
+              {compensationModel === 'tkp' ? (
+                <div>
+                  <label htmlFor="wiz-tkp" className={labelClass}>Preis pro 1.000 Views (€)</label>
+                  <input
+                    id="wiz-tkp"
+                    type="number"
+                    min={0.5}
+                    step="0.10"
+                    value={tkpEur}
+                    onChange={(e) => setTkpEur(e.target.value)}
+                    className={fieldClass}
+                  />
+                  <div className="mt-1.5 flex gap-1.5">
+                    {['1.50', '2.00', '3.00', '5.00'].map((val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setTkpEur(val)}
+                        className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#202124] hover:border-[#06458F]"
+                      >
+                        {val.replace('.', ',')} €
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : compensationModel === 'retainer' ? (
+                <div>
+                  <label htmlFor="wiz-retainer-eur" className={labelClass}>Monats-Fixum (€ / Monat)</label>
+                  <input
+                    id="wiz-retainer-eur"
+                    type="number"
+                    min={0}
+                    value={retainerMonthlyEur}
+                    onChange={(e) => setRetainerMonthlyEur(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+              ) : compensationModel === 'affiliate' ? (
+                <div>
+                  <label htmlFor="wiz-aff-val" className={labelClass}>
+                    {affiliateType === 'fixed_per_sale' ? 'Kickback / Sale (€)' : 'Provision (%)'}
+                  </label>
+                  <input
+                    id="wiz-aff-val"
+                    type="number"
+                    min={1}
+                    max={affiliateType === 'fixed_per_sale' ? 5000 : 80}
+                    value={affiliateType === 'fixed_per_sale' ? affiliateFixedEur : affiliateRatePercent}
+                    onChange={(e) =>
+                      affiliateType === 'fixed_per_sale'
+                        ? setAffiliateFixedEur(e.target.value)
+                        : setAffiliateRatePercent(e.target.value)
+                    }
+                    className={fieldClass}
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="wiz-per-video" className={labelClass}>Fixpreis pro Video (€)</label>
+                  <input
+                    id="wiz-per-video"
+                    type="number"
+                    min={0}
+                    value={budgetPerVideoEur}
+                    onChange={(e) => setBudgetPerVideoEur(e.target.value)}
+                    placeholder="250"
+                    className={fieldClass}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="wiz-total" className={labelClass}>
+                  {compensationModel === 'tkp' ? 'Budget-Obergrenze (€) *' : 'Budget-Obergrenze (€)'}
+                </label>
+                <input
+                  id="wiz-total"
+                  type="number"
+                  min={compensationModel === 'tkp' ? 1 : 0}
+                  required={compensationModel === 'tkp'}
+                  value={totalBudgetEur}
+                  onChange={(e) => setTotalBudgetEur(e.target.value)}
+                  className={fieldClass}
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {['500', '1000', '2500', '5000'].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setTotalBudgetEur(val)}
+                      className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#202124] hover:border-[#06458F]"
+                    >
+                      {Number(val).toLocaleString('de-DE')} €
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {compensationModel === 'retainer' && (
+              <div className="grid gap-3 rounded-xl border border-[#06458F]/20 bg-[#F5F7FA] p-4 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="wiz-ret-videos" className={labelClass}>Videos / Monat</label>
+                  <input
+                    id="wiz-ret-videos"
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={retainerVideosPerMonth}
+                    onChange={(e) => setRetainerVideosPerMonth(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="wiz-ret-months" className={labelClass}>Mindestlaufzeit (Monate)</label>
+                  <input
+                    id="wiz-ret-months"
+                    type="number"
+                    min={1}
+                    max={36}
+                    value={retainerMinMonths}
+                    onChange={(e) => setRetainerMinMonths(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="wiz-ret-perks" className={labelClass}>Zusatz-Perks</label>
+                  <input
+                    id="wiz-ret-perks"
+                    value={retainerPerks}
+                    onChange={(e) => setRetainerPerks(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Live Budget-Rechnung */}
+            {totalBudgetNumeric > 0 && (
+              <div className="grid gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs sm:grid-cols-3">
+                <div>
+                  <span className="text-[#5C6470]">Deine Budget-Obergrenze</span>
+                  <p className="mt-0.5 font-mono text-base font-extrabold text-[#202124]">
+                    {totalBudgetNumeric.toLocaleString('de-DE')} €
+                  </p>
+                  <span className="text-[11px] text-[#5C6470]">Mehr zahlst du garantiert nie</span>
+                </div>
+                <div>
+                  <span className="text-[#5C6470]">Enthaltene Servicegebühr (15 %)</span>
+                  <p className="mt-0.5 font-mono text-base font-bold text-[#06458F]">
+                    {Math.round(totalBudgetNumeric * 0.15).toLocaleString('de-DE')} €
+                  </p>
+                  <span className="text-[11px] text-[#5C6470]">Creator zahlen 0 % Gebühr</span>
+                </div>
+                <div>
+                  <span className="text-[#5C6470]">
+                    {estimatedCapViews ? 'Rechnerisches View-Limit' : estimatedVideos ? 'Geschätzte Videos im Budget' : 'Creator-Auszahlungspool'}
+                  </span>
+                  <p className="mt-0.5 font-mono text-base font-extrabold text-emerald-800">
+                    {estimatedCapViews
+                      ? `bis ${estimatedCapViews.toLocaleString('de-DE')} Views`
+                      : estimatedVideos
+                        ? `ca. ${estimatedVideos} ${estimatedVideos === 1 ? 'Video' : 'Videos'}`
+                        : `${Math.round(totalBudgetNumeric * 0.85).toLocaleString('de-DE')} €`}
+                  </p>
+                  <span className="text-[11px] text-[#5C6470]">Rechenwert, keine Garantie</span>
+                </div>
+              </div>
+            )}
+
+            {/* Sichtbarkeit als 2 klare Karten */}
+            <div>
+              <span className={labelClass}>Wie sollen Creator deine Kampagne finden?</span>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  {
+                    id: 'open' as const,
+                    title: 'Offen im Creator-Pool ausschreiben',
+                    desc: 'Passende verifizierte Creator sehen die Ausschreibung im Portal und bewerben sich aktiv.',
+                  },
+                  {
+                    id: 'invite_only' as const,
+                    title: 'Nur per Direkteinladung',
+                    desc: 'Privat: Nur Creator, die du selbst anstupst und einlädst, sehen das Briefing.',
+                  },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setVisibility(opt.id)}
+                    aria-pressed={visibility === opt.id}
+                    className={`rounded-xl border p-4 text-left transition-colors ${
+                      visibility === opt.id
+                        ? 'border-[#06458F] bg-[#EBF2FA]/60'
+                        : 'border-[#DCE2EA] bg-[#F5F7FA]/50 hover:border-[#06458F]'
+                    }`}
+                  >
+                    <p className="text-sm font-bold text-[#202124]">{opt.title}</p>
+                    <p className="mt-1 text-xs leading-5 text-[#5C6470]">{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SCHRITT 4: CHECKLISTE, RECHTE & EXTRAS */}
+        {step === 3 && (
+          <div className="mt-5 space-y-5">
+            <div>
+              <label htmlFor="wiz-checklist" className={labelClass}>
+                Pflicht-Checkliste für die Beitragsprüfung (1 Punkt pro Zeile)
+              </label>
+              <div className="mb-2.5 flex flex-wrap gap-1.5">
+                {CHECKLIST_SUGGESTIONS.map((sugg) => {
+                  const active = checklistLines.includes(sugg);
+                  return (
+                    <button
+                      key={sugg}
+                      type="button"
+                      onClick={() => toggleChecklistSuggestion(sugg)}
+                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                          : 'border-[#DCE2EA] bg-[#F5F7FA] text-[#5C6470] hover:border-[#06458F]'
+                      }`}
+                    >
+                      {active ? '✓ ' : '+ '}
+                      {sugg.length > 42 ? `${sugg.slice(0, 42)}…` : sugg}
+                    </button>
+                  );
+                })}
+              </div>
+              <textarea
+                id="wiz-checklist"
+                rows={4}
+                value={checklistText}
+                onChange={(e) => setChecklistText(e.target.value)}
+                className={fieldClass}
+              />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <label htmlFor="wiz-rights" className={labelClass}>Nutzungsrechte</label>
+                <input
+                  id="wiz-rights"
+                  value={usageRights}
+                  onChange={(e) => setUsageRights(e.target.value)}
+                  className={fieldClass}
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {RIGHTS_CHIPS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setUsageRights(chip)}
+                      className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-[11px] font-medium text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]"
+                    >
+                      {chip.slice(0, 32)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label htmlFor="wiz-deadline" className={labelClass}>Zeitplan / Frist</label>
+                <input
+                  id="wiz-deadline"
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  className={fieldClass}
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {DEADLINE_CHIPS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setDeadline(chip)}
+                      className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-[11px] font-medium text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]"
+                    >
+                      {chip.slice(0, 30)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Optionale Extras hinter klaren Toggles */}
+            <div className="space-y-3 rounded-2xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={compensationModel === 'affiliate' || affiliateEnabled}
+                  disabled={compensationModel === 'affiliate'}
+                  onChange={(e) => setAffiliateEnabled(e.target.checked)}
+                  className="mt-1 h-4 w-4 accent-[#06458F]"
+                />
+                <span className="text-sm text-[#202124]">
+                  <strong>Affiliate / Kickback aktivieren (eigener Creator-Code &amp; /r/CODE Link)</strong>
+                  <span className="block text-xs text-[#5C6470]">
+                    Automatisches Tracking pro ausgewähltem Creator, 0 % Gebühr für Creator.
+                  </span>
+                </span>
+              </label>
+              {(compensationModel === 'affiliate' || affiliateEnabled) && (
+                <div className="grid gap-3 pt-1 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="wiz-aff-type" className={labelClass}>Kickback-Art</label>
+                    <select
+                      id="wiz-aff-type"
+                      value={affiliateType}
+                      onChange={(e) => setAffiliateType(e.target.value as 'percent' | 'fixed_per_sale')}
+                      className={fieldClass}
+                    >
+                      <option value="percent">Prozent vom Bestellwert (%)</option>
+                      <option value="fixed_per_sale">Fixbetrag pro Sale (€)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="wiz-aff-num" className={labelClass}>
+                      {affiliateType === 'percent' ? 'Provision (%)' : 'Kickback / Sale (€)'}
+                    </label>
+                    <input
+                      id="wiz-aff-num"
+                      type="number"
+                      min={1}
+                      max={affiliateType === 'percent' ? 80 : 5000}
+                      value={affiliateType === 'percent' ? affiliateRatePercent : affiliateFixedEur}
+                      onChange={(e) =>
+                        affiliateType === 'percent'
+                          ? setAffiliateRatePercent(e.target.value)
+                          : setAffiliateFixedEur(e.target.value)
+                      }
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="wiz-aff-url" className={labelClass}>Shop-Ziel-URL</label>
+                    <input
+                      id="wiz-aff-url"
+                      type="url"
+                      value={affiliateTargetUrl}
+                      onChange={(e) => setAffiliateTargetUrl(e.target.value)}
+                      placeholder="https://deinshop.de/produkt"
+                      className={fieldClass}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={requiresProductChoice}
+                  onChange={(e) => setRequiresProductChoice(e.target.checked)}
+                  className="mt-1 h-4 w-4 accent-[#06458F]"
+                />
+                <span className="text-sm text-[#202124]">
+                  <strong>Produkt-/Varianten-Auswahl bei Bewerbung abfragen (Musterversand)</strong>
+                  <span className="block text-xs text-[#5C6470]">
+                    Creator nennen direkt ihr Wunschprodukt oder ihre Größe bei der Bewerbung.
+                  </span>
+                </span>
+              </label>
+              {requiresProductChoice && (
+                <input
+                  value={productChoicePrompt}
+                  onChange={(e) => setProductChoicePrompt(e.target.value)}
+                  placeholder="z. B. Welches Produkt / welche Variante aus dem Shop möchtest du erhalten?"
+                  className={fieldClass}
+                />
+              )}
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <div>
+                <label htmlFor="wiz-discount" className={labelClass}>Aktions-/Rabatt-Hinweis</label>
+                <input
+                  id="wiz-discount"
+                  value={discountCode}
+                  onChange={(e) => setDiscountCode(e.target.value)}
+                  placeholder="z. B. 20 % Shop-Rabatt"
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="wiz-mention" className={labelClass}>Pflicht-Erwähnung</label>
+                <input
+                  id="wiz-mention"
+                  value={requiredMention}
+                  onChange={(e) => setRequiredMention(e.target.value)}
+                  placeholder="z. B. @deinemarke"
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="wiz-hashtags" className={labelClass}>Pflicht-Hashtags</label>
+                <input
+                  id="wiz-hashtags"
+                  value={requiredHashtags}
+                  onChange={(e) => setRequiredHashtags(e.target.value)}
+                  placeholder="z. B. #werbung #deinemarke"
+                  className={fieldClass}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SCHRITT 5: CREATOR-ANSICHT VORSCHAU & DIREKT-EINLADUNG */}
+        {step === 4 && (
+          <div className="mt-5 space-y-6">
+            {/* Live-Vorschau der Ausschreibung aus Creator-Sicht */}
+            <div className="rounded-2xl border-2 border-[#06458F]/20 bg-[#F5F7FA] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="rounded-full bg-[#06458F] px-3 py-0.5 text-[11px] font-bold text-white">
+                  Creator-Ansicht Vorschau
+                </span>
+                <span className="text-xs font-semibold text-[#5C6470]">
+                  {visibility === 'open' ? 'Offen im Creator-Pool' : 'Privat · Nur Einladung'}
+                </span>
+              </div>
+              <h4 className="mt-3 font-display text-xl font-bold text-[#202124]">
+                {title || 'Noch kein Kampagnentitel'}
+              </h4>
+              <p className="mt-1 text-xs font-semibold text-[#06458F]">
+                {brandDisplayName || brand.companyName} {niche ? `· ${niche}` : ''}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                {platforms.map((p) => (
+                  <span key={p} className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5 font-semibold text-[#202124]">
+                    {PLATFORM_OPTIONS.find(([id]) => id === p)?.[1] || p}
+                  </span>
+                ))}
+                {totalBudgetNumeric > 0 && (
+                  <span className="rounded-full bg-[#EBF2FA] px-2.5 py-0.5 font-mono font-bold text-[#06458F]">
+                    Budget-Limit {totalBudgetNumeric.toLocaleString('de-DE')} €
+                  </span>
+                )}
+              </div>
+              <p className="mt-3 text-sm text-[#5C6470]">
+                <strong className="text-[#202124]">Deliverables:</strong> {deliverables || 'Nicht angegeben'}
+              </p>
+              {description && (
+                <p className="mt-2 whitespace-pre-line text-xs leading-5 text-[#5C6470]">
+                  {description.slice(0, 320)}
+                  {description.length > 320 ? '…' : ''}
+                </p>
+              )}
+            </div>
+
+            {/* Passende Creator aus dem Pool (optional direkt beim Start einladen!) */}
+            {poolMatches.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold text-[#202124]">
+                      Passende Creator direkt beim Start anstupsen &amp; einladen (optional)
+                    </p>
+                    <p className="text-xs text-[#5C6470]">
+                      Klicke Profile an, die sofort nach dem Live-Schalten eine Einladung zu dieser Kampagne erhalten sollen.
+                    </p>
+                  </div>
+                  {selectedInviteIds.length > 0 && (
+                    <span className="rounded-full bg-[#06458F] px-3 py-1 text-xs font-bold text-white">
+                      {selectedInviteIds.length} zum Einladen markiert
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {poolMatches.map((creator) => {
+                    const checked = selectedInviteIds.includes(creator.id);
+                    return (
+                      <button
+                        key={creator.id}
+                        type="button"
+                        onClick={() => toggleInviteCreator(creator.id)}
+                        aria-pressed={checked}
+                        className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors ${
+                          checked
+                            ? 'border-[#06458F] bg-[#EBF2FA]/70'
+                            : 'border-[#DCE2EA] bg-white hover:border-[#06458F]'
+                        }`}
+                      >
+                        <CreatorAvatar name={creator.name} image={creator.image} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-bold text-[#202124]">{creator.name}</p>
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                checked ? 'bg-[#06458F] text-white' : 'bg-[#F5F7FA] text-[#5C6470]'
+                              }`}
+                            >
+                              {checked ? <Check size={10} /> : <Hand size={10} />}
+                              {checked ? 'Wird eingeladen' : 'Anstupsen'}
+                            </span>
+                          </div>
+                          {creator.city && <p className="text-xs text-[#5C6470]">{creator.city}</p>}
+                          {creator.topics && (
+                            <p className="mt-1 line-clamp-1 text-xs text-[#5C6470]">{creator.topics}</p>
+                          )}
+                          <p className="mt-1 text-[11px] font-semibold text-[#06458F]">
+                            {humanizePriceText(creator.priceRange) || 'Auf Anfrage'}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {createError && (
+          <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+            {createError}
+          </p>
+        )}
+
+        {/* Wizard Navigation Footer */}
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE2EA] pt-5">
+          {step > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setCreateError('');
+                setStep((s) => s - 1);
+              }}
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-[#DCE2EA] bg-white px-5 text-sm font-semibold text-[#202124] hover:border-[#06458F]"
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              <span>Zurück</span>
+            </button>
+          ) : (
+            <span className="text-xs text-[#5C6470]">Schritt 1 von {WIZARD_STEPS.length}</span>
+          )}
+
+          {step < WIZARD_STEPS.length - 1 ? (
+            <button
+              type="button"
+              onClick={validateAndAdvance}
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#06458F] px-6 text-sm font-bold text-white hover:bg-[#053673]"
+            >
+              <span>Weiter zu „{WIZARD_STEPS[step + 1].short}“</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={creating}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#06458F] px-7 text-sm font-bold text-white shadow-[0_4px_16px_rgba(6,69,143,0.25)] hover:bg-[#053673] disabled:opacity-60"
+            >
+              <CheckCircle2 size={17} aria-hidden="true" />
+              <span>
+                {creating
+                  ? 'Kampagne wird angelegt …'
+                  : selectedInviteIds.length > 0
+                    ? `Kampagne anlegen & ${selectedInviteIds.length} Creator einladen →`
+                    : 'Kampagne jetzt live anlegen →'}
+              </span>
+            </button>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
