@@ -40,9 +40,11 @@ export default function PrivacyPage() {
             at any time.
           </p>
           <p>
-            <strong className="text-ink">AI processing is minimal.</strong> When a search query is
-            structured by a language model, only the query text is transmitted — never the creator
-            database. Profile changes made by creators are logged for accountability.
+            <strong className="text-ink">AI processing is scoped to public and user-submitted inputs.</strong>{' '}
+            Language and embedding models (via OpenRouter and/or OpenAI) assist with search query
+            structuring, semantic ranking of public profile fields, and optional voice transcription or
+            portfolio autofill. Private contact, payout, and tax details are <strong className="text-ink">never</strong>{' '}
+            sent to AI providers. Profile changes made by creators are logged for accountability.
           </p>
           <p>
             <strong className="text-ink">Operator and contact.</strong> UGC VZ is operated by track by

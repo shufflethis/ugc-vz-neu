@@ -88,6 +88,7 @@ async function main() {
       '018_campaign_tkp_platforms_and_oauth',
       '019_otp_codes_briefing_and_reports',
       '029_b2b_linkedin_creators',
+      '030_submission_ai_disclosure',
     ]) {
       const sql = await readFile(`db/migrations/${migration}.sql`, 'utf8');
       await db.exec(sql.replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', ''));
@@ -244,7 +245,36 @@ async function main() {
       assert.equal(selRes.status, 200);
     }
 
-    // Creator 1 submits 1 TikTok + 1 Instagram Reel
+    // Creator 1 cannot submit without authenticity confirmation (EU AI Act Art. 50 disclosure)
+    const unconfirmedSub = await creatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${campaign.publicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie },
+        body: JSON.stringify({
+          contentUrl: 'https://www.tiktok.com/@lukas/video/111',
+          title: 'Unconfirmed',
+        }),
+      }),
+      { params: { id: campaign.publicId } },
+    );
+    assert.equal(unconfirmedSub.status, 400, 'Submission without authenticityConfirmed must be rejected');
+
+    // Creator 1 declaring AI elements must provide a short note for the brand
+    const missingAiNoteSub = await creatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${campaign.publicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie },
+        body: JSON.stringify({
+          contentUrl: 'https://www.tiktok.com/@lukas/video/111',
+          authenticityConfirmed: true,
+          aiDisclosureStatus: 'ai_assisted',
+        }),
+      }),
+      { params: { id: campaign.publicId } },
+    );
+    assert.equal(missingAiNoteSub.status, 400, 'ai_assisted submission without aiDisclosureNote must be rejected');
+
+    // Creator 1 submits 1 TikTok (human_only) + 1 Instagram Reel (ai_assisted with disclosure note)
     const sub1Res = await creatorSubmit(
       new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${campaign.publicId}/submit`, {
         method: 'POST',
@@ -254,12 +284,14 @@ async function main() {
           title: '=Hook 1 Rasur',
           views: 10000,
           likes: 500,
+          authenticityConfirmed: true,
         }),
       }),
       { params: { id: campaign.publicId } },
     );
     assert.equal(sub1Res.status, 201);
     const sub1 = (await sub1Res.json()).submission;
+    assert.equal(sub1.ai_disclosure_status, 'human_only');
 
     const sub2Res = await creatorSubmit(
       new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${campaign.publicId}/submit`, {
@@ -270,12 +302,17 @@ async function main() {
           title: 'Reel Routine',
           views: 5000,
           likes: 300,
+          authenticityConfirmed: true,
+          aiDisclosureStatus: 'ai_assisted',
+          aiDisclosureNote: 'KI-Voiceover im Intro genutzt',
         }),
       }),
       { params: { id: campaign.publicId } },
     );
     assert.equal(sub2Res.status, 201);
     const sub2 = (await sub2Res.json()).submission;
+    assert.equal(sub2.ai_disclosure_status, 'ai_assisted');
+    assert.equal(sub2.ai_disclosure_note, 'KI-Voiceover im Intro genutzt');
 
     // IDOR check on submission PATCH
     const idorPatchSub = await patchSubmission(
@@ -318,6 +355,11 @@ async function main() {
     // Verify detail, sanitized price, contact opt-in gating & report calculations
     const detail = await getBrandCampaignDetail(client, brandA.id, campaign.publicId);
     assert.ok(detail);
+    const detailSub1 = detail.submissions.find((s) => s.id === sub1.id);
+    const detailSub2 = detail.submissions.find((s) => s.id === sub2.id);
+    assert.equal(detailSub1?.aiDisclosureStatus, 'human_only');
+    assert.equal(detailSub2?.aiDisclosureStatus, 'ai_assisted');
+    assert.equal(detailSub2?.aiDisclosureNote, 'KI-Voiceover im Intro genutzt');
     const appLukas = detail.applications.find((a) => a.creatorPublicId === 'UGC-1111111111');
     const appSarah = detail.applications.find((a) => a.creatorPublicId === 'UGC-2222222222');
     assert.equal(appLukas?.creatorPrice, 'Videos gehen ab 220€ los.');
@@ -417,7 +459,7 @@ async function main() {
           new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${tkpCamp.publicId}/submit`, {
             method: 'POST',
             headers: { origin: 'https://ugc-vz.de', cookie: creator2Cookie },
-            body: JSON.stringify({ contentUrl: 'https://www.tiktok.com/@sarah/video/1', views: 50000 }),
+            body: JSON.stringify({ contentUrl: 'https://www.tiktok.com/@sarah/video/1', views: 50000, authenticityConfirmed: true }),
           }),
           { params: { id: tkpCamp.publicId } },
         )
@@ -452,7 +494,7 @@ async function main() {
       new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${tkpCamp.publicId}/submit`, {
         method: 'POST',
         headers: { origin: 'https://ugc-vz.de', cookie: creator2Cookie },
-        body: JSON.stringify({ contentUrl: 'https://www.instagram.com/reel/CAPTEST/', views: 125000 }),
+        body: JSON.stringify({ contentUrl: 'https://www.instagram.com/reel/CAPTEST/', views: 125000, authenticityConfirmed: true }),
       }),
       { params: { id: tkpCamp.publicId } },
     );
@@ -574,7 +616,7 @@ async function main() {
       new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${checkCamp.publicId}/submit`, {
         method: 'POST',
         headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie },
-        body: JSON.stringify({ contentUrl: 'https://www.tiktok.com/@lukas/video/777', views: 12800 }),
+        body: JSON.stringify({ contentUrl: 'https://www.tiktok.com/@lukas/video/777', views: 12800, authenticityConfirmed: true }),
       }),
       { params: { id: checkCamp.publicId } },
     );
@@ -755,6 +797,7 @@ async function main() {
           views: 24000,
           likes: 320,
           comments: 48,
+          authenticityConfirmed: true,
         }),
       }),
       { params: { id: b2bCamp.publicId } },

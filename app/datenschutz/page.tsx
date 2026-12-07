@@ -235,15 +235,16 @@ export default function DatenschutzPage() {
                   <h3 className="text-xl font-semibold mb-4 text-geo-violet">KI-gestützte Datenverarbeitung</h3>
                   <div className="surface-card rounded-lg p-4">
                     <p className="text-ink-soft mb-3">
-                      UGC-VZ kann KI-Dienste verwenden, um Suchanfragen von Unternehmen zu verstehen und passende
-                      Creator-Vorschläge zu sortieren. Die KI trifft keine verbindliche Entscheidung darüber,
+                      UGC-VZ setzt KI-Dienste als Assistenzfunktionen ein, um Suchanfragen zu verstehen, öffentliche
+                      Creator-Profile semantisch zu sortieren und optionale Eingabehilfen (z. B. Sprach-Transkription
+                      und Profil-Autofill) bereitzustellen. Die KI trifft keine verbindliche Entscheidung darüber,
                       ob ein Creator geeignet ist oder einen Auftrag erhält.
                     </p>
                     <ul className="text-ink-soft space-y-2 list-disc list-inside ml-4">
-                      <li>An den KI-Dienst wird grundsätzlich nur die Suchanfrage des Unternehmens übermittelt.</li>
-                      <li>Die vollständige Creator-Datenbank wird nicht an den KI-Dienst gesendet.</li>
-                      <li>Das anschließende Matching erfolgt serverseitig anhand der bei UGC-VZ gespeicherten Profilangaben.</li>
-                      <li>Als KI-Infrastruktur kann OpenRouter mit angebundenen Sprachmodellen eingesetzt werden.</li>
+                      <li>Bei der Suche und beim semantischen Matching/Reranking werden Suchanfragen sowie ausschließlich öffentliche Profilangaben verarbeitet.</li>
+                      <li>Bei optionalen Assistenzfunktionen (Sprachsuche, Kampagnen-Briefing per Sprache, Profil-Autofill aus Portfolio-Links/PDFs, Auswertung öffentlicher Social-Profile) werden nur die dafür aktiv bereitgestellten bzw. öffentlichen Inhalte verarbeitet.</li>
+                      <li>Private Kontaktdaten (insbesondere E-Mail-Adresse, Telefonnummer, Zahlungs- und Steuerdaten) werden nicht an KI-Dienste übermittelt.</li>
+                      <li>Als KI-Infrastruktur können OpenRouter (mit angebundenen Sprach- und Embedding-Modellen) sowie OpenAI (z. B. für Sprach-Transkription und Textverarbeitung) eingesetzt werden.</li>
                     </ul>
                   </div>
                 </div>
@@ -260,7 +261,7 @@ export default function DatenschutzPage() {
                     <li>Resend für Bestätigungs-, Anfrage- und transaktionale E-Mails an Creator und Unternehmen</li>
                     <li>Google Sheets als geschützte Arbeitsansicht für berechtigte Mitarbeitende</li>
                     <li>Slack für interne Benachrichtigungen und Mitschnitte von Anfragen</li>
-                    <li>OpenRouter für KI-gestützte Analyse von Suchanfragen</li>
+                    <li>OpenRouter und/oder OpenAI für KI-gestützte Such-, Analyse-, Autofill- und Sprach-Transkriptionsfunktionen</li>
                     <li>Plausible Analytics über analytics.polymarkt.de für die datenschutzfreundliche Reichweitenmessung</li>
                   </ul>
                   <div className="surface-card rounded-lg p-4 mt-5">

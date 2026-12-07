@@ -374,6 +374,9 @@ function CampaignCard({
   const [likes, setLikes] = useState('');
   const [comments, setComments] = useState('');
   const [shares, setShares] = useState('');
+  const [authenticityConfirmed, setAuthenticityConfirmed] = useState(false);
+  const [containsAiElements, setContainsAiElements] = useState(false);
+  const [aiDisclosureNote, setAiDisclosureNote] = useState('');
   const [busySubmit, setBusySubmit] = useState(false);
 
   const badge = STATUS_BADGE[item.status] || STATUS_BADGE.open;
@@ -445,6 +448,14 @@ function CampaignCard({
 
   const submitClip = async (e: FormEvent) => {
     e.preventDefault();
+    if (!authenticityConfirmed) {
+      onError('Bitte bestätige, dass es sich um echten Creator-Content handelt und etwaige KI-Elemente offengelegt wurden.');
+      return;
+    }
+    if (containsAiElements && !aiDisclosureNote.trim()) {
+      onError('Bitte gib kurz an, welche KI-Elemente im Beitrag verwendet wurden.');
+      return;
+    }
     setBusySubmit(true);
     try {
       const res = await fetch(`/api/creator/campaigns/${encodeURIComponent(item.campaignPublicId)}/submit`, {
@@ -457,6 +468,9 @@ function CampaignCard({
           likes: likes ? Number(likes) : 0,
           comments: comments ? Number(comments) : 0,
           shares: shares ? Number(shares) : 0,
+          authenticityConfirmed,
+          aiDisclosureStatus: containsAiElements ? 'ai_assisted' : 'human_only',
+          aiDisclosureNote: containsAiElements ? aiDisclosureNote.trim() : '',
         }),
       });
       const data = await res.json();
@@ -467,6 +481,9 @@ function CampaignCard({
       setLikes('');
       setComments('');
       setShares('');
+      setAuthenticityConfirmed(false);
+      setContainsAiElements(false);
+      setAiDisclosureNote('');
       await onUpdated(`Clip für „${item.title}“ eingereicht und im Brand-Portal zur Freigabe sichtbar!`);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Clip konnte nicht eingereicht werden.');
@@ -807,7 +824,20 @@ function CampaignCard({
                           <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${subStatus.className}`}>
                             {subStatus.label}
                           </span>
+                          {sub.aiDisclosureStatus === 'human_only' && (
+                            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                              Echter Content bestätigt
+                            </span>
+                          )}
+                          {sub.aiDisclosureStatus === 'ai_assisted' && (
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                              KI-Elemente angegeben
+                            </span>
+                          )}
                         </div>
+                        {sub.aiDisclosureStatus === 'ai_assisted' && sub.aiDisclosureNote && (
+                          <p className="mt-1 text-[11px] text-amber-900">KI-Hinweis: {sub.aiDisclosureNote}</p>
+                        )}
                         <a
                           href={sub.contentUrl}
                           target="_blank"
@@ -874,6 +904,59 @@ function CampaignCard({
                 <span className="mb-1 block text-xs font-semibold text-[#202124]">Shares</span>
                 <input type="number" min={0} value={shares} onChange={(e) => setShares(e.target.value)} placeholder="0" className={fieldClass} />
               </label>
+            </div>
+            <div className="space-y-2.5 rounded-lg border border-[#DCE2EA] bg-white p-3 text-xs text-[#202124]">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  required
+                  checked={authenticityConfirmed}
+                  onChange={(e) => setAuthenticityConfirmed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#06458F]"
+                />
+                <span className="leading-5">
+                  Ich bestätige: Echter Creator-Beitrag (kein KI-Avatar) und alle Kennzeichnungspflichten
+                  (Werbekennzeichnung &amp; EU AI Act Art. 50 gemäß{' '}
+                  <Link href="/agb" target="_blank" className="font-semibold text-[#06458F] underline">
+                    AGB § 7.3
+                  </Link>
+                  ) wurden beachtet. *
+                </span>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2.5 text-[#5C6470]">
+                <input
+                  type="checkbox"
+                  checked={containsAiElements}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setContainsAiElements(checked);
+                    if (!checked) setAiDisclosureNote('');
+                  }}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#06458F]"
+                />
+                <span className="leading-5">
+                  Optional: Dieser Beitrag enthält KI-generierte oder KI-manipulierte Elemente (z. B. KI-Stimme,
+                  KI-B-Roll oder synthetische Bearbeitung).
+                </span>
+              </label>
+
+              {containsAiElements && (
+                <label className="block pl-6">
+                  <span className="mb-1 block text-xs font-semibold text-[#202124]">
+                    Kurze Angabe für die Brand (welche KI-Elemente wurden genutzt?) *
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    maxLength={240}
+                    value={aiDisclosureNote}
+                    onChange={(e) => setAiDisclosureNote(e.target.value)}
+                    placeholder="z. B. KI-Voiceover für Intro genutzt und im Post offengelegt"
+                    className={fieldClass}
+                  />
+                </label>
+              )}
             </div>
             <button
               type="submit"

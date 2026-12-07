@@ -1300,8 +1300,23 @@ function SubmissionTrackerRow({
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-[#F5F7FA] px-2.5 py-0.5 text-xs font-bold uppercase text-[#202124]">{sub.platform}</span>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.tone}`}>{badge.text}</span>
+            {sub.aiDisclosureStatus === 'human_only' && (
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                Echter Content (bestätigt)
+              </span>
+            )}
+            {sub.aiDisclosureStatus === 'ai_assisted' && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                KI-Elemente deklariert
+              </span>
+            )}
             <span className="text-xs text-[#5C6470]">von <strong className="text-[#202124]">{sub.creatorName}</strong></span>
           </div>
+          {sub.aiDisclosureStatus === 'ai_assisted' && sub.aiDisclosureNote && (
+            <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+              <strong>KI-Offenlegung (Creator):</strong> {sub.aiDisclosureNote}
+            </p>
+          )}
           <h3 className="mt-1.5 text-base font-bold text-[#202124]">{sub.title}</h3>
           <a
             href={sub.contentUrl}

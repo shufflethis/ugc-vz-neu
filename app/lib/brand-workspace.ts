@@ -22,6 +22,7 @@ export type CampaignStatus = 'draft' | 'active' | 'paused' | 'completed';
 export type ApplicationStatus = 'invited' | 'applied' | 'shortlisted' | 'selected' | 'delivered' | 'approved' | 'declined';
 export type SubmissionPlatform = 'tiktok' | 'instagram' | 'youtube' | 'linkedin' | 'other';
 export type SubmissionStatus = 'submitted' | 'revision_requested' | 'approved' | 'rejected';
+export type SubmissionAiDisclosureStatus = 'unspecified' | 'human_only' | 'ai_assisted';
 
 export interface BrandAccount {
   id: string;
@@ -134,6 +135,9 @@ export interface CampaignSubmissionView {
   effectiveCpmEur: number | null;
   metricsSource: 'manual' | 'oembed' | 'api';
   lastTrackedAt: string | null;
+  aiDisclosureStatus?: SubmissionAiDisclosureStatus;
+  aiDisclosureNote?: string;
+  aiConfirmedAt?: string | null;
   createdAt: string;
 }
 
@@ -236,6 +240,8 @@ export interface CreatorCampaignItem {
     likes: number;
     comments: number;
     shares: number;
+    aiDisclosureStatus?: SubmissionAiDisclosureStatus;
+    aiDisclosureNote?: string;
     createdAt: string;
   }>;
 }
@@ -1358,18 +1364,36 @@ export async function getBrandCampaignDetail(
     };
   });
 
-  const subRows = (await sql.query(
-    `SELECT
-       s.id, s.application_id, s.platform, s.content_url, s.title, s.status,
-       s.views, s.likes, s.comments, s.shares, s.spend_eur_cents, s.metrics_source,
-       s.review_note, s.checklist_passed, s.last_tracked_at, s.created_at,
-       p.public_id AS creator_public_id, p.display_name
-     FROM brand_campaign_submissions s
-     JOIN creator_profiles p ON p.id = s.creator_id
-     WHERE s.campaign_id = $1
-     ORDER BY s.created_at DESC`,
-    [campRow.id],
-  )) as unknown as Array<any>;
+  let subRows: Array<any>;
+  try {
+    subRows = (await sql.query(
+      `SELECT
+         s.id, s.application_id, s.platform, s.content_url, s.title, s.status,
+         s.views, s.likes, s.comments, s.shares, s.spend_eur_cents, s.metrics_source,
+         s.review_note, s.checklist_passed, s.last_tracked_at, s.created_at,
+         s.ai_disclosure_status, s.ai_disclosure_note, s.ai_confirmed_at,
+         p.public_id AS creator_public_id, p.display_name
+       FROM brand_campaign_submissions s
+       JOIN creator_profiles p ON p.id = s.creator_id
+       WHERE s.campaign_id = $1
+       ORDER BY s.created_at DESC`,
+      [campRow.id],
+    )) as unknown as Array<any>;
+  } catch (err: any) {
+    if (err?.code !== '42703') throw err;
+    subRows = (await sql.query(
+      `SELECT
+         s.id, s.application_id, s.platform, s.content_url, s.title, s.status,
+         s.views, s.likes, s.comments, s.shares, s.spend_eur_cents, s.metrics_source,
+         s.review_note, s.checklist_passed, s.last_tracked_at, s.created_at,
+         p.public_id AS creator_public_id, p.display_name
+       FROM brand_campaign_submissions s
+       JOIN creator_profiles p ON p.id = s.creator_id
+       WHERE s.campaign_id = $1
+       ORDER BY s.created_at DESC`,
+      [campRow.id],
+    )) as unknown as Array<any>;
+  }
 
   let reportShareToken: string | null = campRow.report_share_token ? String(campRow.report_share_token) : null;
   if (!reportShareToken) {
@@ -1422,6 +1446,13 @@ export async function getBrandCampaignDetail(
       effectiveCpmEur,
       metricsSource: (row.metrics_source || 'manual') as 'manual' | 'oembed' | 'api',
       lastTrackedAt: row.last_tracked_at ? new Date(row.last_tracked_at).toISOString() : null,
+      aiDisclosureStatus: (
+        row.ai_disclosure_status === 'human_only' || row.ai_disclosure_status === 'ai_assisted'
+          ? row.ai_disclosure_status
+          : 'unspecified'
+      ) as SubmissionAiDisclosureStatus,
+      aiDisclosureNote: String(row.ai_disclosure_note || ''),
+      aiConfirmedAt: row.ai_confirmed_at ? new Date(row.ai_confirmed_at).toISOString() : null,
       createdAt: new Date(row.created_at).toISOString(),
     };
   });
@@ -1545,9 +1576,7 @@ export async function listCreatorCampaigns(
 ): Promise<{ myCampaigns: CreatorCampaignItem[]; openCampaigns: CreatorCampaignItem[] }> {
   let myRows: Array<any>;
   let openRows: Array<any>;
-  try {
-    myRows = (await sql.query(
-      `SELECT
+  const buildMyRowsQuery = (includeAiDisclosure: boolean) => `SELECT
          a.id AS application_id, a.source, a.status AS app_status, a.creator_pitch,
          a.proposed_fee_eur, a.availability_note, a.target_platforms, a.product_choice,
          a.affiliate_code, a.affiliate_clicks,
@@ -1581,15 +1610,22 @@ export async function listCreatorCampaigns(
            'likes', s.likes,
            'comments', s.comments,
            'shares', s.shares,
+           ${includeAiDisclosure ? "'aiDisclosureStatus', s.ai_disclosure_status, 'aiDisclosureNote', s.ai_disclosure_note," : ''}
            'createdAt', s.created_at
          ) ORDER BY s.created_at DESC) AS items
          FROM brand_campaign_submissions s
          WHERE s.application_id = a.id
        ) subs ON true
        WHERE a.creator_id = $1 AND c.status IN ('active', 'paused', 'completed')
-       ORDER BY a.updated_at DESC`,
-      [creatorId],
-    )) as unknown as Array<any>;
+       ORDER BY a.updated_at DESC`;
+
+  try {
+    try {
+      myRows = (await sql.query(buildMyRowsQuery(true), [creatorId])) as unknown as Array<any>;
+    } catch (innerErr: any) {
+      if (innerErr?.code !== '42703') throw innerErr;
+      myRows = (await sql.query(buildMyRowsQuery(false), [creatorId])) as unknown as Array<any>;
+    }
 
     openRows = (await sql.query(
       `SELECT

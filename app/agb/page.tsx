@@ -215,9 +215,11 @@ export default function AGBPage() {
                 <div>
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet">5.2 KI-Tools</h3>
                   <p className="text-ink-soft">
-                    Zur Optimierung der Plattform und des Matching-Prozesses können KI-Dienste eingesetzt werden.
-                    Diese helfen insbesondere dabei, Suchanfragen von Unternehmen zu interpretieren und passende
-                    Creator-Vorschläge zu sortieren.
+                    Zur Optimierung der Plattform und des Matching-Prozesses setzt UGC-VZ KI-Dienste als
+                    Assistenzfunktionen ein. Dazu gehören insbesondere die Interpretation und semantische Sortierung
+                    von Suchanfragen, das optionale Auslesen bereitgestellter Portfolio-Links oder PDF-Dateien
+                    (Profil-Autofill), die Auswertung öffentlicher Social-Media-Angaben sowie optionale
+                    Sprach-Transkriptionen für Suche, Kampagnen-Briefings und Creator-Steckbriefe.
                   </p>
                 </div>
 
@@ -226,9 +228,11 @@ export default function AGBPage() {
                     Datenschutz und KI-Transparenz
                   </h3>
                   <p className="text-ink-soft">
-                    An KI-Dienste wird grundsätzlich nur die Suchanfrage des Unternehmens übermittelt. Die vollständige
-                    Creator-Datenbank wird nicht an KI-Dienste gesendet. Die finale Auswahl und Kontaktaufnahme liegt
-                    beim anfragenden Unternehmen bzw. bei UGC-VZ im Rahmen der Vermittlung.
+                    An KI-Dienste werden ausschließlich die für die jeweilige Funktion erforderlichen Eingaben bzw.
+                    öffentlichen Profilangaben übermittelt &ndash; niemals private Kontaktdaten (E-Mail-Adressen,
+                    Telefonnummern, Auszahlungs- oder Steuerdaten). Es findet keine automatisierte verbindliche
+                    Entscheidung über Aufträge oder Vergütungen statt; die Auswahl und Freigabe liegt stets bei den
+                    beteiligten Unternehmen und Creatorn.
                   </p>
                 </div>
               </div>
@@ -275,6 +279,21 @@ export default function AGBPage() {
                   <p className="text-ink-soft">
                     Der Betreiber darf anonymisierte Erfolgsbeispiele und Statistiken für Marketing-Zwecke verwenden,
                     ohne persönliche Daten preiszugeben.
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">7.3 Authentische Inhalte und KI-Transparenz (EU AI Act Art. 50)</h3>
+                  <p className="text-ink-soft">
+                    UGC-VZ ist ein Verzeichnis für reale Creator ohne KI-Avatare. Creator sichern zu, dass hinterlegte
+                    Profile, Arbeitsproben und im Rahmen von Kampagnen eingereichte Beiträge von ihnen als echten
+                    Personen stammen und keine nicht offengelegten KI-Avatare, Deepfakes oder synthetischen
+                    Stimmen- bzw. Bildmanipulationen enthalten. Werden ausnahmsweise KI-generierte oder KI-manipulierte
+                    Elemente eingesetzt, sind diese gegenüber dem Unternehmen vorab transparent anzugeben; gesetzliche
+                    Kennzeichnungspflichten (insbesondere nach Art. 50 Abs. 4 EU-KI-Verordnung sowie werberechtliche
+                    Kennzeichnungspflichten) liegen in der Verantwortung der jeweiligen Creator und Unternehmen.
+                    Kampagnen-Beiträge werden über UGC-VZ ausschließlich als externe Links eingereicht; der Betreiber
+                    hostet, transkodiert oder verändert keine Kampagnen-Videodateien.
                   </p>
                 </div>
               </div>

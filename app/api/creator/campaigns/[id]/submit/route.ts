@@ -3,7 +3,12 @@ import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { CREATOR_SESSION_COOKIE, verifySession } from '@/app/lib/creator-session';
 import { isTrustedSameOrigin } from '@/app/lib/brand-session';
 import { safePortfolioUrl } from '@/app/lib/creator-public';
-import { cleanText, detectSubmissionPlatform, toPositiveIntOrNull } from '@/app/lib/brand-workspace';
+import {
+  cleanText,
+  detectSubmissionPlatform,
+  toPositiveIntOrNull,
+  type SubmissionAiDisclosureStatus,
+} from '@/app/lib/brand-workspace';
 import {
   buildBrandSubmissionNotification,
   sendCampaignNotificationEmail,
@@ -53,6 +58,31 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     );
   }
 
+  if (body.authenticityConfirmed !== true) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'Bitte bestätige, dass es sich um echten Creator-Content handelt und etwaige KI-Elemente offengelegt wurden.',
+      },
+      { status: 400 },
+    );
+  }
+
+  const aiDisclosureStatus: SubmissionAiDisclosureStatus =
+    body.aiDisclosureStatus === 'ai_assisted' || body.containsAiElements === true
+      ? 'ai_assisted'
+      : 'human_only';
+  const aiDisclosureNote = aiDisclosureStatus === 'ai_assisted' ? cleanText(body.aiDisclosureNote, 240) : '';
+  if (aiDisclosureStatus === 'ai_assisted' && !aiDisclosureNote) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'Bitte gib kurz an, welche KI-generierten oder KI-manipulierten Elemente im Beitrag verwendet wurden.',
+      },
+      { status: 400 },
+    );
+  }
+
   const platform = detectSubmissionPlatform(contentUrl);
   const title = cleanText(body.title, 140) || `Clip (${platform.toUpperCase()})`;
   const views = toPositiveIntOrNull(body.views, 500_000_000) ?? 0;
@@ -69,14 +99,51 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
           ? Number(app.budget_per_video_eur) * 100
           : 0;
 
-  const [created] = (await sql.query(
-    `INSERT INTO brand_campaign_submissions (
-       campaign_id, application_id, creator_id, platform, content_url, title,
-       status, views, likes, comments, shares, spend_eur_cents, metrics_source, last_tracked_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, 'submitted', $7, $8, $9, $10, $11, 'manual', now())
-     RETURNING id, platform, content_url, title, status, views, likes, comments, shares, created_at`,
-    [app.campaign_id, app.id, creatorId, platform, contentUrl, title, views, likes, comments, shares, spendCents],
-  )) as unknown as Array<any>;
+  let created: any;
+  try {
+    const [row] = (await sql.query(
+      `INSERT INTO brand_campaign_submissions (
+         campaign_id, application_id, creator_id, platform, content_url, title,
+         status, views, likes, comments, shares, spend_eur_cents, metrics_source, last_tracked_at,
+         ai_disclosure_status, ai_disclosure_note, ai_confirmed_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, 'submitted', $7, $8, $9, $10, $11, 'manual', now(), $12, $13, now())
+       RETURNING id, platform, content_url, title, status, views, likes, comments, shares,
+                 ai_disclosure_status, ai_disclosure_note, ai_confirmed_at, created_at`,
+      [
+        app.campaign_id,
+        app.id,
+        creatorId,
+        platform,
+        contentUrl,
+        title,
+        views,
+        likes,
+        comments,
+        shares,
+        spendCents,
+        aiDisclosureStatus,
+        aiDisclosureNote,
+      ],
+    )) as unknown as Array<any>;
+    created = row;
+  } catch (err: any) {
+    // Graceful degradation falls Migration 030 in einer Umgebung noch aussteht
+    if (err?.code !== '42703') throw err;
+    const [row] = (await sql.query(
+      `INSERT INTO brand_campaign_submissions (
+         campaign_id, application_id, creator_id, platform, content_url, title,
+         status, views, likes, comments, shares, spend_eur_cents, metrics_source, last_tracked_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, 'submitted', $7, $8, $9, $10, $11, 'manual', now())
+       RETURNING id, platform, content_url, title, status, views, likes, comments, shares, created_at`,
+      [app.campaign_id, app.id, creatorId, platform, contentUrl, title, views, likes, comments, shares, spendCents],
+    )) as unknown as Array<any>;
+    created = {
+      ...row,
+      ai_disclosure_status: aiDisclosureStatus,
+      ai_disclosure_note: aiDisclosureNote,
+      ai_confirmed_at: new Date().toISOString(),
+    };
+  }
 
   await sql.query(
     `INSERT INTO brand_campaign_metric_snapshots (submission_id, views, likes, comments, shares)
