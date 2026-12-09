@@ -160,6 +160,56 @@ export function splitBudgetCapCents(budgetCapCents: number, platformFeeBps: numb
   };
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const GERMAN_DATE_RE = /^(\d{2})\.(\d{2})\.(\d{4})$/;
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return (
+    d.getUTCFullYear() === year &&
+    d.getUTCMonth() === month - 1 &&
+    d.getUTCDate() === day
+  );
+}
+
+/**
+ * Normalisiert Datumswerte (ISO YYYY-MM-DD, deutsches TT.MM.JJJJ oder JS Date)
+ * zeitzonenfrei auf `YYYY-MM-DD`. Ungültige Werte/Kalendertage liefern `null`.
+ */
+export function normalizeIsoDate(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    const y = value.getFullYear();
+    const m = value.getMonth() + 1;
+    const d = value.getDate();
+    if (!isValidCalendarDate(y, m, d)) return null;
+    return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  const raw = String(value).trim();
+  if (!raw) return null;
+
+  let y: number;
+  let m: number;
+  let d: number;
+  if (ISO_DATE_RE.test(raw)) {
+    [y, m, d] = raw.split('-').map(Number);
+  } else if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+    [y, m, d] = raw.slice(0, 10).split('-').map(Number);
+  } else {
+    const deMatch = GERMAN_DATE_RE.exec(raw);
+    if (!deMatch) return null;
+    d = Number(deMatch[1]);
+    m = Number(deMatch[2]);
+    y = Number(deMatch[3]);
+  }
+  if (!isValidCalendarDate(y, m, d)) return null;
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 export function validateCreatorTaxProfileForPayout(
   profile: CreatorTaxProfile | null,
 ): { valid: boolean; missingFields: string[] } {
@@ -181,7 +231,7 @@ export function validateCreatorTaxProfileForPayout(
   if (!profile.street.trim() || !profile.postalCode.trim() || !profile.city.trim()) {
     missing.push('Vollständige Anschrift');
   }
-  if (!profile.dateOfBirth) missing.push('Geburtsdatum (DAC7)');
+  if (!normalizeIsoDate(profile.dateOfBirth)) missing.push('Geburtsdatum (DAC7)');
   if (!profile.taxId.trim()) missing.push('Steuer-ID (DAC7)');
   if (profile.country === 'AT' && !profile.vatId.trim()) {
     missing.push('USt-IdNr. (AT Reverse Charge)');
@@ -702,7 +752,8 @@ export async function getCreatorTaxProfile(
 ): Promise<CreatorTaxProfile | null> {
   const [row] = await sql.query(
     `SELECT creator_id, legal_name, country, small_business, tax_number, vat_id,
-            tax_id, date_of_birth, street, postal_code, city, self_billing_agreed_at
+            tax_id, to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+            street, postal_code, city, self_billing_agreed_at
      FROM creator_tax_profiles WHERE creator_id = $1 LIMIT 1`,
     [creatorId],
   );
@@ -715,7 +766,7 @@ export async function getCreatorTaxProfile(
     taxNumber: String(row.tax_number || ''),
     vatId: String(row.vat_id || ''),
     taxId: String(row.tax_id || ''),
-    dateOfBirth: row.date_of_birth ? String(row.date_of_birth).slice(0, 10) : null,
+    dateOfBirth: normalizeIsoDate(row.date_of_birth),
     street: String(row.street || ''),
     postalCode: String(row.postal_code || ''),
     city: String(row.city || ''),
@@ -754,7 +805,7 @@ export async function upsertCreatorTaxProfile(
       input.taxNumber.trim().slice(0, 60),
       input.vatId.trim().slice(0, 40),
       input.taxId.trim().slice(0, 40),
-      input.dateOfBirth || null,
+      normalizeIsoDate(input.dateOfBirth),
       input.street.trim().slice(0, 160),
       input.postalCode.trim().slice(0, 20),
       input.city.trim().slice(0, 120),

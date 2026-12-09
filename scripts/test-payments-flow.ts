@@ -13,7 +13,9 @@ import {
   ensureCreatorAffiliateCode,
   ensureCreatorBalance,
   finalizeCreatorPayoutPaid,
+  getCreatorTaxProfile,
   listCampaignAffiliateConversions,
+  normalizeIsoDate,
   recordAndSettleAffiliateConversion,
   recordWebhookEventOnce,
   reserveCampaignBudget,
@@ -23,6 +25,7 @@ import {
   settleFixedVideoSubmission,
   settleTopupIdempotently,
   upsertCreatorTaxProfile,
+  validateCreatorTaxProfileForPayout,
 } from '../app/lib/payments-ledger';
 import {
   calculateCreditNoteTax,
@@ -316,6 +319,20 @@ async function run() {
     city: 'Berlin',
     agreeSelfBilling: true,
   });
+
+  // Regression: PG `date` must round-trip as exact YYYY-MM-DD (never JS Date.toString().slice(0,10) like "Sat Apr 12")
+  assert.equal(taxProfile.dateOfBirth, '1997-04-12', 'dateOfBirth must round-trip as YYYY-MM-DD');
+  const reloadedTaxProfile = await getCreatorTaxProfile(sql, payoutCreatorId);
+  assert.equal(reloadedTaxProfile?.dateOfBirth, '1997-04-12', 'reloaded dateOfBirth must remain YYYY-MM-DD');
+  assert.equal(normalizeIsoDate('02.12.1992'), '1992-12-02');
+  assert.equal(normalizeIsoDate(new Date(1992, 11, 2)), '1992-12-02');
+  assert.equal(normalizeIsoDate('1992-02-31'), null);
+  assert.equal(normalizeIsoDate('Wed Dec 02'), null);
+  assert.equal(
+    validateCreatorTaxProfileForPayout({ ...taxProfile, dateOfBirth: 'Wed Dec 02' }).valid,
+    false,
+    'corrupted non-ISO dateOfBirth must fail payout tax validation',
+  );
 
   // Guard 3: Blocked below minimum payout (25 EUR)
   await assert.rejects(

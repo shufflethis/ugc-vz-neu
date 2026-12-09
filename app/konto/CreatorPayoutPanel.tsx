@@ -106,7 +106,11 @@ export default function CreatorPayoutPanel() {
           setTaxNumber(json.taxProfile.taxNumber);
           setVatId(json.taxProfile.vatId);
           setTaxId(json.taxProfile.taxId);
-          setDateOfBirth(json.taxProfile.dateOfBirth || '');
+          setDateOfBirth(
+            json.taxProfile.dateOfBirth && /^\d{4}-\d{2}-\d{2}$/.test(json.taxProfile.dateOfBirth)
+              ? json.taxProfile.dateOfBirth
+              : '',
+          );
           setStreet(json.taxProfile.street);
           setPostalCode(json.taxProfile.postalCode);
           setCity(json.taxProfile.city);
@@ -347,6 +351,7 @@ export default function CreatorPayoutPanel() {
             <input
               id="tax-dob"
               type="date"
+              autoComplete="bday"
               value={dateOfBirth}
               onChange={(e) => setDateOfBirth(e.target.value)}
               className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"

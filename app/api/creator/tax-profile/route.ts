@@ -4,6 +4,7 @@ import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { CREATOR_SESSION_COOKIE, verifySession } from '@/app/lib/creator-session';
 import {
   getCreatorTaxProfile,
+  normalizeIsoDate,
   upsertCreatorTaxProfile,
   validateCreatorTaxProfileForPayout,
   type TaxCountry,
@@ -58,8 +59,20 @@ export async function PUT(request: NextRequest) {
     ? (countryRaw as TaxCountry)
     : 'DE';
 
-  const dateOfBirthRaw = String(body.dateOfBirth || '').trim();
-  const dateOfBirth = /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirthRaw) ? dateOfBirthRaw : null;
+  const dateOfBirthRaw = typeof body.dateOfBirth === 'string' ? body.dateOfBirth.trim() : '';
+  const dateOfBirth = dateOfBirthRaw ? normalizeIsoDate(dateOfBirthRaw) : null;
+  if (dateOfBirthRaw && !dateOfBirth) {
+    return NextResponse.json(
+      { success: false, error: 'Bitte gib ein gültiges Geburtsdatum im Format JJJJ-MM-TT (oder TT.MM.JJJJ) ein.' },
+      { status: 400 },
+    );
+  }
+  if (dateOfBirth && dateOfBirth > new Date().toISOString().slice(0, 10)) {
+    return NextResponse.json(
+      { success: false, error: 'Das Geburtsdatum darf nicht in der Zukunft liegen.' },
+      { status: 400 },
+    );
+  }
 
   try {
     const sql = getDatabase();
