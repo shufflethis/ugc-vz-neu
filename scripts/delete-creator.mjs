@@ -9,15 +9,18 @@
 // creator_source_records bleibt absichtlich stehen (nur Fingerprint/Zeilennummer,
 // keine PII) und blockiert so den Re-Import derselben Sheet-Zeile.
 //
-// Aufruf: npm run db:delete-creator -- <email> [--apply]
+// Aufruf: npm run db:delete-creator -- <email> [--apply] [--note="Eingang per Mail 15.12."]
+// Mit --apply wird jede Loeschung ins Loeschprotokoll geschrieben (scripts/deletion-log.mjs).
 // Danach live pruefen: /api/v1/creators/<public_id> und /api/avatar/<public_id> muessen 404 liefern.
 import { config } from 'dotenv';
 import { neon } from '@neondatabase/serverless';
+import { appendDeletionLog } from './deletion-log.mjs';
 
 config({ path: '.env.local' });
 
 const email = process.argv[2];
 const apply = process.argv.includes('--apply');
+const note = process.argv.find((a) => a.startsWith('--note='))?.slice('--note='.length);
 if (!email || !email.includes('@')) {
   console.error('Aufruf: node scripts/delete-creator.mjs <email> [--apply]');
   process.exit(2);
@@ -49,6 +52,10 @@ if (profiles.length === 0) {
     const r = await sql.query(
       `DELETE FROM creator_registration_submissions WHERE lower(email) = lower($1)`, [email]);
     console.log(`Submissions geloescht: ${r.length ?? 'ok'}`);
+    const logPath = appendDeletionLog({
+      email, note, scope: `nur ${subs.length} Registrierungs-Submission(s), kein Profil`,
+    });
+    console.log(`Protokolliert: ${logPath}`);
   }
   process.exit(0);
 }
@@ -100,5 +107,19 @@ for (const p of profiles) {
     [p.id],
   );
   console.log('Nach Loeschung:', check);
+  if (check.profile !== 0 || check.contacts !== 0) {
+    console.error('Loeschung unvollstaendig, nicht protokolliert.');
+    process.exitCode = 1;
+    continue;
+  }
+  const scope = Object.entries(rel)
+    .filter(([k, v]) => v > 0 && k !== 'source_records')
+    .map(([k, v]) => `${k} ${v}`)
+    .join(', ');
+  const logPath = appendDeletionLog({
+    email, note, creatorId: p.id, publicId: p.public_id,
+    scope: `Profil + Kontakt; ${scope || 'keine Zusatzdaten'}; lead_matches anonymisiert, email_events-Metadaten geleert`,
+  });
+  console.log(`Protokolliert: ${logPath}`);
 }
 console.log(apply ? 'FERTIG (geloescht).' : 'Dry-Run. Mit --apply loeschen.');
