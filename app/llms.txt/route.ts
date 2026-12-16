@@ -41,6 +41,7 @@ Aktive Creator-Profile: ${activeCreators} (Stand ${standDate}). Öffentliche Suc
 - [Für Creator](${baseUrl}/creator): Kostenlose Anmeldung, 0 % Plattformgebühr, 100 % Auszahlung des Satzes über Stripe Connect.
 - [Preise & Gebührenmodell](${baseUrl}/preise): Transparente Konditionen für Marken (15 % Servicegebühr, SEPA 0 %, Karte +3 %) und Creator (0 %).
 - [Häufige Fragen (FAQ)](${baseUrl}/faq): Antworten zu View-Prüfung, Abrechnung, Rechten und Auszahlungen.
+- [Frequently Asked Questions (English FAQ)](${baseUrl}/en/faq): 16 concise answers for international brands and DACH creators on pay-per-view campaigns, 15% included fee, 0% creator fee, B2B invoicing and GDPR.
 - [Wissen & Ratgeber](${baseUrl}/wissen): DACH-Guides zu UGC-Preisen, Verträgen, Briefings und Plattform-Vergleichen.
 
 ## Schnittstellen für KI-Agenten

@@ -21,6 +21,11 @@ export const metadata: Metadata = {
   },
   alternates: {
     canonical: 'https://ugc-vz.de/faq',
+    languages: {
+      de: 'https://ugc-vz.de/faq',
+      en: 'https://ugc-vz.de/en/faq',
+      'x-default': 'https://ugc-vz.de/faq',
+    },
   },
 };
 

@@ -20,6 +20,7 @@ const staticPages = [
   '/en/b2b',
   '/en/pricing',
   '/en/creator',
+  '/en/faq',
   '/zh',
   '/zh/brands',
   '/zh/b2b',

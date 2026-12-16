@@ -3,20 +3,26 @@
 import { useState } from 'react';
 
 export interface FaqTabGroup {
-  id: 'marken' | 'creator' | 'abrechnung' | 'technik';
+  id: string;
   label: string;
   items: Array<{ question: string; answer: string }>;
 }
 
-export default function FaqTabsClient({ groups }: { groups: FaqTabGroup[] }) {
-  const [activeId, setActiveId] = useState<FaqTabGroup['id']>(groups[0]?.id || 'marken');
+export default function FaqTabsClient({
+  groups,
+  ariaLabel = 'FAQ Themenbereiche',
+}: {
+  groups: FaqTabGroup[];
+  ariaLabel?: string;
+}) {
+  const [activeId, setActiveId] = useState<string>(groups[0]?.id || 'marken');
 
   return (
     <div>
       {/* 4 Tabs als Segmented Control */}
       <div
         role="tablist"
-        aria-label="FAQ Themenbereiche"
+        aria-label={ariaLabel}
         className="flex flex-wrap justify-center gap-2 rounded-[20px] border border-[#DCE2EA] bg-[#F5F7FA] p-2"
       >
         {groups.map((group) => {
