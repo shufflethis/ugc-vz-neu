@@ -1,9 +1,26 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { BadgeCheck, Check, ChevronDown, Copy, ExternalLink, Link2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import {
+  BadgeCheck,
+  Check,
+  ChevronDown,
+  Copy,
+  Eye,
+  ExternalLink,
+  Film,
+  FlaskConical,
+  Heart,
+  Link2,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Unlink,
+  Users,
+} from 'lucide-react';
 import type { CreatorSocialConnection } from '../lib/brand-workspace';
-import type { SocialOAuthAvailability } from '../lib/social-oauth';
+import type { SocialOAuthAvailability, TikTokShowcaseData } from '../lib/social-oauth';
 
 const fieldClass =
   'w-full rounded-[8px] border border-[#DCE2EA] bg-white px-3.5 py-2.5 text-sm text-[#202124] outline-none transition focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/10';
@@ -17,7 +34,7 @@ const PLATFORM_NAMES: Record<string, string> = {
 const OAUTH_STATUS_MESSAGES: Record<string, { ok: boolean; text: string }> = {
   tiktok_ok: {
     ok: true,
-    text: 'TikTok erfolgreich verbunden! Dein Kanal ist verifiziert – ein Bio-Code ist nicht mehr nötig.',
+    text: 'TikTok erfolgreich verbunden! Dein Kanal ist verifiziert – Profil, Statistiken und Videos wurden über die TikTok API geladen.',
   },
   instagram_ok: {
     ok: true,
@@ -39,6 +56,10 @@ const OAUTH_STATUS_MESSAGES: Record<string, { ok: boolean; text: string }> = {
     ok: false,
     text: 'Die Instagram-Anmeldesitzung ist abgelaufen (z. B. nach längerer Pause im Meta-Dialog). Bitte klicke einfach noch einmal auf „Mit Instagram verbinden“.',
   },
+  tiktok_private: {
+    ok: false,
+    text: 'Die TikTok-Direktverbindung befindet sich aktuell noch im App-Review. Bis zur Freigabe kannst du deinen Kanal unten per Bio-Code verifizieren.',
+  },
   tiktok_error: {
     ok: false,
     text: 'TikTok konnte gerade nicht verbunden werden. Alternativ kannst du unten per Bio-Code verifizieren.',
@@ -53,29 +74,73 @@ const OAUTH_STATUS_MESSAGES: Record<string, { ok: boolean; text: string }> = {
   },
 };
 
+function formatStat(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '–';
+  return value.toLocaleString('de-DE');
+}
+
+function formatGermanDate(iso: string | null | undefined): string {
+  if (!iso) return 'Datum unbekannt';
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return 'Datum unbekannt';
+  try {
+    return new Intl.DateTimeFormat('de-DE', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'Europe/Berlin',
+    }).format(new Date(parsed));
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
 export default function SocialVerifySection({
   initialAccounts,
+  initialTikTokShowcase = null,
   oauthEnabled = { tiktok: false, instagram: false },
+  oauthPreviewMode = false,
   oauthStatus,
+  canManageTikTokReviewCampaign = false,
+  initialInternalReviewCampaignPublicId = null,
 }: {
   initialAccounts: CreatorSocialConnection[];
+  initialTikTokShowcase?: TikTokShowcaseData | null;
   oauthEnabled?: SocialOAuthAvailability;
+  oauthPreviewMode?: boolean;
   oauthStatus?: string;
+  canManageTikTokReviewCampaign?: boolean;
+  initialInternalReviewCampaignPublicId?: string | null;
 }) {
   const oauthBanner = oauthStatus ? OAUTH_STATUS_MESSAGES[oauthStatus] : null;
   const [accounts, setAccounts] = useState<CreatorSocialConnection[]>(initialAccounts);
+  const [tiktokShowcase, setTikTokShowcase] = useState<TikTokShowcaseData | null>(initialTikTokShowcase);
+  const [refreshingTikTok, setRefreshingTikTok] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
   const [platform, setPlatform] = useState<'instagram' | 'tiktok' | 'youtube'>('instagram');
   const [handle, setHandle] = useState('');
   const [busyStart, setBusyStart] = useState(false);
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [reviewCampaignPublicId, setReviewCampaignPublicId] = useState<string | null>(
+    initialInternalReviewCampaignPublicId,
+  );
+  const [busyReviewCampaign, setBusyReviewCampaign] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   const hasOAuthOption = Boolean(oauthEnabled.tiktok || oauthEnabled.instagram);
   const supportedAccounts = accounts.filter((a) => ['instagram', 'tiktok', 'youtube'].includes(a.platform.toLowerCase()));
   const hasOpenBioCode = supportedAccounts.some((a) => !a.verifiedAt && Boolean(a.verificationCode));
+  const hasVerifiedTikTokOAuth = supportedAccounts.some(
+    (a) => a.platform.toLowerCase() === 'tiktok' && a.verificationMethod === 'oauth' && Boolean(a.verifiedAt),
+  );
+  const tiktokStartHref = oauthPreviewMode
+    ? '/api/auth/tiktok/start?oauth_preview=1'
+    : '/api/auth/tiktok/start';
 
   const startVerification = async (e: FormEvent) => {
     e.preventDefault();
@@ -147,6 +212,71 @@ export default function SocialVerifySection({
     }
   };
 
+  const disconnectAccount = async (accountId: string, accountPlatform: string) => {
+    setDisconnectingId(accountId);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/creator/social-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'disconnect', accountId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Verbindung konnte nicht getrennt werden.');
+      setAccounts(data.accounts || []);
+      if (accountPlatform.toLowerCase() === 'tiktok') {
+        setTikTokShowcase(null);
+      }
+      setNotice(`${PLATFORM_NAMES[accountPlatform.toLowerCase()] || accountPlatform}-Verbindung getrennt. Du kannst das Konto jederzeit neu verbinden.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verbindung konnte nicht getrennt werden.');
+    } finally {
+      setDisconnectingId(null);
+    }
+  };
+
+  const refreshTikTokShowcase = async () => {
+    setRefreshingTikTok(true);
+    setError('');
+    try {
+      const res = await fetch('/api/creator/tiktok-showcase', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'TikTok-Daten konnten nicht aktualisiert werden.');
+      setTikTokShowcase(data.showcase || null);
+      setAvatarFailed(false);
+      setFailedCovers({});
+      setNotice('TikTok-Profil, Statistiken und Videos wurden frisch über die TikTok API geladen.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'TikTok-Daten konnten nicht aktualisiert werden.');
+    } finally {
+      setRefreshingTikTok(false);
+    }
+  };
+
+  const createInternalReviewCampaign = async () => {
+    setBusyReviewCampaign(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/creator/tiktok-review-campaign', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.campaign?.publicId) {
+        throw new Error(data.error || 'Interne Testkampagne konnte nicht angelegt werden.');
+      }
+      setReviewCampaignPublicId(data.campaign.publicId);
+      setNotice(
+        data.campaign.created
+          ? `Interne TikTok-Testkampagne (${data.campaign.publicId}) angelegt – nur für dein Konto sichtbar, 0 € Budget.`
+          : `Interne TikTok-Testkampagne (${data.campaign.publicId}) ist bereits für dein Konto aktiv.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Interne Testkampagne konnte nicht angelegt werden.');
+    } finally {
+      setBusyReviewCampaign(false);
+    }
+  };
+
   const copyCode = async (accountId: string, code: string) => {
     try {
       await navigator.clipboard.writeText(code);
@@ -156,6 +286,9 @@ export default function SocialVerifySection({
       // Clipboard blocked in restricted context
     }
   };
+
+  const tiktokProfile = tiktokShowcase?.profile || null;
+  const tiktokVideos = (tiktokShowcase?.videos || []).slice(0, 5);
 
   return (
     <section
@@ -207,99 +340,344 @@ export default function SocialVerifySection({
           <p className="mb-2.5 text-xs font-bold uppercase tracking-[0.12em] text-[#5C6470]">
             Deine Kanäle ({supportedAccounts.length})
           </p>
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {supportedAccounts.map((acc) => {
               const isVerified = Boolean(acc.verifiedAt);
               const isOAuth = acc.verificationMethod === 'oauth';
+              const isConnectedTikTok = acc.platform.toLowerCase() === 'tiktok' && isVerified && isOAuth;
               return (
                 <div
                   key={acc.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#DCE2EA] bg-[#F5F7FA] px-4 py-3.5"
+                  className="rounded-[10px] border border-[#DCE2EA] bg-[#F5F7FA] px-4 py-3.5"
                 >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-[6px] bg-white px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#06458F] border border-[#DCE2EA]">
-                        {PLATFORM_NAMES[acc.platform.toLowerCase()] || acc.platform}
-                      </span>
-                      <a
-                        href={acc.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-sm font-bold text-[#202124] hover:text-[#06458F] hover:underline"
-                      >
-                        {acc.handle || acc.canonicalHandle || acc.url}
-                        <ExternalLink className="h-3.5 w-3.5 text-[#5C6470]" aria-hidden="true" />
-                      </a>
-                      {typeof acc.followers === 'number' && acc.followers >= 0 && (
-                        <span className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5 font-mono text-xs font-semibold text-[#202124]">
-                          {acc.followers.toLocaleString('de-DE')} Follower
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-[6px] border border-[#DCE2EA] bg-white px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#06458F]">
+                          {PLATFORM_NAMES[acc.platform.toLowerCase()] || acc.platform}
                         </span>
-                      )}
-                      {isVerified ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF7EF] px-2.5 py-0.5 text-xs font-semibold text-[#157347]">
-                          <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                          {isOAuth ? 'Verifiziert · Auto-View-Sync aktiv' : 'Verifiziert'}
-                        </span>
-                      ) : acc.verificationCode ? (
-                        <span className="rounded-full bg-[#EBF2FA] px-2.5 py-0.5 text-xs font-semibold text-[#06458F]">
-                          Bio-Code offen
-                        </span>
-                      ) : (
-                        <span className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5 text-xs font-medium text-[#5C6470]">
-                          Noch nicht verifiziert
-                        </span>
+                        <a
+                          href={acc.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-sm font-bold text-[#202124] hover:text-[#06458F] hover:underline"
+                        >
+                          {acc.handle || acc.canonicalHandle || acc.url}
+                          <ExternalLink className="h-3.5 w-3.5 text-[#5C6470]" aria-hidden="true" />
+                        </a>
+                        {typeof acc.followers === 'number' && acc.followers >= 0 && (
+                          <span className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5 font-mono text-xs font-semibold text-[#202124]">
+                            {acc.followers.toLocaleString('de-DE')} Follower
+                          </span>
+                        )}
+                        {isVerified ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF7EF] px-2.5 py-0.5 text-xs font-semibold text-[#157347]">
+                            <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            {isOAuth ? 'Verifiziert · Auto-View-Sync aktiv' : 'Verifiziert'}
+                          </span>
+                        ) : acc.verificationCode ? (
+                          <span className="rounded-full bg-[#EBF2FA] px-2.5 py-0.5 text-xs font-semibold text-[#06458F]">
+                            Bio-Code offen
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5 text-xs font-medium text-[#5C6470]">
+                            Noch nicht verifiziert
+                          </span>
+                        )}
+                      </div>
+
+                      {!isVerified && acc.verificationCode && (
+                        <p className="mt-2 text-xs text-[#5C6470]">
+                          Nur falls du den Bio-Code-Weg nutzt: kurz in deine Bio einfügen{' '}
+                          <code className="rounded-[6px] border border-[#DCE2EA] bg-white px-2 py-0.5 font-mono font-bold text-[#06458F]">
+                            {acc.verificationCode}
+                          </code>{' '}
+                          und danach wieder löschen.
+                        </p>
                       )}
                     </div>
 
-                    {!isVerified && acc.verificationCode && (
-                      <p className="mt-2 text-xs text-[#5C6470]">
-                        Nur falls du den Bio-Code-Weg nutzt: kurz in deine Bio einfügen{' '}
-                        <code className="rounded-[6px] border border-[#DCE2EA] bg-white px-2 py-0.5 font-mono font-bold text-[#06458F]">
-                          {acc.verificationCode}
-                        </code>{' '}
-                        und danach wieder löschen.
-                      </p>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!isVerified && acc.verificationCode && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => copyCode(acc.id, acc.verificationCode!)}
+                            className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DCE2EA] bg-white px-3 py-2 text-xs font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F]"
+                          >
+                            {copiedId === acc.id ? <Check className="h-3.5 w-3.5 text-[#1F9D55]" /> : <Copy className="h-3.5 w-3.5" />}
+                            {copiedId === acc.id ? 'Kopiert' : 'Code kopieren'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={checkingId === acc.id}
+                            onClick={() => checkBio(acc.id)}
+                            className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#06458F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                          >
+                            <RefreshCw className={`h-3.5 w-3.5 ${checkingId === acc.id ? 'animate-spin' : ''}`} aria-hidden="true" />
+                            {checkingId === acc.id ? 'Prüfe Bio …' : 'Bio jetzt prüfen'}
+                          </button>
+                        </>
+                      )}
+                      {isConnectedTikTok && (
+                        <button
+                          type="button"
+                          disabled={refreshingTikTok}
+                          onClick={refreshTikTokShowcase}
+                          className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DCE2EA] bg-white px-3 py-1.5 text-xs font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F] disabled:opacity-50"
+                        >
+                          <RefreshCw className={`h-3.5 w-3.5 ${refreshingTikTok ? 'animate-spin' : ''}`} aria-hidden="true" />
+                          {refreshingTikTok ? 'Lädt …' : 'Aktualisieren'}
+                        </button>
+                      )}
+                      {isVerified && isOAuth && (
+                        <button
+                          type="button"
+                          disabled={disconnectingId === acc.id}
+                          onClick={() => disconnectAccount(acc.id, acc.platform)}
+                          className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DCE2EA] bg-white px-3 py-1.5 text-xs font-semibold text-[#5C6470] hover:border-[#F2072A] hover:text-[#D10523] disabled:opacity-50"
+                        >
+                          <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                          {disconnectingId === acc.id ? 'Trenne …' : 'Trennen'}
+                        </button>
+                      )}
+                      {!isVerified && (
+                        <button
+                          type="button"
+                          disabled={removingId === acc.id}
+                          onClick={() => removeAccount(acc.id)}
+                          title="Eintrag entfernen"
+                          aria-label={`Eintrag ${acc.handle || acc.platform} entfernen`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[#DCE2EA] bg-white text-[#5C6470] hover:border-[#F2072A] hover:text-[#D10523] disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!isVerified && acc.verificationCode && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => copyCode(acc.id, acc.verificationCode!)}
-                          className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DCE2EA] bg-white px-3 py-2 text-xs font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F]"
-                        >
-                          {copiedId === acc.id ? <Check className="h-3.5 w-3.5 text-[#1F9D55]" /> : <Copy className="h-3.5 w-3.5" />}
-                          {copiedId === acc.id ? 'Kopiert' : 'Code kopieren'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={checkingId === acc.id}
-                          onClick={() => checkBio(acc.id)}
-                          className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#06458F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
-                        >
-                          <RefreshCw className={`h-3.5 w-3.5 ${checkingId === acc.id ? 'animate-spin' : ''}`} aria-hidden="true" />
-                          {checkingId === acc.id ? 'Prüfe Bio …' : 'Bio jetzt prüfen'}
-                        </button>
-                      </>
-                    )}
-                    {!isVerified && (
-                      <button
-                        type="button"
-                        disabled={removingId === acc.id}
-                        onClick={() => removeAccount(acc.id)}
-                        title="Eintrag entfernen"
-                        aria-label={`Eintrag ${acc.handle || acc.platform} entfernen`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[#DCE2EA] bg-white text-[#5C6470] hover:border-[#F2072A] hover:text-[#D10523] disabled:opacity-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
+                  {/* Verbundenes TikTok-Profil (user.info.basic, user.info.profile, user.info.stats) */}
+                  {isConnectedTikTok && tiktokProfile && (
+                    <div className="mt-4 rounded-[10px] border border-[#DCE2EA] bg-white p-4">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                        {/* Avatar */}
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DCE2EA] bg-[#EBF2FA] text-lg font-bold text-[#06458F]">
+                          {tiktokProfile.avatarUrl && !avatarFailed ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={tiktokProfile.avatarUrl}
+                              alt={`TikTok-Avatar von ${tiktokProfile.displayName}`}
+                              referrerPolicy="no-referrer"
+                              onError={() => setAvatarFailed(true)}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <span>{(tiktokProfile.displayName || tiktokProfile.username || 'T').slice(0, 1).toUpperCase()}</span>
+                          )}
+                        </div>
+
+                        {/* Profil-Infos */}
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-base font-bold text-[#202124]">
+                              {tiktokProfile.displayName}
+                            </h3>
+                            {tiktokProfile.username && (
+                              <span className="text-xs font-medium text-[#5C6470]">
+                                @{tiktokProfile.username}
+                              </span>
+                            )}
+                            {tiktokProfile.isVerified === true ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#EBF2FA] px-2.5 py-0.5 text-xs font-semibold text-[#06458F]">
+                                <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                TikTok-Verifiziert: Ja
+                              </span>
+                            ) : tiktokProfile.isVerified === false ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-xs font-medium text-[#5C6470]">
+                                TikTok-Verifiziert: Nein (Standardkonto)
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-xs font-medium text-[#5C6470]">
+                                TikTok-Verifiziert: Keine Angabe
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="text-xs leading-5 text-[#5C6470]">
+                            <strong className="font-semibold text-[#202124]">Bio:</strong>{' '}
+                            {tiktokProfile.bio ? tiktokProfile.bio : 'Keine Bio auf TikTok hinterlegt.'}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-3 text-xs">
+                            <a
+                              href={tiktokProfile.profileDeepLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-[#06458F] hover:underline"
+                            >
+                              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              TikTok-Profil öffnen ({tiktokProfile.profileDeepLink.replace(/^https?:\/\//, '')})
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </a>
+                          </div>
+
+                          {/* 3-Spalten-Statistiken: Follower, Likes, Videoanzahl */}
+                          <div className="grid grid-cols-3 gap-2.5 pt-2">
+                            <div className="rounded-[8px] border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-2">
+                              <p className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-[#5C6470]">
+                                <Users className="h-3 w-3 text-[#06458F]" aria-hidden="true" />
+                                Follower
+                              </p>
+                              <p className="mt-0.5 font-mono text-base font-bold text-[#202124]">
+                                {formatStat(tiktokProfile.followerCount)}
+                              </p>
+                            </div>
+                            <div className="rounded-[8px] border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-2">
+                              <p className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-[#5C6470]">
+                                <Heart className="h-3 w-3 text-[#06458F]" aria-hidden="true" />
+                                Likes
+                              </p>
+                              <p className="mt-0.5 font-mono text-base font-bold text-[#202124]">
+                                {formatStat(tiktokProfile.likesCount)}
+                              </p>
+                            </div>
+                            <div className="rounded-[8px] border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-2">
+                              <p className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-[#5C6470]">
+                                <Film className="h-3 w-3 text-[#06458F]" aria-hidden="true" />
+                                Videos
+                              </p>
+                              <p className="mt-0.5 font-mono text-base font-bold text-[#202124]">
+                                {formatStat(tiktokProfile.videoCount)}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* 1b. Deine letzten TikTok-Videos aus video.list (max. 5) */}
+      {hasVerifiedTikTokOAuth && tiktokShowcase && (
+        <div className="mt-5 rounded-[10px] border border-[#DCE2EA] bg-[#F5F7FA] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#202124]">Deine letzten TikTok-Videos</h3>
+              <p className="mt-0.5 text-xs text-[#5C6470]">
+                Öffentliche Videos direkt über die TikTok Display API (<code className="font-mono">video.list</code> · max. 5)
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={refreshingTikTok}
+              onClick={refreshTikTokShowcase}
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DCE2EA] bg-white px-3 py-1.5 text-xs font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingTikTok ? 'animate-spin' : ''}`} aria-hidden="true" />
+              {refreshingTikTok ? 'Aktualisiere …' : 'Videos aktualisieren'}
+            </button>
+          </div>
+
+          {tiktokShowcase.videosError && (
+            <p className="mt-2.5 rounded-[8px] border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Hinweis: Die Videoliste konnte gerade nicht live aktualisiert werden ({tiktokShowcase.videosError}).
+            </p>
+          )}
+
+          {tiktokVideos.length > 0 ? (
+            <div className="mt-3.5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {tiktokVideos.map((video) => (
+                <a
+                  key={video.id}
+                  href={video.shareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex flex-col overflow-hidden rounded-[10px] border border-[#DCE2EA] bg-white transition hover:border-[#06458F] hover:shadow-sm"
+                >
+                  <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#EBF2FA]">
+                    {video.coverImageUrl && !failedCovers[video.id] ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={video.coverImageUrl}
+                        alt={video.title}
+                        referrerPolicy="no-referrer"
+                        onError={() => setFailedCovers((prev) => ({ ...prev, [video.id]: true }))}
+                        className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-[#5C6470]">
+                        <Film className="h-6 w-6 text-[#06458F]/60" aria-hidden="true" />
+                        <span className="text-[11px] font-medium">TikTok-Clip</span>
+                      </div>
+                    )}
+                    <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                      <Eye className="h-3 w-3" aria-hidden="true" />
+                      {video.views.toLocaleString('de-DE')}
+                    </span>
+                  </div>
+                  <div className="flex flex-1 flex-col justify-between p-2.5">
+                    <p className="line-clamp-2 text-xs font-semibold leading-4 text-[#202124] group-hover:text-[#06458F]">
+                      {video.title}
+                    </p>
+                    <div className="mt-2 flex items-center justify-between gap-1 text-[11px] text-[#5C6470]">
+                      <span>{formatGermanDate(video.createTime)}</span>
+                      <span className="font-mono font-semibold text-[#202124]">
+                        {video.views.toLocaleString('de-DE')} Views
+                      </span>
+                    </div>
+                  </div>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 rounded-[8px] border border-[#DCE2EA] bg-white px-3.5 py-3 text-xs text-[#5C6470]">
+              Aktuell wurden noch keine öffentlichen TikTok-Videos über <code className="font-mono">video.list</code> zurückgegeben. Sobald ein öffentlicher Clip auf diesem TikTok-Konto online ist, erscheint er hier mit Cover, Titel, Datum und Views.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* 1c. Interne TikTok-Review-Testkampagne (nur für explizit freigeschaltete Konten sichtbar) */}
+      {canManageTikTokReviewCampaign && (
+        <div className="mt-5 rounded-[10px] border border-[#06458F]/30 bg-[#EBF2FA]/40 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#06458F]">
+                <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                Interner Review-Modus · nur für dein Konto sichtbar
+              </p>
+              <h3 className="mt-0.5 text-sm font-bold text-[#202124]">
+                Interne TikTok-Testkampagne (Pay-per-View · 0 € ohne Auszahlung)
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-[#5C6470]">
+                Exklusive <code className="font-mono">invite_only</code>-Testkampagne für das TikTok-App-Review. Synchronisiert echte Views über die TikTok API ohne echte Auszahlung und bleibt für alle anderen Creator unsichtbar.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {reviewCampaignPublicId ? (
+                <Link
+                  href="/konto/kampagnen"
+                  className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#06458F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#053673]"
+                >
+                  Testkampagne öffnen ({reviewCampaignPublicId}) →
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busyReviewCampaign}
+                  onClick={createInternalReviewCampaign}
+                  className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#06458F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                  {busyReviewCampaign ? 'Wird angelegt …' : 'Interne TikTok-Testkampagne anlegen'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -312,7 +690,7 @@ export default function SocialVerifySection({
               <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
               Weg 1 · Empfohlen (kein Bio-Code nötig)
             </p>
-            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#06458F] border border-[#C4D7EF]">
+            <span className="rounded-full border border-[#C4D7EF] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#06458F]">
               Zählt Views automatisch
             </span>
           </div>
@@ -331,7 +709,7 @@ export default function SocialVerifySection({
             )}
             {oauthEnabled.tiktok && (
               <a
-                href="/api/auth/tiktok/start"
+                href={tiktokStartHref}
                 className="btn-press inline-flex min-h-[42px] items-center gap-2 rounded-[8px] bg-[#062A59] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#06458F]"
               >
                 Mit TikTok verbinden →

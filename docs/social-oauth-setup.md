@@ -9,7 +9,7 @@ Die kompletten OAuth-2.0-Endpunkte (`app/api/auth/tiktok/*`, `app/api/auth/insta
 | Plattform | Zweck & Endpoints | OAuth Redirect URI (exakt so eintragen!) | Benötigte Vercel Env-Vars | Review-Dauer |
 | --- | --- | --- | --- | --- |
 | **YouTube Data API v3** | Offizielle Video-Views, Likes, Kommentare & **Channel-Ownership-Check** (`snippet.channelId` gegen verifizierten Kanal) | *kein OAuth nötig* | `YOUTUBE_API_KEY` | **Sofort (0 Tage, kein Review)** |
-| **TikTok Login Kit + Display API v2** | Account-Verifizierung + automatischer View-Sync via `/v2/video/query/` | `https://ugc-vz.de/api/auth/tiktok/callback` | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` *(optional: `TIKTOK_OAUTH_SCOPES`)* | **Sandbox sofort (bis 10 Test-Creator)** · Live ca. **1–2 Wochen** |
+| **TikTok Login Kit + Display API v2** | Account-Verifizierung, Profil- & Video-Vorschau (`/v2/user/info/`, `/v2/video/list/`) + automatischer View-Sync (`/v2/video/query/`) | `https://ugc-vz.de/api/auth/tiktok/callback` | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_OAUTH_PUBLIC=false` *(erst nach Review auf `true`!)*, `TIKTOK_OAUTH_PREVIEW_EMAILS=<deine-creator-email>` | **Sandbox sofort (bis 10 Test-Creator)** · Live ca. **1–2 Wochen** |
 | **Instagram / Meta Graph API (v22+)** | Account-Verifizierung + automatischer Reel/Post-View-Sync via `/{media-id}/insights` (`views,shares`) | `https://ugc-vz.de/api/auth/instagram/callback` | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_OAUTH_PUBLIC=true` *(erst nach Review!)*, optional `INSTAGRAM_LOGIN_CONFIG_ID` | **App-Tester sofort** · Live nach Business Verification + Review ca. **1–3 Wochen** |
 
 ### Pflicht-Basis-Variablen in Vercel (Production)
@@ -17,7 +17,7 @@ Ohne diese Variablen läuft der automatische stündliche Sync (`/api/cron/sync-v
 - `NEXT_PUBLIC_BASE_URL=https://ugc-vz.de` *(exakt ohne `www.` und ohne Slash am Ende — muss 1:1 zur Redirect URI passen!)*
 - `CRON_SECRET=<langer-zufaelliger-string>` *(Pflicht für Vercel Cron Authentication auf `/api/cron/sync-views`)*
 - `SOCIAL_TOKEN_ENCRYPTION_KEY=<64-hex-zeichen>` *(AES-256-GCM Verschlüsselung der OAuth-Tokens in Neon; fällt sonst auf `CREATOR_SESSION_SECRET` zurück)*
-- **Datenbank-Migrationen in Neon Production:** `025_social_view_sync.sql` und `031_campaign_payout_caps_and_cutoff.sql` ausführen (`npm run db:migrate`).
+- **Datenbank-Migrationen in Neon Production:** `025_social_view_sync.sql`, `031_campaign_payout_caps_and_cutoff.sql` und `032_tiktok_profile_metadata.sql` ausführen (`npm run db:migrate`).
 
 ### Pflicht-URLs für alle Developer-Portale
 - **Website URL:** `https://ugc-vz.de`

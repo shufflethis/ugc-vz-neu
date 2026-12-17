@@ -19,6 +19,9 @@ export interface SocialOAuthAvailability {
 export const isTikTokOAuthConfigured = () =>
   Boolean(process.env.TIKTOK_CLIENT_KEY?.trim() && process.env.TIKTOK_CLIENT_SECRET?.trim());
 
+export const isTikTokOAuthPublic = () =>
+  isTikTokOAuthConfigured() && process.env.TIKTOK_OAUTH_PUBLIC?.trim().toLowerCase() === 'true';
+
 export const isInstagramOAuthConfigured = () =>
   Boolean(process.env.INSTAGRAM_APP_ID?.trim() && process.env.INSTAGRAM_APP_SECRET?.trim());
 
@@ -28,11 +31,58 @@ export const isInstagramOAuthPublic = () =>
 export const isYouTubeApiConfigured = () =>
   Boolean(process.env.YOUTUBE_API_KEY?.trim());
 
-export const getSocialOAuthAvailability = (options?: { preview?: boolean }): SocialOAuthAvailability => ({
-  tiktok: isTikTokOAuthConfigured(),
-  instagram: options?.preview ? isInstagramOAuthConfigured() : isInstagramOAuthPublic(),
-  youtube: isYouTubeApiConfigured(),
-});
+export const getOAuthPreviewEmails = (): string[] => {
+  const raw = [
+    process.env.TIKTOK_OAUTH_PREVIEW_EMAILS || '',
+    process.env.TIKTOK_OAUTH_PREVIEW_EMAIL || '',
+    process.env.OAUTH_PREVIEW_EMAILS || '',
+    process.env.UGC_INTERNAL_EMAIL || '',
+  ]
+    .join(',')
+    .split(/[\s,;]+/)
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.includes('@'));
+  return [...new Set(raw)];
+};
+
+export const isOAuthPreviewEmail = (email: string | null | undefined): boolean => {
+  const normalized = (email || '').trim().toLowerCase();
+  if (!normalized || !normalized.includes('@')) return false;
+  return getOAuthPreviewEmails().includes(normalized);
+};
+
+export const getSocialOAuthAvailability = (options?: {
+  preview?: boolean;
+  creatorEmail?: string | null;
+}): SocialOAuthAvailability => {
+  const previewAllowed = Boolean(options?.preview) || isOAuthPreviewEmail(options?.creatorEmail);
+  return {
+    tiktok: previewAllowed ? isTikTokOAuthConfigured() : isTikTokOAuthPublic(),
+    instagram: previewAllowed ? isInstagramOAuthConfigured() : isInstagramOAuthPublic(),
+    youtube: isYouTubeApiConfigured(),
+  };
+};
+
+export const canCreatorUseTikTokOAuth = (options?: {
+  preview?: boolean;
+  creatorEmail?: string | null;
+}): boolean => getSocialOAuthAvailability(options).tiktok;
+
+export async function loadCreatorEmailById(
+  sql: DatabaseClient,
+  creatorId: string,
+): Promise<string | null> {
+  try {
+    const [row] = (await sql.query(
+      `SELECT email FROM creator_private_contacts WHERE creator_id = $1 LIMIT 1`,
+      [creatorId],
+    )) as unknown as Array<{ email?: string | null }>;
+    const email = (row?.email || '').trim().toLowerCase();
+    return email || null;
+  } catch {
+    return null;
+  }
+}
 
 export const getMetaGraphApiVersion = (): string =>
   (process.env.META_GRAPH_API_VERSION || 'v22.0').trim();
@@ -151,6 +201,7 @@ export interface SignedOAuthState {
   provider: SocialOAuthProvider;
   nonce: string;
   codeVerifier?: string;
+  preview?: boolean;
   exp: number;
 }
 
@@ -217,7 +268,507 @@ function isUndefinedColumnError(err: unknown): boolean {
   const code = (err as { code?: string }).code;
   if (code === '42703') return true;
   const message = (err as { message?: string }).message || '';
-  return message.includes('oauth_access_token_enc') || message.includes('does not exist');
+  return (
+    message.includes('oauth_access_token_enc')
+    || message.includes('oauth_profile_meta')
+    || message.includes('does not exist')
+  );
+}
+
+export const TIKTOK_USER_INFO_FIELDS =
+  'open_id,username,display_name,avatar_url,bio_description,profile_deep_link,is_verified,follower_count,following_count,likes_count,video_count';
+
+export const TIKTOK_VIDEO_LIST_FIELDS =
+  'id,title,video_description,cover_image_url,share_url,create_time,view_count,like_count,comment_count,share_count';
+
+export interface TikTokProfileDetails {
+  openId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  bio: string;
+  profileDeepLink: string;
+  isVerified: boolean | null;
+  followerCount: number | null;
+  followingCount: number | null;
+  likesCount: number | null;
+  videoCount: number | null;
+  syncedAt: string;
+}
+
+export interface TikTokRecentVideo {
+  id: string;
+  title: string;
+  coverImageUrl: string | null;
+  shareUrl: string;
+  createTime: string | null;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+}
+
+export interface TikTokShowcaseData {
+  profile: TikTokProfileDetails;
+  videos: TikTokRecentVideo[];
+  source: 'live' | 'cached';
+  videosError?: string | null;
+}
+
+type FetchFn = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+function safeHttpsUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function toOptionalCount(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n);
+}
+
+function toCount(value: unknown): number {
+  return toOptionalCount(value) ?? 0;
+}
+
+export async function fetchTikTokUserProfile(
+  accessToken: string,
+  fetchFn: FetchFn = fetch,
+): Promise<TikTokProfileDetails | null> {
+  const token = accessToken.trim();
+  if (!token) return null;
+
+  const queryFields = async (fields: string) => {
+    const res = await fetchFn(`https://open.tiktokapis.com/v2/user/info/?fields=${fields}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8_000),
+    });
+    const json = (await res.json().catch(() => null)) as {
+      data?: {
+        user?: {
+          open_id?: string;
+          username?: string;
+          display_name?: string;
+          avatar_url?: string;
+          bio_description?: string;
+          profile_deep_link?: string;
+          is_verified?: boolean;
+          follower_count?: number;
+          following_count?: number;
+          likes_count?: number;
+          video_count?: number;
+        };
+      };
+      error?: { code?: string; message?: string };
+    } | null;
+    if (!res.ok || !json?.data?.user) {
+      return { ok: false as const, code: json?.error?.code || `http_${res.status}` };
+    }
+    if (json.error?.code && json.error.code !== 'ok') {
+      return { ok: false as const, code: json.error.code };
+    }
+    return { ok: true as const, user: json.data.user };
+  };
+
+  let fetched = await queryFields(TIKTOK_USER_INFO_FIELDS);
+  if (!fetched.ok) {
+    // Graceful fallback if an older token only has basic scopes
+    fetched = await queryFields('open_id,display_name,avatar_url');
+  }
+  if (!fetched.ok) return null;
+
+  const u = fetched.user;
+  const username = String(u.username || '').trim().replace(/^@+/, '');
+  const displayName = String(u.display_name || '').trim() || (username ? `@${username}` : 'TikTok Creator');
+  const fallbackProfileUrl = username ? `https://www.tiktok.com/@${username}` : 'https://www.tiktok.com/';
+  const profileDeepLink = safeHttpsUrl(u.profile_deep_link) || fallbackProfileUrl;
+
+  return {
+    openId: String(u.open_id || '').trim(),
+    username,
+    displayName,
+    avatarUrl: safeHttpsUrl(u.avatar_url),
+    bio: String(u.bio_description || '').trim().slice(0, 400),
+    profileDeepLink,
+    isVerified: typeof u.is_verified === 'boolean' ? u.is_verified : null,
+    followerCount: toOptionalCount(u.follower_count),
+    followingCount: toOptionalCount(u.following_count),
+    likesCount: toOptionalCount(u.likes_count),
+    videoCount: toOptionalCount(u.video_count),
+    syncedAt: new Date().toISOString(),
+  };
+}
+
+export async function fetchTikTokRecentVideos(
+  accessToken: string,
+  options: { maxCount?: number; username?: string; fetchFn?: FetchFn } = {},
+): Promise<{ ok: true; videos: TikTokRecentVideo[] } | { ok: false; error: string }> {
+  const token = accessToken.trim();
+  if (!token) return { ok: false, error: 'tiktok_token_missing' };
+  const maxCount = Math.min(Math.max(Math.round(options.maxCount ?? 5), 1), 20);
+  const fetchFn = options.fetchFn || fetch;
+
+  try {
+    const res = await fetchFn(
+      `https://open.tiktokapis.com/v2/video/list/?fields=${TIKTOK_VIDEO_LIST_FIELDS}`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ max_count: maxCount }),
+        signal: AbortSignal.timeout(8_000),
+      },
+    );
+    if (!res.ok) {
+      return { ok: false, error: `tiktok_video_list_http_${res.status}` };
+    }
+    const json = (await res.json().catch(() => null)) as {
+      data?: {
+        videos?: Array<{
+          id?: string;
+          title?: string;
+          video_description?: string;
+          cover_image_url?: string;
+          share_url?: string;
+          create_time?: number;
+          view_count?: number;
+          like_count?: number;
+          comment_count?: number;
+          share_count?: number;
+        }>;
+      };
+      error?: { code?: string; message?: string };
+    } | null;
+
+    if (!json) return { ok: false, error: 'tiktok_video_list_invalid_json' };
+    if (json.error?.code && json.error.code !== 'ok') {
+      return { ok: false, error: `tiktok_api_${json.error.code}` };
+    }
+
+    const rawVideos = Array.isArray(json.data?.videos) ? json.data.videos : [];
+    const cleanUser = (options.username || '').trim().replace(/^@+/, '');
+    const videos: TikTokRecentVideo[] = rawVideos
+      .slice(0, maxCount)
+      .filter((v) => Boolean(v?.id))
+      .map((v) => {
+        const id = String(v.id);
+        const titleCandidate = String(v.title || '').trim() || String(v.video_description || '').trim();
+        const createSec = typeof v.create_time === 'number' && Number.isFinite(v.create_time) && v.create_time > 0
+          ? v.create_time
+          : null;
+        const fallbackShare = cleanUser
+          ? `https://www.tiktok.com/@${cleanUser}/video/${id}`
+          : `https://www.tiktok.com/video/${id}`;
+        return {
+          id,
+          title: (titleCandidate || 'TikTok-Video').slice(0, 140),
+          coverImageUrl: safeHttpsUrl(v.cover_image_url),
+          shareUrl: safeHttpsUrl(v.share_url) || fallbackShare,
+          createTime: createSec ? new Date(createSec * 1000).toISOString() : null,
+          views: toCount(v.view_count),
+          likes: toCount(v.like_count),
+          comments: toCount(v.comment_count),
+          shares: toCount(v.share_count),
+        };
+      });
+
+    return { ok: true, videos };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message.slice(0, 120) : 'tiktok_video_list_failed' };
+  }
+}
+
+async function refreshTikTokTokenInternal(
+  refreshToken: string,
+  fetchFn: FetchFn = fetch,
+): Promise<{ accessToken: string; refreshToken?: string; expiresInSeconds: number } | null> {
+  if (!isTikTokOAuthConfigured() || !refreshToken.trim()) return null;
+  try {
+    const res = await fetchFn('https://open.tiktokapis.com/v2/oauth/token/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_key: process.env.TIKTOK_CLIENT_KEY!.trim(),
+        client_secret: process.env.TIKTOK_CLIENT_SECRET!.trim(),
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken.trim(),
+      }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+    };
+    if (!json.access_token) return null;
+    return {
+      accessToken: json.access_token,
+      refreshToken: json.refresh_token,
+      expiresInSeconds: typeof json.expires_in === 'number' && json.expires_in > 0 ? json.expires_in : 86400,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function revokeTikTokOAuthToken(
+  token: string | null | undefined,
+  fetchFn: FetchFn = fetch,
+): Promise<boolean> {
+  if (!isTikTokOAuthConfigured() || !token?.trim()) return false;
+  try {
+    const res = await fetchFn('https://open.tiktokapis.com/v2/oauth/revoke/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_key: process.env.TIKTOK_CLIENT_KEY!.trim(),
+        client_secret: process.env.TIKTOK_CLIENT_SECRET!.trim(),
+        token: token.trim(),
+      }),
+      signal: AbortSignal.timeout(6_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function parseCachedTikTokShowcase(
+  row: {
+    handle?: string | null;
+    canonical_handle?: string | null;
+    url?: string | null;
+    provider_account_id?: string | null;
+    followers?: number | null;
+    last_synced_at?: string | null;
+    oauth_profile_meta?: Record<string, unknown> | null;
+  },
+): TikTokShowcaseData {
+  const meta = (row.oauth_profile_meta && typeof row.oauth_profile_meta === 'object'
+    ? row.oauth_profile_meta
+    : {}) as Record<string, unknown>;
+  const rawProfile = (meta.profile && typeof meta.profile === 'object'
+    ? meta.profile
+    : meta) as Record<string, unknown>;
+
+  const username = String(rawProfile.username || row.canonical_handle || row.handle || '')
+    .trim()
+    .replace(/^@+/, '');
+  const displayName = String(rawProfile.displayName || '').trim() || (username ? `@${username}` : 'TikTok Creator');
+  const fallbackUrl = safeHttpsUrl(row.url) || (username ? `https://www.tiktok.com/@${username}` : 'https://www.tiktok.com/');
+
+  const rawVideos = Array.isArray(meta.videos) ? meta.videos : [];
+  const videos: TikTokRecentVideo[] = rawVideos
+    .slice(0, 5)
+    .filter((v): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && (v as Record<string, unknown>).id))
+    .map((v) => ({
+      id: String(v.id),
+      title: String(v.title || 'TikTok-Video').slice(0, 140),
+      coverImageUrl: safeHttpsUrl(v.coverImageUrl),
+      shareUrl: safeHttpsUrl(v.shareUrl) || fallbackUrl,
+      createTime: typeof v.createTime === 'string' && v.createTime ? v.createTime : null,
+      views: toCount(v.views),
+      likes: toCount(v.likes),
+      comments: toCount(v.comments),
+      shares: toCount(v.shares),
+    }));
+
+  return {
+    profile: {
+      openId: String(rawProfile.openId || row.provider_account_id || ''),
+      username,
+      displayName,
+      avatarUrl: safeHttpsUrl(rawProfile.avatarUrl),
+      bio: String(rawProfile.bio || '').trim(),
+      profileDeepLink: safeHttpsUrl(rawProfile.profileDeepLink) || fallbackUrl,
+      isVerified: typeof rawProfile.isVerified === 'boolean' ? rawProfile.isVerified : null,
+      followerCount: toOptionalCount(rawProfile.followerCount) ?? toOptionalCount(row.followers),
+      followingCount: toOptionalCount(rawProfile.followingCount),
+      likesCount: toOptionalCount(rawProfile.likesCount),
+      videoCount: toOptionalCount(rawProfile.videoCount),
+      syncedAt:
+        typeof rawProfile.syncedAt === 'string' && rawProfile.syncedAt
+          ? rawProfile.syncedAt
+          : row.last_synced_at
+            ? new Date(row.last_synced_at).toISOString()
+            : new Date().toISOString(),
+    },
+    videos,
+    source: 'cached',
+  };
+}
+
+/**
+ * Loads the logged-in creator's connected TikTok profile details (user.info.*)
+ * and latest 5 public videos (video.list) live from TikTok Display API v2,
+ * refreshing expired tokens automatically and falling back to cached metadata if needed.
+ */
+export async function loadCreatorTikTokShowcase(
+  sql: DatabaseClient,
+  creatorId: string,
+  options: { fetchFn?: FetchFn } = {},
+): Promise<TikTokShowcaseData | null> {
+  const fetchFn = options.fetchFn || fetch;
+  let row: {
+    id: string;
+    handle: string | null;
+    canonical_handle: string | null;
+    url: string | null;
+    provider_account_id: string | null;
+    followers: number | null;
+    oauth_access_token_enc: string | null;
+    oauth_refresh_token_enc: string | null;
+    oauth_token_expires_at: string | null;
+    last_synced_at: string | null;
+    oauth_profile_meta?: Record<string, unknown> | null;
+  } | undefined;
+
+  let hasMetaColumn = true;
+  try {
+    const [found] = (await sql.query(
+      `SELECT id, handle, canonical_handle, url, provider_account_id, followers,
+              oauth_access_token_enc, oauth_refresh_token_enc, oauth_token_expires_at,
+              last_synced_at, oauth_profile_meta
+       FROM creator_social_accounts
+       WHERE creator_id = $1
+         AND lower(platform) = 'tiktok'
+         AND verification_method = 'oauth'
+         AND verified_at IS NOT NULL
+       ORDER BY verified_at DESC NULLS LAST, last_synced_at DESC NULLS LAST
+       LIMIT 1`,
+      [creatorId],
+    )) as unknown as Array<NonNullable<typeof row>>;
+    row = found;
+  } catch (err) {
+    if (!isUndefinedColumnError(err)) throw err;
+    hasMetaColumn = false;
+    try {
+      const [found] = (await sql.query(
+        `SELECT id, handle, canonical_handle, url, provider_account_id, followers,
+                oauth_access_token_enc, oauth_refresh_token_enc, oauth_token_expires_at,
+                last_synced_at
+         FROM creator_social_accounts
+         WHERE creator_id = $1
+           AND lower(platform) = 'tiktok'
+           AND verification_method = 'oauth'
+           AND verified_at IS NOT NULL
+         ORDER BY verified_at DESC NULLS LAST, last_synced_at DESC NULLS LAST
+         LIMIT 1`,
+        [creatorId],
+      )) as unknown as Array<NonNullable<typeof row>>;
+      row = found;
+    } catch (err2) {
+      if (isUndefinedColumnError(err2)) return null;
+      throw err2;
+    }
+  }
+
+  if (!row) return null;
+
+  const cached = parseCachedTikTokShowcase(row);
+  let accessToken = decryptSocialToken(row.oauth_access_token_enc);
+  const refreshToken = decryptSocialToken(row.oauth_refresh_token_enc);
+  const isExpired =
+    row.oauth_token_expires_at != null
+    && Number.isFinite(Date.parse(row.oauth_token_expires_at))
+    && Date.parse(row.oauth_token_expires_at) <= Date.now() + 60_000;
+
+  if ((!accessToken || isExpired) && refreshToken) {
+    const refreshed = await refreshTikTokTokenInternal(refreshToken, fetchFn);
+    if (refreshed) {
+      accessToken = refreshed.accessToken;
+      const nextAccessEnc = encryptSocialToken(refreshed.accessToken);
+      const nextRefreshEnc = refreshed.refreshToken ? encryptSocialToken(refreshed.refreshToken) : null;
+      const nextExpiresAt = new Date(Date.now() + refreshed.expiresInSeconds * 1000).toISOString();
+      try {
+        await sql.query(
+          `UPDATE creator_social_accounts
+           SET oauth_access_token_enc = $2,
+               oauth_refresh_token_enc = COALESCE($3, oauth_refresh_token_enc),
+               oauth_token_expires_at = $4::timestamptz,
+               oauth_last_error = '',
+               last_synced_at = now()
+           WHERE id = $1`,
+          [row.id, nextAccessEnc, nextRefreshEnc, nextExpiresAt],
+        );
+      } catch {
+        // non-fatal
+      }
+    }
+  }
+
+  if (!accessToken) {
+    return cached;
+  }
+
+  const [liveProfile, liveVideosRes] = await Promise.all([
+    fetchTikTokUserProfile(accessToken, fetchFn),
+    fetchTikTokRecentVideos(accessToken, {
+      maxCount: 5,
+      username: cached.profile.username,
+      fetchFn,
+    }),
+  ]);
+
+  if (!liveProfile && !liveVideosRes.ok) {
+    return {
+      ...cached,
+      videosError: liveVideosRes.error,
+    };
+  }
+
+  const mergedProfile: TikTokProfileDetails = liveProfile
+    ? {
+        ...liveProfile,
+        username: liveProfile.username || cached.profile.username,
+        profileDeepLink: liveProfile.profileDeepLink || cached.profile.profileDeepLink,
+      }
+    : cached.profile;
+  const mergedVideos = liveVideosRes.ok ? liveVideosRes.videos : cached.videos;
+  const metaPayload = { profile: mergedProfile, videos: mergedVideos };
+
+  // Best-effort cache update so subsequent loads stay fast and resilient
+  try {
+    if (hasMetaColumn) {
+      await sql.query(
+        `UPDATE creator_social_accounts
+         SET followers = COALESCE($2, followers),
+             oauth_profile_meta = $3::jsonb,
+             last_synced_at = now()
+         WHERE id = $1`,
+        [row.id, mergedProfile.followerCount, JSON.stringify(metaPayload)],
+      );
+    } else if (mergedProfile.followerCount !== null) {
+      await sql.query(
+        `UPDATE creator_social_accounts
+         SET followers = $2, last_synced_at = now()
+         WHERE id = $1`,
+        [row.id, mergedProfile.followerCount],
+      );
+    }
+  } catch {
+    // non-fatal cache write
+  }
+
+  return {
+    profile: mergedProfile,
+    videos: mergedVideos,
+    source: 'live',
+    videosError: liveVideosRes.ok ? null : liveVideosRes.error,
+  };
 }
 
 export async function upsertVerifiedOAuthSocialAccount(
@@ -233,6 +784,7 @@ export async function upsertVerifiedOAuthSocialAccount(
     accessToken?: string | null;
     refreshToken?: string | null;
     expiresInSeconds?: number | null;
+    profileMeta?: Record<string, unknown> | null;
   },
 ): Promise<void> {
   const canonical = input.handle.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9._-]/g, '').slice(0, 60);
@@ -246,6 +798,7 @@ export async function upsertVerifiedOAuthSocialAccount(
     typeof input.expiresInSeconds === 'number' && Number.isFinite(input.expiresInSeconds) && input.expiresInSeconds > 0
       ? new Date(Date.now() + Math.round(input.expiresInSeconds) * 1000).toISOString()
       : null;
+  const profileMetaJson = input.profileMeta ? JSON.stringify(input.profileMeta) : null;
 
   const [existing] = (await sql.query(
     `SELECT id FROM creator_social_accounts
@@ -312,6 +865,17 @@ export async function upsertVerifiedOAuthSocialAccount(
       );
     }
 
+    if (profileMetaJson) {
+      try {
+        await sql.query(
+          `UPDATE creator_social_accounts SET oauth_profile_meta = $2::jsonb WHERE id = $1`,
+          [existing.id, profileMetaJson],
+        );
+      } catch (metaErr) {
+        if (!isUndefinedColumnError(metaErr)) throw metaErr;
+      }
+    }
+
     // Clean up any stale unverified duplicate entries for the same handle/platform
     if (canonical) {
       await sql.query(
@@ -329,13 +893,15 @@ export async function upsertVerifiedOAuthSocialAccount(
     return;
   }
 
+  let insertedId: string | null = null;
   try {
-    await sql.query(
+    const [inserted] = (await sql.query(
       `INSERT INTO creator_social_accounts (
          creator_id, platform, handle, canonical_handle, url, provider_account_id,
          followers, oauth_scope, oauth_access_token_enc, oauth_refresh_token_enc,
          oauth_token_expires_at, oauth_last_error, verification_method, verified_at, last_synced_at
-       ) VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $10, $11::timestamptz, '', 'oauth', now(), now())`,
+       ) VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $10, $11::timestamptz, '', 'oauth', now(), now())
+       RETURNING id`,
       [
         input.creatorId,
         input.platform,
@@ -349,15 +915,29 @@ export async function upsertVerifiedOAuthSocialAccount(
         refreshTokenEnc,
         tokenExpiresAt,
       ],
-    );
+    )) as unknown as Array<{ id: string }>;
+    insertedId = inserted?.id ? String(inserted.id) : null;
   } catch (err) {
     if (!isUndefinedColumnError(err)) throw err;
-    await sql.query(
+    const [inserted] = (await sql.query(
       `INSERT INTO creator_social_accounts (
          creator_id, platform, handle, canonical_handle, url, provider_account_id,
          followers, oauth_scope, verification_method, verified_at, last_synced_at
-       ) VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, 'oauth', now(), now())`,
+       ) VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, 'oauth', now(), now())
+       RETURNING id`,
       [input.creatorId, input.platform, displayHandle, canonical, input.url, input.providerAccountId, followers, input.scope || ''],
-    );
+    )) as unknown as Array<{ id: string }>;
+    insertedId = inserted?.id ? String(inserted.id) : null;
+  }
+
+  if (insertedId && profileMetaJson) {
+    try {
+      await sql.query(
+        `UPDATE creator_social_accounts SET oauth_profile_meta = $2::jsonb WHERE id = $1`,
+        [insertedId, profileMetaJson],
+      );
+    } catch (metaErr) {
+      if (!isUndefinedColumnError(metaErr)) throw metaErr;
+    }
   }
 }

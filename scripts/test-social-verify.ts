@@ -9,9 +9,13 @@ import { POST as editProfile } from '../app/api/creator/profile/route';
 import { POST as socialVerify } from '../app/api/creator/social-verify/route';
 import { verifyPublicBioCode } from '../app/lib/social-bio-verify';
 import {
+  canCreatorUseTikTokOAuth,
   getSocialOAuthAvailability,
   isInstagramOAuthConfigured,
   isInstagramOAuthPublic,
+  isOAuthPreviewEmail,
+  isTikTokOAuthConfigured,
+  isTikTokOAuthPublic,
   upsertVerifiedOAuthSocialAccount,
 } from '../app/lib/social-oauth';
 
@@ -294,19 +298,48 @@ async function main() {
     });
     assert.deepEqual(resBothFailed, { status: 'blocked' });
 
-    // 4. getSocialOAuthAvailability public flag tests
+    // 4. getSocialOAuthAvailability public flag & preview-email allowlist tests
     const prevAppId = process.env.INSTAGRAM_APP_ID;
     const prevAppSecret = process.env.INSTAGRAM_APP_SECRET;
     const prevPublic = process.env.INSTAGRAM_OAUTH_PUBLIC;
+    const prevTikTokKey = process.env.TIKTOK_CLIENT_KEY;
+    const prevTikTokSecret = process.env.TIKTOK_CLIENT_SECRET;
+    const prevTikTokPublic = process.env.TIKTOK_OAUTH_PUBLIC;
+    const prevTikTokPreviewEmails = process.env.TIKTOK_OAUTH_PREVIEW_EMAILS;
+    const prevOAuthPreviewEmails = process.env.OAUTH_PREVIEW_EMAILS;
+    const prevInternalEmail = process.env.UGC_INTERNAL_EMAIL;
     try {
       process.env.INSTAGRAM_APP_ID = '123456';
       process.env.INSTAGRAM_APP_SECRET = 'secret-value';
       delete process.env.INSTAGRAM_OAUTH_PUBLIC;
+      process.env.TIKTOK_CLIENT_KEY = 'tt-key';
+      process.env.TIKTOK_CLIENT_SECRET = 'tt-secret';
+      process.env.TIKTOK_OAUTH_PUBLIC = 'false';
+      process.env.TIKTOK_OAUTH_PREVIEW_EMAILS = 'owner@ugc-vz.de, reviewer@example.com';
+      delete process.env.OAUTH_PREVIEW_EMAILS;
+      delete process.env.UGC_INTERNAL_EMAIL;
 
       assert.equal(isInstagramOAuthConfigured(), true);
       assert.equal(isInstagramOAuthPublic(), false);
       assert.equal(getSocialOAuthAvailability().instagram, false);
       assert.equal(getSocialOAuthAvailability({ preview: true }).instagram, true);
+
+      // TikTok flag: hidden for normal creators, visible for allowlisted email & preview query
+      assert.equal(isTikTokOAuthConfigured(), true);
+      assert.equal(isTikTokOAuthPublic(), false);
+      assert.equal(isOAuthPreviewEmail('OWNER@ugc-vz.de'), true);
+      assert.equal(isOAuthPreviewEmail('normal.creator@example.de'), false);
+      assert.equal(getSocialOAuthAvailability().tiktok, false);
+      assert.equal(getSocialOAuthAvailability({ creatorEmail: 'normal.creator@example.de' }).tiktok, false);
+      assert.equal(canCreatorUseTikTokOAuth({ creatorEmail: 'normal.creator@example.de' }), false);
+      assert.equal(getSocialOAuthAvailability({ creatorEmail: 'OWNER@ugc-vz.de' }).tiktok, true);
+      assert.equal(canCreatorUseTikTokOAuth({ creatorEmail: 'reviewer@example.com' }), true);
+      assert.equal(getSocialOAuthAvailability({ preview: true }).tiktok, true);
+
+      // When TIKTOK_OAUTH_PUBLIC=true, visible to all creators
+      process.env.TIKTOK_OAUTH_PUBLIC = 'true';
+      assert.equal(isTikTokOAuthPublic(), true);
+      assert.equal(getSocialOAuthAvailability({ creatorEmail: 'normal.creator@example.de' }).tiktok, true);
 
       process.env.INSTAGRAM_OAUTH_PUBLIC = 'true';
       assert.equal(isInstagramOAuthPublic(), true);
@@ -318,9 +351,21 @@ async function main() {
       else process.env.INSTAGRAM_APP_SECRET = prevAppSecret;
       if (prevPublic === undefined) delete process.env.INSTAGRAM_OAUTH_PUBLIC;
       else process.env.INSTAGRAM_OAUTH_PUBLIC = prevPublic;
+      if (prevTikTokKey === undefined) delete process.env.TIKTOK_CLIENT_KEY;
+      else process.env.TIKTOK_CLIENT_KEY = prevTikTokKey;
+      if (prevTikTokSecret === undefined) delete process.env.TIKTOK_CLIENT_SECRET;
+      else process.env.TIKTOK_CLIENT_SECRET = prevTikTokSecret;
+      if (prevTikTokPublic === undefined) delete process.env.TIKTOK_OAUTH_PUBLIC;
+      else process.env.TIKTOK_OAUTH_PUBLIC = prevTikTokPublic;
+      if (prevTikTokPreviewEmails === undefined) delete process.env.TIKTOK_OAUTH_PREVIEW_EMAILS;
+      else process.env.TIKTOK_OAUTH_PREVIEW_EMAILS = prevTikTokPreviewEmails;
+      if (prevOAuthPreviewEmails === undefined) delete process.env.OAUTH_PREVIEW_EMAILS;
+      else process.env.OAUTH_PREVIEW_EMAILS = prevOAuthPreviewEmails;
+      if (prevInternalEmail === undefined) delete process.env.UGC_INTERNAL_EMAIL;
+      else process.env.UGC_INTERNAL_EMAIL = prevInternalEmail;
     }
 
-    console.log('OK: Social verification, profile edit preservation, bio-code Geonode fallback, and OAuth visibility flag');
+    console.log('OK: Social verification, profile edit preservation, bio-code Geonode fallback, and TikTok/Instagram OAuth visibility flags');
   } finally {
     await db.close();
   }

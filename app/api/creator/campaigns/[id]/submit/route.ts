@@ -14,6 +14,13 @@ import {
   sendCampaignNotificationEmail,
 } from '@/app/lib/campaign-notification-email';
 import { sendPlausibleServerEvent } from '@/app/lib/plausible-server';
+import {
+  isInstagramOAuthConfigured,
+  isTikTokOAuthConfigured,
+  isYouTubeApiConfigured,
+} from '@/app/lib/social-oauth';
+import { syncActiveCampaignSubmissionViews } from '@/app/lib/social-view-sync';
+import { INTERNAL_TIKTOK_REVIEW_BRAND_EMAIL } from '@/app/lib/tiktok-review-campaign';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -219,7 +226,10 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     [app.id],
   );
 
-  if (app.brand_email) {
+  if (
+    app.brand_email
+    && String(app.brand_email).trim().toLowerCase() !== INTERNAL_TIKTOK_REVIEW_BRAND_EMAIL
+  ) {
     try {
       const mail = buildBrandSubmissionNotification({
         brandContactName: String(app.brand_contact_name || 'Team'),
@@ -237,6 +247,40 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       });
     } catch {
       // non-fatal
+    }
+  }
+
+  const canAutoSyncPlatform =
+    (platform === 'tiktok' && isTikTokOAuthConfigured())
+    || (platform === 'instagram' && isInstagramOAuthConfigured())
+    || (platform === 'youtube' && isYouTubeApiConfigured());
+
+  if (canAutoSyncPlatform) {
+    try {
+      await syncActiveCampaignSubmissionViews(sql, {
+        campaignId: String(app.campaign_id),
+        limit: 10,
+      });
+      const [refreshed] = (await sql.query(
+        `SELECT views, likes, comments, shares, metrics_source, last_tracked_at
+         FROM brand_campaign_submissions
+         WHERE id = $1
+         LIMIT 1`,
+        [created.id],
+      )) as unknown as Array<any>;
+      if (refreshed) {
+        created = {
+          ...created,
+          views: Number(refreshed.views) || created.views,
+          likes: Number(refreshed.likes) || created.likes,
+          comments: Number(refreshed.comments) || created.comments,
+          shares: Number(refreshed.shares) || created.shares,
+          metrics_source: refreshed.metrics_source || created.metrics_source,
+          last_tracked_at: refreshed.last_tracked_at || created.last_tracked_at,
+        };
+      }
+    } catch {
+      // non-fatal: cron job /api/cron/sync-views retries hourly
     }
   }
 

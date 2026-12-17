@@ -5,6 +5,7 @@ import { CREATOR_SESSION_COOKIE, verifySession } from '@/app/lib/creator-session
 import { isTrustedSameOrigin } from '@/app/lib/brand-session';
 import { cleanText, listCreatorSocialConnections, normalizeSocialHandle } from '@/app/lib/brand-workspace';
 import { verifyPublicBioCode } from '@/app/lib/social-bio-verify';
+import { decryptSocialToken, revokeTikTokOAuthToken } from '@/app/lib/social-oauth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -106,6 +107,92 @@ export async function POST(request: NextRequest) {
     );
     const accounts = await listCreatorSocialConnections(sql, creatorId);
     return NextResponse.json({ success: true, accounts });
+  }
+
+  if (action === 'disconnect') {
+    const accountId = cleanText(body.accountId, 60);
+    if (!accountId) {
+      return NextResponse.json({ success: false, error: 'Ungültige Kanal-ID.' }, { status: 400 });
+    }
+
+    let existing: { id: string; platform: string; oauth_access_token_enc?: string | null } | undefined;
+    try {
+      const [row] = (await sql.query(
+        `SELECT id, platform, oauth_access_token_enc
+         FROM creator_social_accounts
+         WHERE id = $1 AND creator_id = $2
+         LIMIT 1`,
+        [accountId, creatorId],
+      )) as unknown as Array<{ id: string; platform: string; oauth_access_token_enc?: string | null }>;
+      existing = row;
+    } catch (err: any) {
+      if (err?.code !== '42703') throw err;
+      const [row] = (await sql.query(
+        `SELECT id, platform FROM creator_social_accounts WHERE id = $1 AND creator_id = $2 LIMIT 1`,
+        [accountId, creatorId],
+      )) as unknown as Array<{ id: string; platform: string }>;
+      existing = row;
+    }
+
+    if (!existing) {
+      return NextResponse.json({ success: false, error: 'Kanal nicht gefunden.' }, { status: 404 });
+    }
+
+    if (existing.platform.toLowerCase() === 'tiktok' && existing.oauth_access_token_enc) {
+      const accessToken = decryptSocialToken(existing.oauth_access_token_enc);
+      await revokeTikTokOAuthToken(accessToken);
+    }
+
+    try {
+      await sql.query(
+        `UPDATE creator_social_accounts
+         SET verification_method = NULL,
+             verified_at = NULL,
+             verification_code = NULL,
+             provider_account_id = NULL,
+             oauth_scope = NULL,
+             oauth_access_token_enc = NULL,
+             oauth_refresh_token_enc = NULL,
+             oauth_token_expires_at = NULL,
+             oauth_last_error = '',
+             oauth_profile_meta = '{}'::jsonb
+         WHERE id = $1 AND creator_id = $2`,
+        [accountId, creatorId],
+      );
+    } catch (err: any) {
+      if (err?.code !== '42703') throw err;
+      try {
+        await sql.query(
+          `UPDATE creator_social_accounts
+           SET verification_method = NULL,
+               verified_at = NULL,
+               verification_code = NULL,
+               provider_account_id = NULL,
+               oauth_scope = NULL,
+               oauth_access_token_enc = NULL,
+               oauth_refresh_token_enc = NULL,
+               oauth_token_expires_at = NULL,
+               oauth_last_error = ''
+           WHERE id = $1 AND creator_id = $2`,
+          [accountId, creatorId],
+        );
+      } catch (err2: any) {
+        if (err2?.code !== '42703') throw err2;
+        await sql.query(
+          `UPDATE creator_social_accounts
+           SET verification_method = NULL,
+               verified_at = NULL,
+               verification_code = NULL,
+               provider_account_id = NULL,
+               oauth_scope = NULL
+           WHERE id = $1 AND creator_id = $2`,
+          [accountId, creatorId],
+        );
+      }
+    }
+
+    const accounts = await listCreatorSocialConnections(sql, creatorId);
+    return NextResponse.json({ success: true, disconnected: true, accounts });
   }
 
   if (action === 'check') {

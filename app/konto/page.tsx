@@ -4,7 +4,13 @@ import { getDatabase, isDatabaseConfigured } from '../lib/database';
 import { verifySession, CREATOR_SESSION_COOKIE } from '../lib/creator-session';
 import { loadCreatorProfile } from '../lib/creator-profile';
 import { listCreatorSocialConnections, type CreatorSocialConnection } from '../lib/brand-workspace';
-import { getSocialOAuthAvailability } from '../lib/social-oauth';
+import {
+  getSocialOAuthAvailability,
+  isOAuthPreviewEmail,
+  loadCreatorTikTokShowcase,
+  type TikTokShowcaseData,
+} from '../lib/social-oauth';
+import { findInternalTikTokReviewCampaignForCreator } from '../lib/tiktok-review-campaign';
 import { loadCreatorAiProfile, type CreatorAiProfileRecord } from '../lib/creator-social-analyzer';
 import KontoClient from './KontoClient';
 
@@ -33,21 +39,52 @@ export default async function KontoPage({
   const profile = await loadCreatorProfile(sql, creatorId);
   let socialConnections: CreatorSocialConnection[] = [];
   let aiProfile: CreatorAiProfileRecord | null = null;
+  let tiktokShowcase: TikTokShowcaseData | null = null;
+  let internalReviewCampaignPublicId: string | null = null;
+
+  const oauthPreviewMode = searchParams?.oauth_preview === '1';
+  const canManageTikTokReviewCampaign = Boolean(profile && isOAuthPreviewEmail(profile.email));
+
   if (profile) {
     try {
       socialConnections = await listCreatorSocialConnections(sql, creatorId);
     } catch {
       socialConnections = [];
     }
-    aiProfile = await loadCreatorAiProfile(sql, creatorId);
+    const hasVerifiedTikTokOAuth = socialConnections.some(
+      (conn) =>
+        conn.platform.toLowerCase() === 'tiktok'
+        && conn.verificationMethod === 'oauth'
+        && Boolean(conn.verifiedAt),
+    );
+    const [loadedAi, loadedShowcase, existingReviewCampaign] = await Promise.all([
+      loadCreatorAiProfile(sql, creatorId),
+      hasVerifiedTikTokOAuth
+        ? loadCreatorTikTokShowcase(sql, creatorId).catch(() => null)
+        : Promise.resolve(null),
+      canManageTikTokReviewCampaign
+        ? findInternalTikTokReviewCampaignForCreator(sql, creatorId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    aiProfile = loadedAi;
+    tiktokShowcase = loadedShowcase;
+    internalReviewCampaignPublicId = existingReviewCampaign?.publicId ?? null;
   }
+
   return (
     <KontoClient
       profile={profile}
       aiProfile={aiProfile}
       socialConnections={socialConnections}
-      oauthEnabled={getSocialOAuthAvailability({ preview: searchParams?.oauth_preview === '1' })}
+      tiktokShowcase={tiktokShowcase}
+      oauthEnabled={getSocialOAuthAvailability({
+        preview: oauthPreviewMode,
+        creatorEmail: profile?.email,
+      })}
+      oauthPreviewMode={oauthPreviewMode}
       oauthStatus={searchParams?.oauth}
+      canManageTikTokReviewCampaign={canManageTikTokReviewCampaign}
+      internalReviewCampaignPublicId={internalReviewCampaignPublicId}
       loginNoSession={!profile && searchParams?.login === '1'}
     />
   );

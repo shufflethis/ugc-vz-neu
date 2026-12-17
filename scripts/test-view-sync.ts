@@ -7,6 +7,9 @@ import {
   buildInstagramAuthorizeUrl,
   decryptSocialToken,
   encryptSocialToken,
+  fetchTikTokRecentVideos,
+  fetchTikTokUserProfile,
+  loadCreatorTikTokShowcase,
   resolveOAuthCallbackState,
   signOAuthState,
   upsertVerifiedOAuthSocialAccount,
@@ -21,10 +24,15 @@ import {
 } from '../app/lib/social-view-sync';
 import {
   computeCampaignReport,
+  listCreatorCampaigns,
   parseCountingEndsAt,
   parseMaxPayoutPerCreatorCents,
 } from '../app/lib/brand-workspace';
 import { ensureBrandWallet, reserveCampaignBudget } from '../app/lib/payments-ledger';
+import {
+  ensureInternalTikTokReviewCampaign,
+  findInternalTikTokReviewCampaignForCreator,
+} from '../app/lib/tiktok-review-campaign';
 
 process.env.SOCIAL_TOKEN_ENCRYPTION_KEY = 'test-social-token-encryption-key-0123456789abcdef';
 process.env.CREATOR_SESSION_SECRET = 'test-creator-session-secret-0123456789abcdef';
@@ -61,6 +69,7 @@ async function runMigrations(db: PGlite) {
           || file.startsWith('018_')
           || file.startsWith('019_')
           || file.startsWith('031_')
+          || file.startsWith('032_')
         ) {
           throw err;
         }
@@ -634,8 +643,207 @@ async function main() {
   assert.equal(ytSkipRow.last_sync_error, 'youtube_channel_not_verified');
   assert.equal(ytSkipRow.views, 0);
 
+  // 6. TikTok Display API Profile Showcase (user.info.* + video.list max 5) & Migration 032 Privacy
+  const pubColsAfter032 = (await sql.query(
+    `SELECT column_name FROM information_schema.columns WHERE table_name = 'creator_search_public'`,
+  )) as Array<{ column_name: string }>;
+  assert.equal(
+    pubColsAfter032.some((c) => /oauth|token/i.test(c.column_name)),
+    false,
+    'creator_search_public darf nach Migration 032 weiterhin keine oauth_*- oder token-Spalten enthalten',
+  );
+
+  const showcaseMockFetch: FetchLike = async (input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith('https://open.tiktokapis.com/v2/user/info/')) {
+      assert.ok(url.includes('avatar_url'), 'user/info muss avatar_url anfordern');
+      assert.ok(url.includes('bio_description'), 'user/info muss bio_description anfordern');
+      assert.ok(url.includes('profile_deep_link'), 'user/info muss profile_deep_link anfordern');
+      assert.ok(url.includes('is_verified'), 'user/info muss is_verified anfordern');
+      assert.ok(url.includes('follower_count'), 'user/info muss follower_count anfordern');
+      assert.ok(url.includes('likes_count'), 'user/info muss likes_count anfordern');
+      assert.ok(url.includes('video_count'), 'user/info muss video_count anfordern');
+      return new Response(
+        JSON.stringify({
+          data: {
+            user: {
+              open_id: 'tt-showcase-open-id',
+              username: 'gorden_ugc',
+              display_name: 'Gorden UGC',
+              avatar_url: 'https://p16-sign-va.tiktokcdn.com/avatar.jpeg',
+              bio_description: 'UGC Creator aus Deutschland',
+              profile_deep_link: 'https://www.tiktok.com/@gorden_ugc',
+              is_verified: false,
+              follower_count: 4210,
+              following_count: 180,
+              likes_count: 98500,
+              video_count: 47,
+            },
+          },
+          error: { code: 'ok', message: '' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.startsWith('https://open.tiktokapis.com/v2/video/list/')) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            videos: Array.from({ length: 7 }, (_, i) => ({
+              id: `750000000000000000${i + 1}`,
+              title: `Test-Clip #${i + 1}`,
+              video_description: `Beschreibung ${i + 1}`,
+              cover_image_url: `https://p16-sign-va.tiktokcdn.com/cover-${i + 1}.jpeg`,
+              share_url: `https://www.tiktok.com/@gorden_ugc/video/750000000000000000${i + 1}`,
+              create_time: 1765000000 - i * 86400,
+              view_count: (i + 1) * 1200,
+              like_count: (i + 1) * 90,
+              comment_count: (i + 1) * 12,
+              share_count: (i + 1) * 5,
+            })),
+          },
+          error: { code: 'ok', message: '' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('unexpected', { status: 404 });
+  };
+
+  const parsedProfile = await fetchTikTokUserProfile('tt-live-token', showcaseMockFetch);
+  assert.ok(parsedProfile);
+  assert.equal(parsedProfile.displayName, 'Gorden UGC');
+  assert.equal(parsedProfile.username, 'gorden_ugc');
+  assert.equal(parsedProfile.avatarUrl, 'https://p16-sign-va.tiktokcdn.com/avatar.jpeg');
+  assert.equal(parsedProfile.bio, 'UGC Creator aus Deutschland');
+  assert.equal(parsedProfile.profileDeepLink, 'https://www.tiktok.com/@gorden_ugc');
+  assert.equal(parsedProfile.isVerified, false);
+  assert.equal(parsedProfile.followerCount, 4210);
+  assert.equal(parsedProfile.likesCount, 98500);
+  assert.equal(parsedProfile.videoCount, 47);
+
+  const parsedVideos = await fetchTikTokRecentVideos('tt-live-token', {
+    maxCount: 5,
+    username: 'gorden_ugc',
+    fetchFn: showcaseMockFetch,
+  });
+  assert.equal(parsedVideos.ok, true);
+  if (parsedVideos.ok) {
+    assert.equal(parsedVideos.videos.length, 5, 'video.list muss auf max. 5 Videos begrenzt sein');
+    assert.equal(parsedVideos.videos[0].coverImageUrl, 'https://p16-sign-va.tiktokcdn.com/cover-1.jpeg');
+    assert.equal(parsedVideos.videos[0].title, 'Test-Clip #1');
+    assert.equal(parsedVideos.videos[0].views, 1200);
+    assert.ok(parsedVideos.videos[0].createTime);
+  }
+
+  // Persist & live-load showcase via loadCreatorTikTokShowcase + verify cache fallback
+  const showcaseCreatorId = crypto.randomUUID();
+  await sql.query(
+    `INSERT INTO creator_profiles (id, public_id, display_name, status) VALUES ($1, 'UGC-EE44FF5501', 'Gorden Review', 'active')`,
+    [showcaseCreatorId],
+  );
+  await upsertVerifiedOAuthSocialAccount(sql, {
+    creatorId: showcaseCreatorId,
+    platform: 'tiktok',
+    handle: 'gorden_ugc',
+    url: 'https://www.tiktok.com/@gorden_ugc',
+    providerAccountId: 'tt-showcase-open-id',
+    followers: 4210,
+    scope: 'user.info.basic,user.info.profile,user.info.stats,video.list',
+    accessToken: 'tt-live-token',
+    refreshToken: 'tt-refresh-token',
+    expiresInSeconds: 3600,
+    profileMeta: { profile: parsedProfile, videos: parsedVideos.ok ? parsedVideos.videos : [] },
+  });
+
+  const liveShowcase = await loadCreatorTikTokShowcase(sql, showcaseCreatorId, { fetchFn: showcaseMockFetch });
+  assert.ok(liveShowcase);
+  assert.equal(liveShowcase.source, 'live');
+  assert.equal(liveShowcase.profile.likesCount, 98500);
+  assert.equal(liveShowcase.profile.videoCount, 47);
+  assert.equal(liveShowcase.videos.length, 5);
+
+  const cachedFallbackShowcase = await loadCreatorTikTokShowcase(sql, showcaseCreatorId, {
+    fetchFn: async () => new Response('tiktok down', { status: 503 }),
+  });
+  assert.ok(cachedFallbackShowcase);
+  assert.equal(cachedFallbackShowcase.source, 'cached');
+  assert.equal(cachedFallbackShowcase.profile.displayName, 'Gorden UGC');
+  assert.equal(cachedFallbackShowcase.videos.length, 5);
+  console.log('OK: TikTok-Profil-Showcase (alle 8 Felder + max. 5 Videos + Cache-Fallback)');
+
+  // 7. Private interne TikTok-Review-Testkampagne (nur Ziel-Creator, 0 EUR Auszahlung, echtes View-Tracking)
+  const internalFirst = await ensureInternalTikTokReviewCampaign(sql, showcaseCreatorId);
+  assert.equal(internalFirst.created, true);
+  assert.equal(internalFirst.applicationStatus, 'selected');
+  assert.match(internalFirst.publicId, /^CMP-[A-F0-9]{8}$/);
+
+  const internalSecond = await ensureInternalTikTokReviewCampaign(sql, showcaseCreatorId);
+  assert.equal(internalSecond.created, false);
+  assert.equal(internalSecond.publicId, internalFirst.publicId);
+
+  const foundInternal = await findInternalTikTokReviewCampaignForCreator(sql, showcaseCreatorId);
+  assert.ok(foundInternal);
+  assert.equal(foundInternal.publicId, internalFirst.publicId);
+
+  // Target creator sees it ONLY in myCampaigns (not openCampaigns)
+  const ownerCampaigns = await listCreatorCampaigns(sql, showcaseCreatorId);
+  assert.equal(
+    ownerCampaigns.myCampaigns.some((c) => c.campaignPublicId === internalFirst.publicId),
+    true,
+    'Ziel-Creator muss die interne TikTok-Testkampagne unter Meine Kampagnen sehen',
+  );
+  assert.equal(
+    ownerCampaigns.openCampaigns.some((c) => c.campaignPublicId === internalFirst.publicId),
+    false,
+    'Interne Testkampagne darf nie in openCampaigns auftauchen',
+  );
+
+  // Any other creator sees it NEITHER in myCampaigns NOR in openCampaigns
+  const otherCreatorCampaigns = await listCreatorCampaigns(sql, creatorNoAuth);
+  assert.equal(
+    otherCreatorCampaigns.myCampaigns.some((c) => c.campaignPublicId === internalFirst.publicId),
+    false,
+    'Andere Creator duerfen die interne Testkampagne nicht in myCampaigns sehen',
+  );
+  assert.equal(
+    otherCreatorCampaigns.openCampaigns.some((c) => c.campaignPublicId === internalFirst.publicId),
+    false,
+    'Andere Creator duerfen die interne Testkampagne nicht in openCampaigns sehen',
+  );
+
+  // Submitting a TikTok clip syncs real TikTok views while keeping spend_eur_cents strictly 0!
+  const [ownerAppRow] = (await sql.query(
+    `SELECT id FROM brand_campaign_applications WHERE campaign_id = $1 AND creator_id = $2 LIMIT 1`,
+    [internalFirst.id, showcaseCreatorId],
+  )) as Array<{ id: string }>;
+  const reviewSubId = crypto.randomUUID();
+  await insertSub(
+    reviewSubId,
+    'tiktok',
+    'https://www.tiktok.com/@gorden_ugc/video/7400000000000001001',
+    0,
+    internalFirst.id,
+    ownerAppRow.id,
+    showcaseCreatorId,
+  );
+  const reviewSync = await syncActiveCampaignSubmissionViews(sql, {
+    campaignId: internalFirst.id,
+    limit: 10,
+    fetchFn: mockFetch,
+  });
+  assert.equal(reviewSync.updated, 1);
+  const [reviewSubRow] = (await sql.query(
+    `SELECT views, spend_eur_cents, metrics_source FROM brand_campaign_submissions WHERE id = $1`,
+    [reviewSubId],
+  )) as Array<{ views: number; spend_eur_cents: number; metrics_source: string }>;
+  assert.equal(Number(reviewSubRow.views), 200_000, 'Echte TikTok-Views muessen synchronisiert werden');
+  assert.equal(Number(reviewSubRow.spend_eur_cents), 0, 'Interne Testkampagne darf niemals echte Auszahlung erzeugen');
+  assert.equal(reviewSubRow.metrics_source, 'api');
+  console.log('OK: Interne TikTok-Review-Testkampagne (exklusiv sichtbar, echtes View-Tracking, 0 EUR Auszahlung)');
+
   await db.close();
-  console.log('OK: Alle View-Sync Tests (YouTube-Ownership, Creator-Cap, Netto-Pool-Cap, Stichtag-Freeze, Deleted-Post, Graceful Skip) bestanden.');
+  console.log('OK: Alle View-Sync & TikTok-Review Tests bestanden.');
 }
 
 main().catch((err) => {
