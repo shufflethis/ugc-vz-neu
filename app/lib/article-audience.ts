@@ -98,7 +98,7 @@ const BRAND_CTA: AudienceCta = {
     text: 'Beschreibe deine Kampagne und erhalte Profile aus dem Verzeichnis. Kostenlos, mit direkten Kontaktdaten der Creator, die du auswählst.',
     primary: { href: '/brands', label: 'Creator kostenlos suchen' },
     secondary:
-      'Wenn ihr Auswahl, Briefing und Abwicklung abgeben wollt, geht das optional als Agenturleistung — Voraussetzung ist es nicht.',
+      'Wenn ihr Auswahl, Briefing und Abwicklung abgeben wollt, geht das optional als Agenturleistung. Voraussetzung ist es nicht.',
   },
 };
 

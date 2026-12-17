@@ -38,7 +38,7 @@ export default function VerifyClient({ token }: { token: string }) {
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-geo-violet/10 text-geo-violet">
           <ShieldCheck size={28} />
         </span>
-        <h1 className="mt-5 text-2xl font-bold text-ink">Brand-Workspace öffnen</h1>
+        <h1 className="mt-5 text-2xl font-bold text-ink">Marken-Konto öffnen</h1>
         <p className="mt-2 text-sm leading-6 text-ink-soft">
           Bestätige deine Anmeldung mit einem Klick. Dieser Zwischenschritt schützt deinen Link vor automatischen Mail-Scannern.
         </p>

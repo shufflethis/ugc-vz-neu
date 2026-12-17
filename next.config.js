@@ -101,6 +101,13 @@ const nextConfig = {
       { source: '/wissen/ugc-monetarisierung', destination: '/wissen/ugc-preise-was-kostet-ugc', permanent: true },
       { source: '/wissen/erfolgreiche-ugc-strategien', destination: '/wissen/ugc-content-strategie-entwickeln', permanent: true },
 
+      // Begriffsvereinheitlichung: UGC Brief -> UGC-Briefing (301 Redirect)
+      {
+        source: '/wissen/ugc-brief-das-1-seiten-briefing-fuer-schnelle-produktionen',
+        destination: '/wissen/ugc-briefing-das-1-seiten-briefing-fuer-schnelle-produktionen',
+        permanent: true,
+      },
+
       // Allgemeine Redirects zur Hauptseite /wissen
       { source: '/wissen/creator-anmeldung', destination: '/wissen', permanent: true },
       { source: '/wissen/tiktok-content-creators', destination: '/wissen', permanent: true },

@@ -2,6 +2,7 @@ import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { deriveVerificationLevel } from '@/app/lib/agent-verification';
 import { getCategoryLabel, type CreatorCategoryId } from '@/app/lib/creator-taxonomy';
 import { humanizeCreatorText, type PublicCreatorProfile } from '@/app/lib/creator-public';
+import { dedupeSteckbriefGroups } from '@/app/lib/creator-display';
 
 const CREATOR_PUBLIC_ID_RE = /^UGC-[A-F0-9]{10}$/;
 
@@ -83,7 +84,7 @@ export function deriveSteckbriefGroups(input: {
     candidates.push(`Creator aus ${cleanTag(input.city)}`);
   }
 
-  return normalizeSteckbriefGroups(candidates).slice(0, 8);
+  return dedupeSteckbriefGroups(normalizeSteckbriefGroups(candidates)).slice(0, 8);
 }
 
 export async function loadPublicSteckbrief(

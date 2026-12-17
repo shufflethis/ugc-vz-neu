@@ -135,7 +135,7 @@ export default function CreatorSelectionPopup({
 
     const totalBudgetNum = Number(campaignData.totalBudgetEur);
     if (campaignData.compensationModel === 'tkp' && (!Number.isFinite(totalBudgetNum) || totalBudgetNum <= 0)) {
-      setCampaignError('Für eine View-Kampagne (TKP) ist eine feste Budget-Obergrenze Pflicht.');
+      setCampaignError('Für eine View-Kampagne ist eine feste Budget-Obergrenze Pflicht.');
       return;
     }
 
@@ -147,7 +147,7 @@ export default function CreatorSelectionPopup({
           invitedCount: selectedCreators.length,
           email: campaignData.email.trim(),
         });
-        toast.info('Demo-Modus: Im Live-Betrieb wird deine Kampagne direkt im Brand-Workspace angelegt.');
+        toast.info('Demo-Modus: Im Live-Betrieb wird deine Kampagne direkt im Marken-Konto angelegt.');
         return;
       }
 
@@ -217,7 +217,7 @@ export default function CreatorSelectionPopup({
       }
 
       if (result.authenticated && typeof result.redirectTo === 'string') {
-        toast.success(`Kampagne ${result.campaignPublicId} angelegt! Weiter zum Brand-Workspace ...`);
+        toast.success(`Kampagne ${result.campaignPublicId} angelegt! Weiter zum Marken-Konto ...`);
         window.location.assign(result.redirectTo);
         return;
       }
@@ -317,7 +317,7 @@ export default function CreatorSelectionPopup({
                       {selectedCreators.length} Creator ausgewählt
                     </h3>
                     <p className="mt-0.5 text-sm text-[#5C6470]">
-                      Im Brand-Portal anfragen: Fixpreis pro Video, nach Views (TKP) oder mit Affiliate-Kickback.
+                      Im Marken-Konto anfragen: Fixpreis pro Video, pro 1.000 Views oder mit Affiliate-Kickback.
                     </p>
                   </div>
                 </div>
@@ -330,7 +330,7 @@ export default function CreatorSelectionPopup({
                       className="btn-press inline-flex flex-1 items-center justify-center gap-2 rounded-[8px] bg-[#06458F] px-5 py-3 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(6,69,143,0.22)] hover:bg-[#053673] sm:flex-none"
                     >
                       <BriefcaseBusiness className="h-4 w-4" aria-hidden="true" />
-                      <span>Kampagne im Portal starten</span>
+                      <span>Kampagne im Marken-Konto starten</span>
                     </button>
                   )}
                   {!showForm && (
@@ -395,10 +395,10 @@ export default function CreatorSelectionPopup({
 
                     <div className="rounded-[14px] border border-[#DCE2EA] bg-[#F5F7FA] p-6 text-center">
                       <h4 className="text-xl font-bold text-[#202124]">
-                        Direkt im Brand-Portal anfragen
+                        Direkt im Marken-Konto anfragen
                       </h4>
                       <p className="mx-auto mt-2 max-w-xl text-sm text-[#5C6470]">
-                        Alle Einladungen, Video-Abnahmen, Budget-Sicherung über Stripe und Abrechnungen laufen zentral über deinen kostenlosen Marken-Account (kein Abo, Anmeldung per 6-stelligem Code).
+                        Alle Einladungen, Video-Abnahmen, Budget-Sicherung über Stripe und Abrechnungen laufen zentral über dein kostenloses Marken-Konto (kein Abo, Anmeldung per 6-stelligem Code).
                       </p>
                       <button
                         type="button"
@@ -423,7 +423,7 @@ export default function CreatorSelectionPopup({
                         Gib deinen 6-stelligen Code ein
                       </h4>
                       <p className="mt-2 text-sm leading-6 text-[#5C6470]">
-                        Deine {campaignCreated.invitedCount} ausgewählten Creator wurden im Portal eingeladen. Wir haben einen 6-stelligen Code + 1-Klick-Link an <strong className="text-[#202124]">{campaignCreated.email}</strong> geschickt.
+                        Deine {campaignCreated.invitedCount} ausgewählten Creator wurden im Marken-Konto eingeladen. Wir haben einen 6-stelligen Code + 1-Klick-Link an <strong className="text-[#202124]">{campaignCreated.email}</strong> geschickt.
                       </p>
                     </div>
 
@@ -466,7 +466,7 @@ export default function CreatorSelectionPopup({
                       <div>
                         <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#D10523]">
                           <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                          Geschützter Brand-Workspace · Kein Abo
+                          Geschütztes Marken-Konto · Kein Abo
                         </p>
                         <h4 className="mt-1 text-xl font-bold text-[#202124]">
                           Kampagne mit {selectedCreators.length} ausgewählten Creatorn starten
@@ -502,7 +502,7 @@ export default function CreatorSelectionPopup({
                         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                           {[
                             { id: 'fixed' as const, title: 'Fixpreis / Video', sub: 'Klassisches UGC · Budget-Sicherung' },
-                            { id: 'tkp' as const, title: 'Pay-per-View (TKP)', sub: 'Pro 1.000 geprüfte Views' },
+                            { id: 'tkp' as const, title: 'Preis pro 1.000 Views', sub: 'Nur für geprüfte Views zahlen' },
                             { id: 'retainer' as const, title: 'Monats-Retainer', sub: 'Core-Creator Fixum + %' },
                             { id: 'hybrid' as const, title: 'Hybrid (Fix + Views)', sub: 'Basis-Honorar + Reichweite' },
                             { id: 'affiliate' as const, title: 'Affiliate / Kickback', sub: '% oder € pro Sale via Code' },

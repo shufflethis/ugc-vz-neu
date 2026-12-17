@@ -40,6 +40,12 @@ import {
   rerankCandidatesWithLLM,
   SEMANTIC_EXACT_SIMILARITY,
 } from '@/app/lib/search-rerank';
+import {
+  cleanCreatorCity,
+  isConcreteMatchReason,
+  normalizeCreatorDisplayName,
+  normalizeCreatorPrice,
+} from '@/app/lib/creator-display';
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
@@ -234,11 +240,16 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
     const id = String(row.public_id);
     const fullName = String(row.display_name || '').trim();
     const stageName = String(row.stage_name || '').trim();
-    const firstName = fullName.split(' ')[0] || 'Creator';
     const gender = String(row.gender || '').trim();
     const normalizedGender = normalizeGenderValue(gender);
     const socialLinks = String(row.social_links || '').trim();
     const socialLower = socialLinks.toLowerCase();
+    const networksList = socialLinks.split('\n').filter(Boolean);
+    const firstName = normalizeCreatorDisplayName({
+      displayName: fullName,
+      stageName,
+      networks: networksList,
+    });
     const reachText = String(row.reach_text || '').trim();
     const parsedReach = calculateTotalReach(reachText);
     const totalReach = parsedReach > 0 ? parsedReach : Math.max(0, Number(row.total_reach) || 0);
@@ -260,7 +271,6 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
     const equipmentText = String(row.equipment || '').trim();
     const cachedImageUrl = String(row.profile_image_url || '').trim();
     const hasSocialAvatar = Boolean(row.has_social_avatar);
-    const networksList = socialLinks.split('\n').filter(Boolean);
     const works = Array.isArray(row.works) ? row.works : [];
     const workTitles = works.map((w: any) => String(w?.title || '').trim()).filter(Boolean).join(' ');
     const aiProfile = indexedData.aiProfiles.get(id);
@@ -772,17 +782,30 @@ export async function POST(req: Request) {
       profile: EnrichedProfile,
       fallbackReason?: string,
     ): string | undefined => {
-      if (fallbackReason) return fallbackReason;
+      if (fallbackReason && isConcreteMatchReason(fallbackReason)) return fallbackReason;
+      const parts: string[] = [];
       if (primaryQueryCategory && profile.primaryCategory === primaryQueryCategory) {
-        return `Hauptthema ${getCategoryLabel(primaryQueryCategory)}`;
+        parts.push(`${getCategoryLabel(primaryQueryCategory)} als Hauptthema`);
+      } else if (profile.primaryCategory && (!primaryQueryCategory || profile.categoryIds.includes(primaryQueryCategory))) {
+        const label = primaryQueryCategory ? getCategoryLabel(primaryQueryCategory) : getCategoryLabel(profile.primaryCategory);
+        parts.push(`${label} als Hauptthema`);
       }
-      if (primaryQueryCategory && profile.categoryIds.includes(primaryQueryCategory)) {
-        return `Thema ${getCategoryLabel(primaryQueryCategory)}`;
+      if (
+        initialAnalysis.location &&
+        profile.location &&
+        profile.locationLower.includes(initialAnalysis.location.toLowerCase())
+      ) {
+        parts.push(`wohnhaft in ${profile.location}`);
       }
-      if (profile.primaryCategory) {
-        return `Hauptthema ${getCategoryLabel(profile.primaryCategory)}`;
+      if (initialAnalysis.platforms.length > 0) {
+        const platMap = profile.platforms as Record<string, boolean | undefined>;
+        const plat = initialAnalysis.platforms.find((p) => Boolean(platMap[p.toLowerCase()]));
+        if (plat) {
+          parts.push(`aktiv auf ${plat.charAt(0).toUpperCase() + plat.slice(1)}`);
+        }
       }
-      return undefined;
+      const combined = parts.join(', ');
+      return isConcreteMatchReason(combined) ? combined : undefined;
     };
 
     const validCreators: ProcessedCreator[] = [];
@@ -820,9 +843,9 @@ export async function POST(req: Request) {
           totalReach: profile.totalReach,
           hasCustomImage: profile.hasCustomImage,
           networks: profile.networksList,
-          priceRange: profile.priceRange,
+          priceRange: normalizeCreatorPrice(profile.priceRange),
           contactReachable: profile.contactReachable,
-          city: profile.location,
+          city: cleanCreatorCity(profile.location),
           topics: profile.topicsText,
           preferredContent: profile.formatsText,
           primaryCategory: profile.primaryCategory,
@@ -867,14 +890,9 @@ export async function POST(req: Request) {
           ? 1
           : 0;
 
-      const semanticReason = item.hybridPromoted
-        ? strongSemanticExact
-          ? 'Semantisch passendes Profil zur Anfrage'
-          : 'Thematisch verwandtes Profil'
-        : undefined;
       const explain = buildExplainReason(
         profile,
-        isAlternative ? evaluation.relatedReason || semanticReason : evaluation.matchReason || semanticReason,
+        isAlternative ? evaluation.relatedReason : evaluation.matchReason,
       );
 
       validCreators.push({
@@ -885,9 +903,9 @@ export async function POST(req: Request) {
         totalReach: profile.totalReach,
         hasCustomImage: profile.hasCustomImage,
         networks: profile.networksList,
-        priceRange: profile.priceRange,
+        priceRange: normalizeCreatorPrice(profile.priceRange),
         contactReachable: profile.contactReachable,
-        city: profile.location,
+        city: cleanCreatorCity(profile.location),
         topics: profile.topicsText,
         preferredContent: profile.formatsText,
         primaryCategory: profile.primaryCategory,
@@ -921,7 +939,6 @@ export async function POST(req: Request) {
     const alternatives = validCreators.filter((creator) => creator.relatedPriority > 0);
     const publicCard = ({
       hasCustomImage,
-      totalReach,
       score,
       relevanceScore,
       relatedPriority,

@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Kontakt – UGC VZ',
+  title: 'Kontakt | UGC VZ',
   description:
-    'Kontakt zu UGC VZ: E-Mail, Telefon und Postanschrift der track by track GmbH in Berlin. Ansprechpartner für Creator, Brands und Presse.',
+    'Kontakt zu UGC VZ: E-Mail, Telefon und Postanschrift der track by track GmbH in Berlin. Ansprechpartner für Creator, Marken und Presse.',
   alternates: { canonical: 'https://ugc-vz.de/contact' },
 };
 
@@ -17,7 +17,7 @@ export default function ContactPage() {
         <p className="text-sm font-bold uppercase tracking-[0.15em] text-geo-violet">Kontakt</p>
         <h1 className="mt-3 text-4xl font-bold">So erreichst du uns</h1>
         <p className="mt-4 leading-7 text-ink-soft">
-          UGC VZ wird von der track by track GmbH in Berlin betrieben — dem Team hinter der
+          UGC VZ wird von der track by track GmbH in Berlin betrieben, dem Team hinter der
           Social-Media-Agentur famefact. Wir antworten in der Regel innerhalb eines Werktags.
         </p>
 
@@ -34,9 +34,9 @@ export default function ContactPage() {
             <Link className="font-semibold text-geo-violet underline" href="/konto">Creator-Konto</Link>.
           </p>
           <p>
-            <strong className="text-ink">Brands:</strong> Für Creator-Anfragen nutzt du am schnellsten
-            die <Link className="font-semibold text-geo-violet underline" href="/brands">Suche</Link> —
-            Kontaktdaten kommen nach deiner Auswahl automatisch per E-Mail.
+            <strong className="text-ink">Marken:</strong> Für Creator-Anfragen nutzt du am schnellsten
+            die <Link className="font-semibold text-geo-violet underline" href="/brands">Suche</Link>.
+            Nach deiner Auswahl kannst du Creator direkt anfragen oder eine Kampagne starten.
           </p>
           <p>
             <strong className="text-ink">Developer &amp; KI-Agenten:</strong> Schnittstellen und Doku

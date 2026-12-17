@@ -5,18 +5,23 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import CreatorSteckbrief from '@/app/components/CreatorSteckbrief';
 import CreatorSelectionPopup from '@/app/components/CreatorSelectionPopup';
-import type { PublicCreatorProfile } from '@/app/lib/creator-public';
+import { normalizeCreatorDisplayName, normalizeCreatorPrice, type PublicCreatorProfile } from '@/app/lib/creator-public';
 
 export default function SteckbriefPageClient({ profile }: { profile: PublicCreatorProfile }) {
   const [nudgeOpen, setNudgeOpen] = useState(false);
+  const displayName = normalizeCreatorDisplayName({
+    displayName: profile.display_name,
+    stageName: profile.stage_name,
+    socials: profile.socials,
+  });
 
   const popupCreator = {
     id: profile.public_id,
-    name: profile.display_name,
+    name: displayName,
     image: profile.avatar_url || `/api/avatar/${encodeURIComponent(profile.public_id)}`,
     reach: profile.reach_text || '',
     networks: (profile.socials || []).map((s) => s.platform).filter(Boolean),
-    priceRange: profile.rate_text || '',
+    priceRange: normalizeCreatorPrice(profile.rate_text),
   };
 
   return (
@@ -28,10 +33,10 @@ export default function SteckbriefPageClient({ profile }: { profile: PublicCreat
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#5C6470] hover:text-[#06458F]"
           >
             <ArrowLeft size={15} aria-hidden="true" />
-            <span>Alle Creator im UGC VZ Pool</span>
+            <span>Alle Creator im UGC VZ Verzeichnis</span>
           </Link>
           <span className="text-xs text-[#5C6470]">
-            Öffentlicher Creator-Steckbrief · freigegeben auf UGC VZ
+            Creator-Steckbrief auf UGC VZ
           </span>
         </div>
 
@@ -46,7 +51,7 @@ export default function SteckbriefPageClient({ profile }: { profile: PublicCreat
           selectedCreators={nudgeOpen ? [profile.public_id] : []}
           creators={[popupCreator]}
           isVisible={nudgeOpen}
-          searchQuery={`Direkt-Anfrage an ${profile.display_name}`}
+          searchQuery={`Direkt-Anfrage an ${displayName}`}
           onClose={() => setNudgeOpen(false)}
         />
       </div>

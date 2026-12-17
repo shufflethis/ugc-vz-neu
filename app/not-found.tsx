@@ -7,7 +7,7 @@ import type { Metadata } from 'next';
 import NotFoundTracker from './components/NotFoundTracker';
 
 export const metadata: Metadata = {
-  title: 'Seite nicht gefunden – UGC VZ',
+  title: 'Seite nicht gefunden | UGC VZ',
   robots: { index: false, follow: true },
 };
 
@@ -23,8 +23,8 @@ export default function NotFound() {
           Gesuchte zu finden:
         </p>
         <ul className="mt-6 space-y-3 leading-7">
-          <li><Link className="font-semibold text-geo-violet underline" href="/">Startseite</Link> – UGC-Creator suchen</li>
-          <li><Link className="font-semibold text-geo-violet underline" href="/wissen">Wissen</Link> – alle Ratgeber-Artikel</li>
+          <li><Link className="font-semibold text-geo-violet underline" href="/">Startseite</Link>: UGC-Creator suchen</li>
+          <li><Link className="font-semibold text-geo-violet underline" href="/wissen">Wissen</Link>: alle Ratgeber-Artikel</li>
           <li><Link className="font-semibold text-geo-violet underline" href="/vergleich">Plattform-Vergleiche</Link></li>
           <li><Link className="font-semibold text-geo-violet underline" href="/creator">Creator-Anmeldung</Link> · <Link className="font-semibold text-geo-violet underline" href="/konto">Creator-Login</Link></li>
         </ul>

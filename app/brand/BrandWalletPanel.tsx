@@ -297,7 +297,7 @@ export default function BrandWalletPanel() {
                 Stripe akzeptiert Zahlungen für <strong>{activeIndustryMeta.shortLabel}</strong> nicht regulär. Um Kontosperren zu vermeiden, ist das Standard-Stripe-Checkout für dein Konto deaktiviert.
               </p>
               <p className="mt-1 text-xs leading-5 text-[#5C6470]">
-                Wir wickeln dein Kampagnenguthaben stattdessen sicher über <strong>SEPA-Vorkasse (Rechnung)</strong>, einen <strong>High-Risk-PSP</strong> oder <strong>USDC/Sonder-Settlement</strong> ab (Konditionen &amp; ggf. Zahlungsanbieter-Zuschlag klären wir individuell statt 15 % Standard). Starte unten einen kurzen Call oder E-Mail-Check – nach Zahlungseingang schalten wir dein Guthaben sofort im Wallet frei.
+                Wir wickeln dein Kampagnenguthaben stattdessen sicher über <strong>SEPA-Vorkasse (Rechnung)</strong>, einen <strong>High-Risk-PSP</strong> oder <strong>USDC/Sonder-Settlement</strong> ab (Konditionen &amp; ggf. Zahlungsanbieter-Zuschlag klären wir individuell statt 15 % Standard). Starte unten einen kurzen Call oder E-Mail-Check. Nach Zahlungseingang schalten wir dein Guthaben sofort im Wallet frei.
               </p>
             </div>
           </div>

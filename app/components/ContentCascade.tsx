@@ -97,7 +97,7 @@ const features: { icon: LucideIcon; title: string; description: string }[] = [
 const stats = [
   { number: CREATOR_COUNT_LABEL, label: 'echte UGC Creator' },
   { number: '< 5 Min', label: 'Durchschnittliche Matchzeit' },
-  { number: '0€', label: 'Kosten für Brands' },
+  { number: '0€', label: 'Abo-Kosten für Marken' },
   { number: '95%', label: 'Erfolgreiche Matches' }
 ];
 

@@ -68,14 +68,14 @@ const MODEL_CARDS: Array<{
 }> = [
   {
     id: 'one_off_video',
-    title: '1-Off Einzelvideo',
+    title: 'Einzelvideo zum Festpreis',
     badge: 'z. B. 200 € Festpreis',
     description: '1 fertiges Produktvideo inkl. Rohdatei & Hooks, auch ohne Creator-Posting für deine Ads.',
     Icon: Film,
   },
   {
     id: 'tkp_cap',
-    title: 'Pay-per-View (TKP)',
+    title: 'Preis pro 1.000 Views',
     badge: 'z. B. 2 € / 1.000 Views',
     description: 'Du zahlst nur für geprüfte Views auf TikTok, Reels & Shorts bis zu deiner festen Budget-Obergrenze.',
     Icon: TrendingUp,
@@ -755,8 +755,8 @@ export default function CampaignWizard({
               {poolLoading
                 ? 'Prüfe …'
                 : poolTotalCount !== null
-                  ? `${poolTotalCount} im Pool`
-                  : '770+ im Pool'}
+                  ? `${poolTotalCount} im Verzeichnis`
+                  : '800+ im Verzeichnis'}
             </p>
           </div>
 
@@ -780,7 +780,7 @@ export default function CampaignWizard({
                 Schnellstart: In 30 Sekunden per Sprache oder Website vorbefüllen
               </p>
               <p className="text-xs text-[#5C6470]">
-                Sprich einfach dein Ziel ein (z. B. Produkt, Anzahl Videos, Budget) — die KI füllt alle 5 Schritte für dich vor.
+                Sprich einfach dein Ziel ein (z. B. Produkt, Anzahl Videos, Budget). Die KI füllt alle 5 Schritte für dich vor.
               </p>
             </div>
           </div>
@@ -851,7 +851,7 @@ export default function CampaignWizard({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#06458F]/20 bg-white px-4 py-3 text-xs text-[#202124]">
           <p>
             <span className="mr-2 inline-block rounded bg-[#EBF2FA] px-2 py-0.5 font-bold text-[#06458F]">Übernommen</span>
-            Dein 60-Sekunden-Brief wurde vorausgefüllt. Prüfe kurz die Schritte und schalte die Kampagne live.
+            Deine Angaben aus dem 60-Sekunden-Schnellstart wurden vorausgefüllt. Prüfe kurz die Schritte und schalte die Kampagne live.
           </p>
           <button
             type="button"
@@ -1097,10 +1097,10 @@ export default function CampaignWizard({
                   }}
                   className={fieldClass}
                 >
-                  <option value="tkp">Pay-per-View (TKP)</option>
-                  <option value="fixed">Pay-per-Video (Fixpreis)</option>
+                  <option value="tkp">Preis pro 1.000 Views</option>
+                  <option value="fixed">Einzelvideo zum Festpreis</option>
                   <option value="retainer">Monats-Retainer (Stamm-Creator)</option>
-                  <option value="hybrid">Hybrid (Fixpreis + TKP-Bonus)</option>
+                  <option value="hybrid">Hybrid (Fixpreis + View-Bonus)</option>
                   <option value="affiliate">Affiliate / Kickback</option>
                   <option value="barter">Produkt / Seeding</option>
                 </select>
@@ -1283,8 +1283,8 @@ export default function CampaignWizard({
                 {[
                   {
                     id: 'open' as const,
-                    title: 'Offen im Creator-Pool ausschreiben',
-                    desc: 'Passende verifizierte Creator sehen die Ausschreibung im Portal und bewerben sich aktiv.',
+                    title: 'Offen im Creator-Verzeichnis ausschreiben',
+                    desc: 'Passende verifizierte Creator sehen die Ausschreibung im Verzeichnis und bewerben sich aktiv.',
                   },
                   {
                     id: 'invite_only' as const,
@@ -1527,7 +1527,7 @@ export default function CampaignWizard({
                   Creator-Ansicht Vorschau
                 </span>
                 <span className="text-xs font-semibold text-[#5C6470]">
-                  {visibility === 'open' ? 'Offen im Creator-Pool' : 'Privat · Nur Einladung'}
+                  {visibility === 'open' ? 'Offen im Creator-Verzeichnis' : 'Privat · Nur Einladung'}
                 </span>
               </div>
               <h4 className="mt-3 font-display text-xl font-bold text-[#202124]">

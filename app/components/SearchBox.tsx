@@ -9,7 +9,16 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import NoResults from '../../components/NoResults';
 import CreatorSelectionPopup from './CreatorSelectionPopup';
 import CreatorProfileDialog from './CreatorProfileDialog';
-import { humanizePriceText, type SearchCreator } from '../lib/creator-public';
+import {
+  cleanCreatorCity,
+  extractCardTags,
+  extractPlatformReaches,
+  isConcreteMatchReason,
+  normalizeCreatorDisplayName,
+  normalizeCreatorPrice,
+  type PlatformKey,
+  type SearchCreator,
+} from '../lib/creator-public';
 import { CREATOR_STYLE_OPTIONS, CREATOR_TAXONOMY } from '../lib/creator-taxonomy';
 import { NICHE_INDEX } from '../lib/niche-index';
 import { castingLabel } from '../lib/casting';
@@ -67,13 +76,24 @@ const SEARCH_NETWORK_OPTIONS: Array<{ id: '' | 'tiktok' | 'instagram' | 'youtube
   { id: 'linkedin', label: 'LinkedIn (B2B)' },
 ];
 
+const PLATFORM_FA_ICON: Record<PlatformKey, typeof faInstagram> = {
+  instagram: faInstagram,
+  tiktok: faTiktok,
+  youtube: faYoutube,
+  linkedin: faLinkedin,
+  facebook: faFacebook,
+  twitch: faTwitch,
+  snapchat: faSnapchat,
+  x: faTwitter,
+};
+
 const understoodSummary = (analysis: SearchAnalysis | null): string => {
   if (!analysis) return '';
   const { min, max } = analysis.ageRange || { min: null, max: null };
   const budgetMax = analysis.priceRange?.max;
   return [
     analysis.gender === 'male' ? 'Männlich' : analysis.gender === 'female' ? 'Weiblich' : '',
-    min !== null || max !== null ? `${min ?? '?'}–${max ?? '?'} Jahre` : '',
+    min !== null || max !== null ? `${min ?? '?'} bis ${max ?? '?'} Jahre` : '',
     analysis.location ? analysis.location : '',
     budgetMax ? `bis ${budgetMax} €` : '',
     Array.isArray(analysis.topics) ? analysis.topics.slice(0, 3).join(', ') : '',
@@ -533,7 +553,7 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
           aria-describedby="creator-search-hint"
           aria-invalid={Boolean(searchError)}
           aria-errormessage={searchError ? 'creator-search-error' : undefined}
-          placeholder="Produkt, Zielgruppe, Videoformat – und ob bezahlt oder gegen Ware …"
+          placeholder="Produkt, Zielgruppe, Videoformat und ob bezahlt oder gegen Ware"
           className={`${styles.searchInput} text-slate-900 bg-white placeholder-slate-500`}
           disabled={isLoading}
           rows={1}
@@ -639,7 +659,7 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
         })}
       </div>
 
-      {/* Privacy / KI-Hinweis – dezent unter der Eingabe */}
+      {/* Privacy / KI-Hinweis dezent unter der Eingabe */}
       <details className="mt-3 w-full text-xs leading-relaxed text-ink-soft">
         <summary className="w-fit cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-geo-violet">Wie funktioniert die KI-Suche?</summary>
         <p className="mt-2 flex items-start gap-2">
@@ -831,91 +851,121 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
               {showingAlternatives ? 'Für alle gewählten Kriterien gibt es noch keinen belegten Treffer. Diese Creator nennen verwandte Themen im Profil.' : searchSubmitted ? 'Prüfe Profile und Arbeitsproben. Die Sortierung basiert auf deiner Suche und den Profilangaben; die Auswahl triffst du.' : 'Lerne erste Creator kennen. Für Vorschläge zu deinem Produkt nutze die Suche oben.'}
             </p>
             <div className={`${styles.creatorsGrid} ${!searchSubmitted ? styles.featuredGrid : ''}`} tabIndex={!searchSubmitted ? 0 : undefined} role={!searchSubmitted ? 'region' : undefined} aria-label={!searchSubmitted ? 'Creator-Vorschau' : undefined}>
-              {creators.map(creator => (
-                <div
-                  key={creator.id}
-                  className={`${styles.creatorCard} ${selectedCreators.includes(creator.id) ? styles.selected : ''}`} // Add selected class
-                >
-                  <div className={styles.creatorIdentity}>
-                  <CreatorAvatar name={creator.name} image={creator.image} />
-                  <div className="min-w-0"><h3 className="break-words">{creator.name}</h3>{creator.city && <p className="line-clamp-1 break-words">{creator.city}</p>}</div>
-                  </div>
-                  <div className="min-w-0 space-y-2 text-left">
-                    <CastingEvidenceList evidence={creator.evidence} />
-                    {creator.categories && creator.categories.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {creator.categories.slice(0, 3).map((catLabel) => (
-                          <span key={catLabel} className="rounded-full bg-[#F5F7FA] px-2.5 py-0.5 text-[11px] font-semibold text-[#202124]">
-                            {catLabel}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {creator.matchReason && (
-                      <div className="rounded-lg bg-[#EBF2FA] px-2.5 py-1.5 text-xs leading-4 text-[#202124]">
-                        <span className="font-semibold text-[#06458F]">Warum passt das? </span>
-                        {creator.matchReason}
-                      </div>
-                    )}
-                    {creator.topics && <p className="line-clamp-2 break-words text-sm">{creator.topics}</p>}
-                    {creator.preferredContent && <p className="line-clamp-2 break-words text-sm">{creator.preferredContent}</p>}
-                    <p className="line-clamp-3 whitespace-pre-line break-words text-sm"><span className="font-semibold">Preisvorstellung: </span>{humanizePriceText(creator.priceRange) || 'Auf Anfrage'}</p>
-                    <p className="text-xs text-ink-soft">{creator.contactReachable ? '✉ Per E-Mail erreichbar' : 'Kontakt über Social Media'}</p>
-                  </div>
-                  <div className={styles.networks}>
-                    {/* Check networks from both social links (creator.networks) and reach text */}
-                    {(() => {
-                      const combined = `${creator.reach || ''} ${(creator.networks || []).join(' ')}`.toLowerCase();
-                      const networks = [];
+              {creators.map(creator => {
+                const displayName = normalizeCreatorDisplayName({
+                  displayName: creator.name,
+                  networks: creator.networks,
+                });
+                const displayCity = cleanCreatorCity(creator.city);
+                const cardTags = extractCardTags({
+                  categories: creator.categories,
+                  topics: creator.topics,
+                  max: 3,
+                });
+                const reachSummary = extractPlatformReaches({
+                  reachText: creator.reach,
+                  totalReach: creator.totalReach,
+                  networks: creator.networks,
+                });
+                const normalizedPrice = normalizeCreatorPrice(creator.priceRange);
+                const showReason = isConcreteMatchReason(creator.matchReason);
+                const isSelected = selectedCreators.includes(creator.id);
 
-                      if (/instagram|\binsta\b/.test(combined)) {
-                        networks.push({ name: 'Instagram', icon: faInstagram });
-                      }
-                      if (/tiktok|\btt\b/.test(combined)) {
-                        networks.push({ name: 'TikTok', icon: faTiktok });
-                      }
-                      if (/youtube|youtu\.be|\byt\b/.test(combined)) {
-                        networks.push({ name: 'YouTube', icon: faYoutube });
-                      }
-                      if (/facebook|fb\.com|\bfb\b/.test(combined)) {
-                        networks.push({ name: 'Facebook', icon: faFacebook });
-                      }
-                      if (/linkedin/.test(combined)) {
-                        networks.push({ name: 'LinkedIn', icon: faLinkedin });
-                      }
-                      if (/twitter|x\.com/.test(combined)) {
-                        networks.push({ name: 'Twitter', icon: faTwitter });
-                      }
-                      if (/twitch/.test(combined)) {
-                        networks.push({ name: 'Twitch', icon: faTwitch });
-                      }
-                      if (/snapchat/.test(combined)) {
-                        networks.push({ name: 'Snapchat', icon: faSnapchat });
-                      }
+                return (
+                  <div
+                    key={creator.id}
+                    className={`${styles.creatorCard} ${isSelected ? styles.selected : ''}`}
+                  >
+                    <div className={styles.creatorIdentity}>
+                      <CreatorAvatar name={displayName} image={creator.image} />
+                      <div className="min-w-0">
+                        <h3 className="break-words">{displayName}</h3>
+                        <p className="line-clamp-1 break-words">{displayCity}</p>
+                      </div>
+                    </div>
 
-                      return networks.map((network, index) => (
-                        <span key={index} className={styles.networkTag} title={network.name}>
-                          <FontAwesomeIcon icon={network.icon} />
-                        </span>
-                      ));
-                    })()}
-                  </div>
-                  <div className="mt-auto grid gap-2 pt-4">
-                    <button type="button" onClick={() => { setProfileCreator(creator); trackSearchClick(creator.id); trackUGCEvents.creatorView(creator.id, 'profile'); }} aria-label={`Profil von ${creator.name} ansehen`} className="rounded-xl border border-hairline bg-white px-3 py-3 text-sm font-semibold text-ink hover:border-geo-violet focus-visible:ring-2 focus-visible:ring-geo-violet">Profil & Arbeitsproben ↗</button>
-                    {inviteMode && invitedSet.has(creator.id) ? (
+                    <div className="min-w-0 space-y-2.5 text-left">
+                      <CastingEvidenceList evidence={creator.evidence} />
+
+                      {cardTags.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {cardTags.map((tag) => (
+                            <span key={tag} className="rounded-full bg-[#F5F7FA] px-2.5 py-0.5 text-[11px] font-semibold text-[#202124]">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {reachSummary.items.length > 0 && (
+                        <div className={styles.networks} aria-label="Plattformen und Reichweite">
+                          {reachSummary.items.map((item) => (
+                            <span key={item.platform} className={styles.networkTag} title={`${item.label}${item.reachLabel ? `: ${item.reachLabel}` : ''}`}>
+                              <FontAwesomeIcon icon={PLATFORM_FA_ICON[item.platform]} className="h-3.5 w-3.5 text-[#5C6470]" />
+                              <span>{item.reachLabel || item.label}</span>
+                            </span>
+                          ))}
+                          {reachSummary.totalReachLabel && (
+                            <span className={styles.networkTag} title={`Gesamtreichweite: ${reachSummary.totalReachLabel}`}>
+                              <span>{reachSummary.totalReachLabel} gesamt</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <p className="text-sm text-[#202124]">
+                        <span className="font-semibold text-[#5C6470]">Preisvorstellung: </span>
+                        <span className="font-semibold text-[#202124]">{normalizedPrice}</span>
+                      </p>
+
+                      {showReason && (
+                        <div className="rounded-lg bg-[#EBF2FA] px-2.5 py-1.5 text-xs leading-4 text-[#202124]">
+                          <span className="font-semibold text-[#06458F]">Warum passt das? </span>
+                          {creator.matchReason}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-auto grid gap-2 pt-4">
                       <button
                         type="button"
-                        disabled
-                        className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm font-semibold text-emerald-800 cursor-default"
+                        onClick={() => {
+                          setProfileCreator(creator);
+                          trackSearchClick(creator.id);
+                          trackUGCEvents.creatorView(creator.id, 'profile');
+                        }}
+                        aria-label={`Profil von ${displayName} ansehen`}
+                        className="rounded-xl border border-hairline bg-white px-3 py-3 text-sm font-semibold text-ink hover:border-geo-violet focus-visible:ring-2 focus-visible:ring-geo-violet"
                       >
-                        ✓ Bereits in Kampagne
+                        Steckbrief ansehen
                       </button>
-                    ) : (
-                      <button type="button" aria-pressed={selectedCreators.includes(creator.id)} aria-label={`${creator.name} ${selectedCreators.includes(creator.id) ? 'aus Auswahl entfernen' : 'zur Auswahl hinzufügen'}`} onClick={() => handleSelectCreator(creator.id)} className={`rounded-xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-geo-violet focus-visible:ring-offset-2 ${selectedCreators.includes(creator.id) ? 'bg-[#edf5e5] text-[#385523]' : 'bg-geo-violet text-white hover:bg-[#053673]'}`}>{selectedCreators.includes(creator.id) ? '✓ Ausgewählt' : inviteMode ? '+ Zum Einladen wählen' : '+ Zur Auswahl'}</button>
-                    )}
+                      {inviteMode && invitedSet.has(creator.id) ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm font-semibold text-emerald-800 cursor-default"
+                        >
+                          Bereits in Kampagne
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          aria-label={`${displayName} ${isSelected ? 'aus Auswahl entfernen' : 'zur Auswahl hinzufügen'}`}
+                          onClick={() => handleSelectCreator(creator.id)}
+                          className={`rounded-xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-geo-violet focus-visible:ring-offset-2 ${
+                            isSelected
+                              ? 'bg-[#edf5e5] text-[#385523]'
+                              : 'bg-geo-violet text-white hover:bg-[#053673]'
+                          }`}
+                        >
+                          {isSelected ? 'Angestupst' : 'Anstupsen'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {searchSubmitted && lowMatchCount && creators.length > 0 && !inviteMode && (

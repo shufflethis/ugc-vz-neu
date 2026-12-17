@@ -6,6 +6,7 @@ import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 export type NicheRow = {
   public_id: string;
   display_name: string;
+  stage_name?: string | null;
   city: string | null;
   gender: string | null;
   topics: string | null;
@@ -117,7 +118,7 @@ export async function loadNicheRows(): Promise<NicheRow[]> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.rows;
   if (!isDatabaseConfigured()) return [];
   const rows = (await getDatabase().query(`
-    SELECT public_id, display_name, city, gender, topics, industries, preferred_content,
+    SELECT public_id, display_name, stage_name, city, gender, topics, industries, preferred_content,
            special_traits, pet_context, rate_text, reach_text, total_reach, networks,
            portfolio_links, profile_quality_score, has_social_avatar, contact_reachable
     FROM creator_search_public

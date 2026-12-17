@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'AGB',
-  description: 'Allgemeine Geschäftsbedingungen der UGC VZ Plattform für die Vermittlung von UGC Creators.',
+  description: 'Allgemeine Geschäftsbedingungen von UGC VZ für Creator, Unternehmen und Kampagnen im Marken-Konto.',
   alternates: {
     canonical: 'https://ugc-vz.de/agb',
   },

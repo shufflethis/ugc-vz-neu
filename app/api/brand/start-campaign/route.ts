@@ -269,7 +269,7 @@ export async function POST(request: NextRequest) {
       authenticated: false,
       campaignPublicId: created.publicId,
       invitedCount: created.invitedCount,
-      message: 'Kampagne angelegt! Wir haben dir den direkten Zugangslink zu deinem Brand-Workspace per E-Mail geschickt.',
+      message: 'Kampagne angelegt! Wir haben dir den direkten Zugangslink zu deinem Marken-Konto per E-Mail geschickt.',
     });
   } catch (error) {
     console.error('start-campaign failed', error instanceof Error ? error.message : 'unknown');

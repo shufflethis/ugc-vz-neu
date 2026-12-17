@@ -25,9 +25,9 @@ export default async function BrandCampaignDetailPage({ params }: { params: { id
     return (
       <div className="min-h-screen bg-white px-4 py-20 text-center text-ink">
         <h1 className="text-2xl font-bold">Kampagne nicht gefunden</h1>
-        <p className="mt-2 text-sm text-ink-soft">Diese Kampagne gehört nicht zu diesem Brand-Konto oder existiert nicht.</p>
+        <p className="mt-2 text-sm text-ink-soft">Diese Kampagne gehört nicht zu diesem Marken-Konto oder existiert nicht.</p>
         <Link href="/brand" className="mt-6 inline-flex rounded-full bg-geo-violet px-6 py-3 text-sm font-semibold text-white">
-          Zurück zum Brand-Workspace
+          Zurück zum Marken-Konto
         </Link>
       </div>
     );

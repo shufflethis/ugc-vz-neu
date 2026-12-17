@@ -7,7 +7,14 @@ import FAQSchema from '../../components/FAQSchema';
 import JsonLdScript from '../../wissen/[slug]/JsonLdScript';
 import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
 import { NICHE_INDEX, nichePath } from '@/app/lib/niche-index';
-import { humanizePriceText } from '@/app/lib/creator-public';
+import {
+  cleanCreatorCity,
+  extractCardTags,
+  extractPlatformReaches,
+  normalizeCreatorDisplayName,
+  normalizeCreatorPrice,
+} from '@/app/lib/creator-public';
+import { classifyCreatorProfileCategories } from '@/app/lib/creator-taxonomy';
 import { loadNicheRows, nicheStats, topCreators, type NicheRow } from '@/app/lib/niche-data';
 
 export const revalidate = 3600;
@@ -19,12 +26,32 @@ export const metadata: Metadata = pageMetadata({
 });
 
 const euro = (value: number) => `${value.toLocaleString('de-DE')} €`;
-const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max).trimEnd()}…` : value);
 
 function CreatorPreviewCard({ row }: { row: NicheRow }) {
-  const firstName = (row.display_name || 'Creator').split(' ')[0];
-  const topics = clip((row.topics || '').replace(/\s+/g, ' '), 85);
-  const price = clip(humanizePriceText(row.rate_text).replace(/\s+/g, ' '), 95);
+  const displayName = normalizeCreatorDisplayName({
+    displayName: row.display_name,
+    stageName: row.stage_name,
+    networks: row.networks || [],
+  });
+  const displayCity = cleanCreatorCity(row.city);
+  const classified = classifyCreatorProfileCategories({
+    topics: row.topics,
+    industries: row.industries,
+    specialTraits: row.special_traits,
+    preferredContent: row.preferred_content,
+  });
+  const tags = extractCardTags({
+    categories: classified.categories.map((c) => c.label),
+    topics: row.topics,
+    max: 3,
+  });
+  const reachSummary = extractPlatformReaches({
+    reachText: row.reach_text,
+    totalReach: row.total_reach,
+    networks: row.networks,
+  });
+  const price = normalizeCreatorPrice(row.rate_text);
+
   return (
     <li className="surface-card rounded-2xl p-5 flex flex-col">
       <div className="flex items-center gap-3">
@@ -32,34 +59,61 @@ function CreatorPreviewCard({ row }: { row: NicheRow }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={`/api/avatar/${row.public_id}`}
-            alt={`Profilbild von ${firstName}`}
+            alt={`Profilbild von ${displayName}`}
             width={52}
             height={52}
             loading="lazy"
-            className="h-13 w-13 rounded-full object-cover"
+            className="h-13 w-13 shrink-0 rounded-full object-cover"
           />
         ) : (
-          <div aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-geo-violet/10 text-base font-bold text-geo-violet">
-            {firstName.charAt(0).toUpperCase()}
+          <div aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-geo-violet/10 text-base font-bold text-geo-violet">
+            {displayName.charAt(0).toUpperCase()}
           </div>
         )}
         <div className="min-w-0">
-          <h3 className="font-bold text-ink truncate">{firstName}</h3>
-          <p className="text-xs text-ink-soft truncate">{[row.city, (row.networks || []).join(', ')].filter(Boolean).join(' · ')}</p>
+          <h3 className="font-bold text-ink break-words">{displayName}</h3>
+          <p className="text-xs text-ink-soft truncate">{displayCity}</p>
         </div>
       </div>
-      {topics && <p className="mt-3 text-sm text-ink-soft line-clamp-2">{topics}</p>}
-      {price && (
-        <p className="mt-2 text-sm">
-          <span className="font-semibold text-ink">Preisvorstellung:</span> {price}
-        </p>
+
+      {tags.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {tags.map((tag) => (
+            <span key={tag} className="rounded-full bg-[#F5F7FA] px-2.5 py-0.5 text-[11px] font-semibold text-[#202124]">
+              {tag}
+            </span>
+          ))}
+        </div>
       )}
-      <p className="mt-auto pt-3 flex items-center justify-between text-xs">
-        <span className="text-ink-soft">{row.contact_reachable ? '✉ Per E-Mail erreichbar' : 'Kontakt über Social Media'}</span>
-        <Link href={`/auswahl?ids=${row.public_id}`} rel="nofollow" className="font-semibold text-geo-violet underline">
-          Profil ansehen
-        </Link>
+
+      {reachSummary.items.length > 0 && (
+        <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#202124]">
+          {reachSummary.items.map((item) => (
+            <span key={item.platform} className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5">
+              {item.label}{item.reachLabel ? ` ${item.reachLabel}` : ''}
+            </span>
+          ))}
+          {reachSummary.totalReachLabel && (
+            <span className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5">
+              {reachSummary.totalReachLabel} gesamt
+            </span>
+          )}
+        </div>
+      )}
+
+      <p className="mt-3 text-sm text-[#202124]">
+        <span className="font-semibold text-[#5C6470]">Preisvorstellung: </span>
+        <span className="font-semibold">{price}</span>
       </p>
+
+      <div className="mt-auto pt-4">
+        <Link
+          href={`/c/${row.public_id}`}
+          className="block w-full rounded-xl border border-hairline bg-white px-3 py-2.5 text-center text-sm font-semibold text-ink transition hover:border-geo-violet hover:text-geo-violet"
+        >
+          Steckbrief ansehen
+        </Link>
+      </div>
     </li>
   );
 }
@@ -87,8 +141,8 @@ export default async function UGCCreatorDeutschlandPage() {
   const share = (count: number) => (stats.count ? Math.round((count / stats.count) * 100) : 0);
 
   const priceSummary = stats.price
-    ? `Aus ${stats.price.n} Profilen mit Preisangabe im UGC-VZ-Verzeichnis liegt der Einstieg pro Video meist zwischen ${euro(stats.price.p25)} und ${euro(stats.price.p75)} (Median ${euro(stats.price.median)}). Umfangreichere Pakete mit Paid-Ads-Nutzungsrechten, Zusatz-Hooks oder Rohmaterial liegen darüber.`
-    : 'Die Einstiegspreise deutscher UGC Creator liegen je nach Format, Länge und Nutzungsrechten typischerweise zwischen 150 und 2.500 € pro Video – im Social-Clip-Bereich oft im unteren bis mittleren dreistelligen Bereich.';
+    ? `Aus ${stats.price.n} Profilen mit Preisangabe im UGC VZ Verzeichnis liegt der Einstieg pro Video meist zwischen ${euro(stats.price.p25)} und ${euro(stats.price.p75)} (Median ${euro(stats.price.median)}). Umfangreichere Pakete mit Paid-Ads-Nutzungsrechten, Zusatz-Hooks oder Rohmaterial liegen darüber.`
+    : 'Die Einstiegspreise deutscher UGC Creator liegen je nach Format, Länge und Nutzungsrechten typischerweise zwischen 150 und 2.500 € pro Video, im Social-Clip-Bereich oft im unteren bis mittleren dreistelligen Bereich.';
 
   const faqs = [
     {
@@ -98,10 +152,10 @@ export default async function UGCCreatorDeutschlandPage() {
     {
       question: 'Worin unterscheidet sich UGC VZ von Festpreis-Plattformen wie Noovid oder Speekly?',
       answer:
-        'Festpreis-Plattformen verkaufen standardisierte Einzelvideos zum Stückpreis, wobei der Kontakt innerhalb der Plattform bleibt. UGC VZ funktioniert ohne Monatsabo flexibel: Du kannst im Brand-Workspace View-Kampagnen mit festem Budget-Deckel starten (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator) oder Creator direkt für individuelle Produktvideos und Paid-Ads-Pakete anfragen.',
+        'Festpreis-Plattformen verkaufen standardisierte Einzelvideos zum Stückpreis, wobei der Kontakt innerhalb der Plattform bleibt. UGC VZ funktioniert ohne Monatsabo flexibel: Du kannst im Marken-Konto View-Kampagnen mit festem Budget-Deckel starten (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator) oder Creator direkt für individuelle Produktvideos und Paid-Ads-Pakete anfragen.',
     },
     {
-      question: 'Muss der Creator in derselben Stadt wie meine Brand sitzen?',
+      question: 'Muss der Creator in derselben Stadt wie meine Marke sitzen?',
       answer:
         'Meist nicht. Über 90 % aller UGC-Produktionen im E-Commerce laufen remote: Du schickst ein Produktmuster per Post an den Creator, der das Video in seiner Alltagsumgebung dreht. Lokale Creator aus Berlin, Hamburg, München oder Köln sind vor allem für Vor-Ort-Drehs, Gastronomie, Retail und lokale Dienstleistungen wichtig.',
     },
@@ -113,7 +167,7 @@ export default async function UGCCreatorDeutschlandPage() {
     {
       question: 'Kann ich Creator für deutschsprachige Kampagnen auch ohne Agentur buchen?',
       answer:
-        'Ja. Suche, Profilprüfung und Kontaktanfrage über UGC VZ funktionieren ohne Agentur und ohne Brand-Login. Wenn du bei größeren Kampagnen Briefing, Koordination oder Paid-Social-Aussteuerung abgeben möchtest, ist Agentur-Support optional zubuchbar.',
+        'Ja. Suche, Profilprüfung und Kontaktanfrage über UGC VZ funktionieren ohne Agentur. Wenn du bei größeren Kampagnen Briefing, Koordination oder Paid-Social-Aussteuerung abgeben möchtest, ist Agentur-Support optional zubuchbar.',
     },
   ];
 
@@ -136,7 +190,7 @@ export default async function UGCCreatorDeutschlandPage() {
       <BreadcrumbSchema
         items={[
           { name: 'Home', url: 'https://ugc-vz.de' },
-          { name: 'Für Brands', url: 'https://ugc-vz.de/brands' },
+          { name: 'Für Marken', url: 'https://ugc-vz.de/brands' },
           { name: 'UGC Creator Deutschland', url: 'https://ugc-vz.de/brands/ugc-creator-deutschland' },
         ]}
       />
@@ -145,7 +199,7 @@ export default async function UGCCreatorDeutschlandPage() {
 
       <div className="max-w-5xl mx-auto">
         <Link href="/brands" className="text-sm text-ink-soft hover:text-ink">
-          ← UGC VZ für Brands
+          ← UGC VZ für Marken
         </Link>
 
         {/* Hero + direkte Suche */}
@@ -158,18 +212,18 @@ export default async function UGCCreatorDeutschlandPage() {
           </h1>
           <p className="text-lg sm:text-xl text-ink-soft max-w-3xl mx-auto mb-8 leading-relaxed">
             Finde authentische deutschsprachige UGC Creator für TikTok, Instagram Reels, YouTube Shorts und Meta Ads.
-            Vergleiche echte Arbeitsproben und Preisvorstellungen direkt im Pool, starte View-Kampagnen mit festem Budget-Deckel im Brand-Workspace oder frage deine Favoriten direkt an. Ohne Monatsabo.
+            Vergleiche echte Arbeitsproben und Preisvorstellungen direkt im Verzeichnis, starte View-Kampagnen mit festem Budget-Deckel im Marken-Konto oder frage deine Favoriten direkt an. Ohne Monatsabo.
           </p>
           {stats.count > 0 && (
             <ul className="mb-8 flex flex-wrap justify-center gap-2 text-xs font-semibold sm:text-sm">
-              <li className="rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-ink">{stats.count} aktive Profile im Verzeichnis</li>
+              <li className="rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-ink">{CREATOR_COUNT_LABEL} aktive Profile im Verzeichnis</li>
               {stats.price && (
                 <li className="rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-ink">
-                  Einstiegs-Median: {euro(stats.price.median)} / Video
+                  Median Preisvorstellung: {euro(stats.price.median)} / Video
                 </li>
               )}
               <li className="rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-ink">{share(stats.withPortfolio)} % mit Portfolio</li>
-              <li className="rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-ink">Brand-Workspace &amp; Live-Reporting</li>
+              <li className="rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-ink">Marken-Konto &amp; Live-Reporting</li>
             </ul>
           )}
           <div className="rounded-3xl border border-hairline bg-white p-4 text-left shadow-[0_24px_70px_rgba(35,22,47,0.08)] sm:p-8">
@@ -177,7 +231,7 @@ export default async function UGCCreatorDeutschlandPage() {
           </div>
         </section>
 
-        {/* Echte Creator-Auswahl aus dem Pool */}
+        {/* Echte Creator-Auswahl aus dem Verzeichnis */}
         {featured.length > 0 && (
           <section className="py-10" aria-labelledby="de-creators-heading">
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end mb-6">
@@ -186,7 +240,7 @@ export default async function UGCCreatorDeutschlandPage() {
                   Einblick in deutsche UGC-Creator-Profile
                 </h2>
                 <p className="mt-1 text-sm text-ink-soft">
-                  Per E-Mail erreichbare Profile mit hinterlegtem Portfolio zuerst. Für ein genaues Matching nutze die Suche oben.
+                  Profile mit hinterlegtem Portfolio zuerst. Für ein genaues Matching nutze die Suche oben.
                 </p>
               </div>
               <Link href="/brands/ugc-kosten-rechner" className="text-sm font-semibold text-geo-violet underline hover:no-underline">
@@ -221,7 +275,7 @@ export default async function UGCCreatorDeutschlandPage() {
                 <tbody className="divide-y divide-hairline text-ink-soft">
                   <tr>
                     <td className="px-4 py-3">Aktive deutschsprachige Creator-Profile</td>
-                    <td className="px-4 py-3 font-semibold text-ink">{stats.count}</td>
+                    <td className="px-4 py-3 font-semibold text-ink">{CREATOR_COUNT_LABEL}</td>
                   </tr>
                   <tr>
                     <td className="px-4 py-3">Profile mit verlinkten Arbeitsproben / Portfolio</td>
@@ -270,14 +324,14 @@ export default async function UGCCreatorDeutschlandPage() {
               <p className="font-mono text-xs font-bold uppercase tracking-wider text-geo-violet">Pay-per-View &amp; Direktkontakt</p>
               <h3 className="mt-2 text-lg font-bold text-ink">UGC VZ (ohne Monatsabo)</h3>
               <p className="mt-2 text-sm leading-6 text-ink-soft">
-                Starte im Brand-Workspace View-Kampagnen mit fester Budget-Obergrenze (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator) oder wähle Creator anhand echter Portfolios direkt aus und verhandle individuelle Ad-Pakete frei.
+                Starte im Marken-Konto View-Kampagnen mit fester Budget-Obergrenze (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator) oder wähle Creator anhand echter Portfolios direkt aus und verhandle individuelle Ad-Pakete frei.
               </p>
             </div>
             <div className="surface-card rounded-2xl p-6">
               <p className="font-mono text-xs font-bold uppercase tracking-wider text-ink-soft">Festpreis- &amp; Abo-Marktplätze</p>
               <h3 className="mt-2 text-lg font-bold text-ink">z. B. Noovid, Speekly, Influee</h3>
               <p className="mt-2 text-sm leading-6 text-ink-soft">
-                Standardisierte Bestellung mit Plattform-Abwicklung, fester Lieferzeit und integrierten Nutzungsrechten – dafür keine direkte Creator-Beziehung und je nach Anbieter Abo oder Plattform-Marge.{' '}
+                Standardisierte Bestellung mit Plattform-Abwicklung, fester Lieferzeit und integrierten Nutzungsrechten, dafür ohne direkte Creator-Beziehung und je nach Anbieter mit Abo oder Plattform-Marge.{' '}
                 <Link href="/vergleich" className="font-semibold text-geo-violet underline">
                   Zum detaillierten Vergleich →
                 </Link>

@@ -16,7 +16,7 @@ export const NICHE_EXTRAS: Record<string, NicheExtras> = {
       { title: 'Produkt ohne Vorlauf schicken', text: 'Ohne Zeit für die Anwendung gibt es keine ehrlichen Ergebnisse. Bei Pflegeprodukten ein bis zwei Wochen einplanen.' },
       { title: 'Skript bis ins Detail vorgeben', text: 'Starre Texte wirken wie Werbung. Besser: Kernbotschaft, Pflichtangaben und No-Gos nennen, den Rest dem Creator überlassen.' },
     ],
-    legal: 'Bei Kosmetik gelten Regeln für Werbeaussagen: keine Heil- oder Behandlungsversprechen, Vorher/Nachher nur mit realen, unbearbeiteten Ergebnissen. Als Werbung gekennzeichnete Beiträge müssen erkennbar sein, die Kennzeichnung liegt bei Creator und Brand gemeinsam in der Verantwortung.',
+    legal: 'Bei Kosmetik gelten Regeln für Werbeaussagen: keine Heil- oder Behandlungsversprechen, Vorher/Nachher nur mit realen, unbearbeiteten Ergebnissen. Als Werbung gekennzeichnete Beiträge müssen erkennbar sein, die Kennzeichnung liegt bei Creator und Marke gemeinsam in der Verantwortung.',
     faq: [
       { question: 'Wie lange dauert es bis zum ersten Beauty-Video?', answer: 'Nach der Zusage meist ein bis drei Wochen, je nach Versand und Testzeitraum. Ein Express-Dreh ohne Anwendung ist möglich, wirkt aber weniger glaubwürdig.' },
       { question: 'Welche Rechte brauche ich für Beauty-Videos in Anzeigen?', answer: "Üblich sind Rechte für Meta und TikTok Ads über 3 bis 12 Monate. Bei Beauty zusätzlich festhalten, ob Schnitt, Untertitel, Kürzungen und Hook-Varianten erlaubt sind und ob Vorher/Nachher-Material auch separat genutzt werden darf." },
@@ -49,13 +49,13 @@ export const NICHE_EXTRAS: Record<string, NicheExtras> = {
     legal: 'Bei Apps zählen Datenschutz und Wahrheitsgehalt: Keine Versprechen, die die App nicht hält (z. B. Verdienst- oder Sparbeträge ohne Beleg). Werbung muss erkennbar sein. Bei Fremdinhalten im Screen-Recording (Marken, Personen) auf Rechte achten.',
     faq: [
       { question: 'Brauche ich ein Skript für App-Demos?', answer: 'Ein Skript oder eine Stichpunktliste hilft sehr. Kernnutzen in den ersten Sekunden, ein Call-to-Action am Ende und eine Liste der Dinge, die nicht gesagt werden dürfen.' },
-      { question: 'Dürfen App-Videos auch im Store und auf der Website laufen?', answer: "Nur, wenn es vereinbart ist. Rechte lassen sich nach Orten staffeln: Paid Ads, App-Store-Seite, Website, Social-Kanäle der Brand. Auch festlegen, was nach einem größeren App-Update passiert, wenn das Video nicht mehr zur Oberfläche passt." },
+      { question: 'Dürfen App-Videos auch im Store und auf der Website laufen?', answer: "Nur, wenn es vereinbart ist. Rechte lassen sich nach Orten staffeln: Paid Ads, App-Store-Seite, Website, Social-Kanäle der Marke. Auch festlegen, was nach einem größeren App-Update passiert, wenn das Video nicht mehr zur Oberfläche passt." },
       { question: 'Wie viele Creator für den ersten Test?', answer: 'Drei Creator mit unterschiedlichem Stil und je einem Hook liefern genug Daten, um Gesichter und Einstiege zu vergleichen.' },
-      { question: 'Kann ich Screen-Recordings selbst liefern?', answer: 'Ja, das ist oft sinnvoll. Der Creator nimmt Stimme und Gesicht auf, die Brand liefert die Bildschirmaufnahme und Details zum Ablauf.' },
+      { question: 'Kann ich Screen-Recordings selbst liefern?', answer: 'Ja, das ist oft sinnvoll. Der Creator nimmt Stimme und Gesicht auf, die Marke liefert die Bildschirmaufnahme und Details zum Ablauf.' },
     ],
   },
   'mode-fashion': {
-    audience: 'Mode-UGC läuft stark auf Instagram und TikTok, ergänzt durch Pinterest und YouTube. Entscheidend ist, dass Größe, Körpertyp und Stil der Creatorin zur Zielgruppe passen. Für Anzeigen sind Ganzkörper-Aufnahmen bei Tageslicht und ein klar sichtbares Etikett oder Logo hilfreich, ohne dass es nach Katalog aussieht.',
+    audience: 'Mode-UGC läuft stark auf Instagram und TikTok, ergänzt durch Pinterest und YouTube. Entscheidend ist, dass Größe, Körpertyp und Stil des Creators zur Zielgruppe passen. Für Anzeigen sind Ganzkörper-Aufnahmen bei Tageslicht und ein klar sichtbares Etikett oder Logo hilfreich, ohne dass es nach Katalog aussieht.',
     mistakes: [
       { title: 'Größen und Passform vergessen', text: 'Ohne Größenangabe passt das Teil nicht, und das Video wirkt unglaubwürdig. Maße des Creators und Größentabelle vorab abgleichen.' },
       { title: 'Zu enge Style-Vorgaben', text: 'Wenn jedes Outfit vorgeschrieben ist, geht der persönliche Stil verloren. Besser eine Stilrichtung und zwei Referenzvideos.' },
@@ -74,7 +74,7 @@ export const NICHE_EXTRAS: Record<string, NicheExtras> = {
     mistakes: [
       { title: 'Produktgröße und Aufbau nicht erklärt', text: 'Bei Möbeln und Lampen entscheidet Aufbauaufwand über die Dreh-Zeit. Maße, Gewicht und Aufbauanleitung im Briefing nennen.' },
       { title: 'Versand sperriger Produkte unterschätzen', text: 'Sperrgut kostet Zeit und Geld. Rücksendung oder Behalten vorab klären.' },
-      { title: 'Raum passt nicht zur Marke', text: 'Ein skandinavisches Produkt im überladenen Wohnzimmer verliert Wirkung. Wohnstil der Creatorin vorab im Portfolio prüfen.' },
+      { title: 'Raum passt nicht zur Marke', text: 'Ein skandinavisches Produkt im überladenen Wohnzimmer verliert Wirkung. Wohnstil des Creators vorab im Portfolio prüfen.' },
     ],
     legal: 'Bei Elektro-Dekoration (Lampen, Lichterketten) gelten Sicherheitskennzeichnungen. Aussagen zu Material, Herkunft und Nachhaltigkeit müssen belegbar sein. Werbung kennzeichnen.',
     faq: [
@@ -85,7 +85,7 @@ export const NICHE_EXTRAS: Record<string, NicheExtras> = {
     ],
   },
   'mama-familie': {
-    audience: 'Mama- und Familien-Content läuft vor allem auf Instagram und TikTok, oft in kleinen Gruppen mit hoher Interaktion. Entscheidend sind Alter der Kinder und Anlass: Kita-Start, Einschulung, Babyphase oder Schwangerschaft sprechen unterschiedliche Eltern an. Viele Creatorinnen drehen bewusst ohne Kinder im Bild, was im Briefing früh geklärt werden muss.',
+    audience: 'Mama- und Familien-Content läuft vor allem auf Instagram und TikTok, oft in kleinen Gruppen mit hoher Interaktion. Entscheidend sind Alter der Kinder und Anlass: Kita-Start, Einschulung, Babyphase oder Schwangerschaft sprechen unterschiedliche Eltern an. Viele Creator drehen bewusst ohne Kinder im Bild, was im Briefing früh geklärt werden muss.',
     mistakes: [
       { title: 'Kinder im Bild voraussetzen', text: 'Viele Mama-Creator zeigen ihre Kinder nicht. Wer Kinder im Bild möchte, sollte das ausdrücklich fragen und passende Creator gezielt auswählen.' },
       { title: 'Zu kurze Fristen', text: 'Familienalltag lässt sich schlecht kurzfristig drehen. Mindestens zwei Wochen Vorlauf einplanen.' },
@@ -106,11 +106,11 @@ export const NICHE_EXTRAS: Record<string, NicheExtras> = {
       { title: 'Pflichtangaben vergessen', text: 'Bei Finanz- und Versicherungsthemen gehören Pflichtangaben und erlaubte Aussagen in die Vorgaben, nicht erst in die Korrekturschleife.' },
       { title: 'Falsche Gesichter für die Zielgruppe', text: 'Eine Kampagne für Auszubildende braucht andere Gesichter als eine für Selbstständige. Alter und Beruf vorab festlegen.' },
     ],
-    legal: 'Finanz-, Versicherungs- und Gesundheitsthemen unterliegen strengen Vorgaben zur Werbung. Skript und Aussagen sollte die Brand rechtlich prüfen lassen; Creator sprechen, was vorgegeben ist. Werbung muss gekennzeichnet sein.',
+    legal: 'Finanz-, Versicherungs- und Gesundheitsthemen unterliegen strengen Vorgaben zur Werbung. Skript und Aussagen sollte die Marke rechtlich prüfen lassen; Creator sprechen, was vorgegeben ist. Werbung muss gekennzeichnet sein.',
     faq: [
       { question: 'Wie lang sollte ein Talking-Head-Video sein?', answer: 'Meist 30 bis 45 Sekunden. Kürzere Clips (15 bis 20 Sekunden) eignen sich als Hook-Variante für Anzeigen.' },
       { question: 'Welche Rechte und Laufzeit sind bei Talking-Head-Ads üblich?', answer: "Oft 12 Monate für Meta und TikTok. Weil das Gesicht des Creators im Mittelpunkt steht, sollten Laufzeit, Plattformen und Ende der Nutzung genau festgehalten werden. Das Material darf nicht für andere Produkte oder Kampagnen weiterverwendet werden." },
-      { question: 'Wer schreibt das Skript?', answer: 'Bei erklärungsbedürftigen Themen meist die Brand, damit Aussagen und Pflichtangaben stimmen. Der Creator passt Sprache und Tonalität an.' },
+      { question: 'Wer schreibt das Skript?', answer: 'Bei erklärungsbedürftigen Themen meist die Marke, damit Aussagen und Pflichtangaben stimmen. Der Creator passt Sprache und Tonalität an.' },
       { question: 'Wie finde ich glaubwürdige Gesichter?', answer: 'Portfolio-Videos ansehen und auf Sprechweise, Ruhe und Natürlichkeit achten. Berufsnahe Creator können für bestimmte Zielgruppen besonders glaubwürdig wirken.' },
     ],
   },
@@ -169,7 +169,7 @@ export const NICHE_EXTRAS: Record<string, NicheExtras> = {
     legal: 'Für Tierfutter und -zubehör gelten Kennzeichnungs- und Sicherheitsvorgaben. Gesundheitsaussagen (z. B. „für gesundes Fell“) müssen belegbar sein, am besten zurückhaltend formulieren. Werbung muss gekennzeichnet sein.',
     faq: [
       { question: 'Brauchen Creator ein eigenes Tier?', answer: 'Ja, glaubwürdige Videos entstehen mit dem eigenen Tier. Art, Größe und Alter sollten zum Produkt passen und im Briefing stehen.' },
-      { question: 'Wem gehören die Rechte an Videos mit dem Tier des Creators?', answer: "Die Urheberrechte liegen beim Creator, die Brand erhält ein Nutzungsrecht für Zweck, Plattformen und Laufzeit. Auch das Tier erscheint im Bild: Weiterverwendung für andere Produkte oder Kanäle gesondert vereinbaren." },
+      { question: 'Wem gehören die Rechte an Videos mit dem Tier des Creators?', answer: "Die Urheberrechte liegen beim Creator, die Marke erhält ein Nutzungsrecht für Zweck, Plattformen und Laufzeit. Auch das Tier erscheint im Bild: Weiterverwendung für andere Produkte oder Kanäle gesondert vereinbaren." },
       { question: 'Wie lange dauert ein Haustier-Video?', answer: 'Länger als bei Produkten ohne Tier, weil mehrere Takes nötig sind. Das sollte bei Frist und Budget bedacht werden.' },
       { question: 'Welche Produkte eignen sich gut als UGC?', answer: 'Snacks, Spielzeug, Zubehör und Pflegeprodukte, bei denen die Reaktion des Tiers sichtbar ist. Für erklärungsbedürftige Produkte helfen kurze Erklär-Clips.' },
     ],

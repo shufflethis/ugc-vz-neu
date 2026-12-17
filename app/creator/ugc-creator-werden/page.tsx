@@ -18,12 +18,12 @@ const faqs = [
   {
     question: 'Brauche ich viele Follower, um UGC Creator zu werden?',
     answer:
-      'Nein. Bei User Generated Content bezahlt dich die Marke nicht für deine Reichweite, sondern für die Video-Produktion und die Nutzungsrechte. Ein überzeugendes Portfolio mit 3–6 Arbeitsproben zählt deutlich mehr als Followerzahlen.',
+      'Nein. Bei User Generated Content bezahlt dich die Marke nicht für deine Reichweite, sondern für die Video-Produktion und die Nutzungsrechte. Ein überzeugendes Portfolio mit 3 bis 6 Arbeitsproben zählt deutlich mehr als Followerzahlen.',
   },
   {
     question: 'Wie viel kann ich als Einsteiger pro UGC-Video verlangen?',
     answer:
-      'In Deutschland liegen Einsteiger-Honorare für ein kurzes Social-Video (15–30 Sek.) oft zwischen 120 und 300 € netto. Mit Erfahrung, Zusatz-Hooks, Rohmaterial und Paid-Ads-Nutzungsrechten steigen die Paketpreise deutlich.',
+      'In Deutschland liegen Einsteiger-Honorare für ein kurzes Social-Video (15 bis 30 Sek.) oft zwischen 120 und 300 € netto. Mit Erfahrung, Zusatz-Hooks, Rohmaterial und Paid-Ads-Nutzungsrechten steigen die Paketpreise deutlich.',
   },
   {
     question: 'Brauche ich als UGC Creator in Deutschland ein Gewerbe?',
@@ -33,7 +33,7 @@ const faqs = [
   {
     question: 'Was kostet der Eintrag bei UGC VZ für Creator?',
     answer:
-      'Für Creator ist UGC VZ dauerhaft kostenlos, ohne Bewerbungshürde, mit 0 % Gebühr auf deine Auszahlungen (bei View-Kampagnen im Workspace wie bei Direkt-Anfragen) und ohne Exklusivität.',
+      'Für Creator ist UGC VZ dauerhaft kostenlos, ohne Bewerbungshürde, mit 0 % Gebühr auf deine Auszahlungen (bei View-Kampagnen wie bei Direkt-Anfragen) und ohne Exklusivität.',
   },
 ];
 
@@ -72,7 +72,7 @@ export default async function UGCCreatorWerdenPage() {
           </p>
           <h1 className="text-4xl sm:text-5xl font-bold mb-6 text-ink">UGC Creator werden in Deutschland</h1>
           <p className="text-lg sm:text-xl text-ink-soft max-w-3xl leading-relaxed mb-8">
-            Du brauchst keine große Community, sondern starke Beispielvideos, klares Licht, guten Ton und ein auffindbares Profil. Hier siehst du die konkreten Schritte vom ersten Übungsvideo bis zur ersten bezahlten Brand-Anfrage.
+            Du brauchst keine große Community, sondern starke Beispielvideos, klares Licht, guten Ton und ein auffindbares Profil. Hier siehst du die konkreten Schritte vom ersten Übungsvideo bis zur ersten bezahlten Marken-Anfrage.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/creator#creator-form" className="inline-flex min-h-[48px] items-center bg-geo-violet hover:bg-[#053673] text-white font-semibold py-3 px-6 rounded-full">
@@ -101,10 +101,10 @@ export default async function UGCCreatorWerdenPage() {
           <h2 className="text-2xl sm:text-3xl font-bold text-ink mb-6">In 4 Schritten zu deinen ersten Aufträgen</h2>
           <div className="grid md:grid-cols-2 gap-5">
             {[
-              ['1. 3–6 starke Übungs-Videos drehen', 'Schnapp dir Produkte, die du zu Hause hast (Skincare, Kaffee, App, Haushalt). Dreh verschiedene Formate: Problem-Lösung-Ad, Unboxing, Testimonial und Voiceover – jeweils 20–45 Sekunden im 9:16-Format. Kennzeichne Übungsarbeiten transparent als Beispiel.'],
-              ['2. Öffentliches Portfolio erstellen', 'Sammle deine besten Clips auf einer öffentlich erreichbaren Seite (z. B. Canva, Notion oder eigene Domain), die Brands ohne Login öffnen können. Zeig direkt deine Nischen, Sprachen und Kontaktmöglichkeiten.'],
+              ['1. 3 bis 6 starke Übungs-Videos drehen', 'Schnapp dir Produkte, die du zu Hause hast (Skincare, Kaffee, App, Haushalt). Dreh verschiedene Formate: Problem-Lösung-Ad, Unboxing, Testimonial und Voiceover, jeweils 20 bis 45 Sekunden im 9:16-Format. Kennzeichne Übungsarbeiten transparent als Beispiel.'],
+              ['2. Öffentliches Portfolio erstellen', 'Sammle deine besten Clips auf einer öffentlich erreichbaren Seite (z. B. Canva, Notion oder eigene Domain), die Marken ohne Login öffnen können. Zeig direkt deine Nischen, Sprachen und Kontaktmöglichkeiten.'],
               ['3. Saubere Preise & Rechte festlegen', 'Trenne dein Grundhonorar für die Produktion von Zusatzleistungen wie Paid-Ads-Nutzungsrechten (3/6/12 Monate), Rohmaterial und extra Hooks. So wirkst du professionell und verschenkst keine Rechte.'],
-              ['4. Sichtbar werden – ohne Plattform-Lock-in', `Trag dich kostenlos bei UGC VZ (${CREATOR_COUNT_LABEL} Profile) ein, pflege Themen, Stadt, Formate und Preisvorstellung und halte dein Profil über /konto aktuell. Brands kontaktieren dich direkt.`],
+              ['4. Sichtbar werden ohne Plattform-Lock-in', `Trag dich kostenlos bei UGC VZ (${CREATOR_COUNT_LABEL} Profile) ein, pflege Themen, Stadt, Formate und Preisvorstellung und halte dein Profil über /konto aktuell. Marken kontaktieren dich direkt.`],
             ].map(([title, copy]) => (
               <div key={title} className="surface-card rounded-2xl p-6">
                 <h3 className="font-bold text-geo-violet mb-2">{title}</h3>
@@ -118,7 +118,7 @@ export default async function UGCCreatorWerdenPage() {
         <section className="mb-14 grid gap-4 sm:grid-cols-3">
           <Link href="/wissen/ugc-portfolio-so-ueberzeugst-du-brands-in-7-schritten" className="surface-card rounded-2xl p-5 hover:border-geo-violet transition-colors">
             <h3 className="font-bold text-geo-violet">Portfolio in 7 Schritten</h3>
-            <p className="mt-1 text-sm text-ink-soft">Welche Clips Brands wirklich sehen wollen.</p>
+            <p className="mt-1 text-sm text-ink-soft">Welche Clips Marken wirklich sehen wollen.</p>
           </Link>
           <Link href="/wissen/ugc-verdienst-wie-viel-kann-man-wirklich-verdienen" className="surface-card rounded-2xl p-5 hover:border-geo-violet transition-colors">
             <h3 className="font-bold text-geo-violet">Realistischer UGC-Verdienst</h3>
@@ -126,7 +126,7 @@ export default async function UGCCreatorWerdenPage() {
           </Link>
           <Link href="/creator/ugc-creator-jobs" className="surface-card rounded-2xl p-5 hover:border-geo-violet transition-colors">
             <h3 className="font-bold text-geo-violet">UGC Creator Jobs &amp; Aufträge</h3>
-            <p className="mt-1 text-sm text-ink-soft">Wie Brands Creator finden und was dein Profil enthalten muss.</p>
+            <p className="mt-1 text-sm text-ink-soft">Wie Marken Creator finden und was dein Profil enthalten muss.</p>
           </Link>
         </section>
 

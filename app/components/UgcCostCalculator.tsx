@@ -85,7 +85,7 @@ export default function UgcCostCalculator({ benchmarks = [], defaultNiche = 'all
     try {
       await navigator.clipboard.writeText(summaryText);
       trackUGCEvents.ctaClick('calculator_copy_summary');
-      toast.success('Budget-Übersicht kopiert – bereit für Slack, Mail oder interne Freigabe.');
+      toast.success('Budget-Übersicht kopiert, bereit für Slack, Mail oder interne Freigabe.');
     } catch {
       toast.error('Kopieren fehlgeschlagen. Bitte markiere den Text manuell.');
     }
@@ -148,14 +148,14 @@ export default function UgcCostCalculator({ benchmarks = [], defaultNiche = 'all
             Was kostet deine UGC-Kampagne realistisch?
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-soft">
-            Kalkuliere Format, Anzahl, Hooks und Nutzungsrechte – inklusive Direktvergleich zu Marktplatz-Modellen.
+            Kalkuliere Format, Anzahl, Hooks und Nutzungsrechte, inklusive Direktvergleich zu Marktplatz-Modellen.
             {activeBenchmark ? (
               <>
                 {' '}Für <strong className="text-ink">{activeNiche.label}</strong> rechnen wir mit echten Selbstangaben aus{' '}
-                <strong className="text-ink">{activeBenchmark.n} Creator-Profilen</strong> (Einstiegs-Median {euro(activeBenchmark.median)}).
+                <strong className="text-ink">{activeBenchmark.n} Creator-Profilen</strong> (Median Preisvorstellung {euro(activeBenchmark.median)}).
               </>
             ) : (
-              ' Wähle optional eine Branche für reale Daten aus dem UGC-VZ-Verzeichnis.'
+              ' Wähle optional eine Branche für reale Daten aus dem UGC VZ Verzeichnis.'
             )}
           </p>
         </div>
@@ -237,7 +237,7 @@ export default function UgcCostCalculator({ benchmarks = [], defaultNiche = 'all
               <p className="mt-1 text-xs text-ink-soft">
                 {result.bundleDiscountPct > 0
                   ? `Inkl. geschätztem Paket-Rabatt (−${result.bundleDiscountPct} %) ab ${videoCount >= 10 ? 10 : videoCount >= 5 ? 5 : 3} Videos.`
-                  : 'Ab 3 Videos geben viele Creator 5–15 % Paket-Rabatt.'}
+                  : 'Ab 3 Videos geben viele Creator 5 bis 15 % Paket-Rabatt.'}
               </p>
             </div>
 
@@ -350,7 +350,7 @@ export default function UgcCostCalculator({ benchmarks = [], defaultNiche = 'all
               {euro(result.totalMid)}
             </p>
             <p className="mt-1 text-sm text-white/70">
-              Realistische Spanne: {euro(result.totalLow)} – {euro(result.totalHigh)} · ca.{' '}
+              Realistische Spanne: {euro(result.totalLow)} bis {euro(result.totalHigh)} · ca.{' '}
               <strong className="text-white">{euro(result.perVideoMid)} / Video</strong>
             </p>
 
@@ -446,7 +446,7 @@ export default function UgcCostCalculator({ benchmarks = [], defaultNiche = 'all
                     type="text"
                     value={leadCompany}
                     onChange={(e) => setLeadCompany(e.target.value)}
-                    placeholder="Brand / Unternehmen (optional)"
+                    placeholder="Marke / Unternehmen (optional)"
                     className="w-full rounded-xl border border-hairline px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-geo-violet"
                   />
                   <button
@@ -466,16 +466,16 @@ export default function UgcCostCalculator({ benchmarks = [], defaultNiche = 'all
             <p className="font-semibold text-ink">Einordnung gegenüber anderen Modellen</p>
             <ul className="mt-2.5 space-y-2">
               <li>
-                <strong className="text-ink">UGC VZ (ohne Monatsabo):</strong> View-Kampagnen im Workspace mit festem Budget-Deckel (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator) oder direkter Creator-Kontakt für individuelle Produktionen ohne Vermittlungsprovision.
+                <strong className="text-ink">UGC VZ (ohne Monatsabo):</strong> View-Kampagnen im Marken-Konto mit festem Budget-Deckel (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator) oder direkter Creator-Kontakt für individuelle Produktionen ohne Vermittlungsprovision.
               </li>
               <li>
                 <strong className="text-ink">Abo-Marktplätze (z. B. Influee):</strong> Zusätzlich zum Honorar fallen typischerweise ~{euro(result.comparison.influeeExtraFeesEurApprox)} an (Monatsabo ab $229 + 10 % Marketplace-Fee).
               </li>
               <li>
-                <strong className="text-ink">Festpreis-Plattformen (z. B. Speekly ab {euro(result.comparison.speeklyEstimate)}, Noovid ab {euro(result.comparison.noovidEstimate)}):</strong> Günstige Einstiegs-Listenpreise für Standard-Clips, dafür Kommunikation &amp; Rechte nur über die Plattform statt direktem Creator-Pool.
+                <strong className="text-ink">Festpreis-Plattformen (z. B. Speekly ab {euro(result.comparison.speeklyEstimate)}, Noovid ab {euro(result.comparison.noovidEstimate)}):</strong> Günstige Einstiegs-Listenpreise für Standard-Clips, dafür Kommunikation &amp; Rechte nur über die Plattform statt direktem Creator-Verzeichnis.
               </li>
               <li>
-                <strong className="text-ink">Pay-per-View-Vergleich (z. B. Contentmarkt):</strong> Bei 3,50 € TKP entspräche {euro(result.totalMid)} Budget rund{' '}
+                <strong className="text-ink">View-Vergleich (z. B. Contentmarkt):</strong> Bei 3,50 € pro 1.000 Views entspräche {euro(result.totalMid)} Budget rund{' '}
                 <strong className="text-ink">{result.comparison.tkpEstimatedViewsAt350.toLocaleString('de-DE')} organischen Views</strong> (reine Rechengröße, keine Garantie).
               </li>
             </ul>

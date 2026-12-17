@@ -60,10 +60,10 @@ const TARGET_PLATFORM_LABELS: Record<string, string> = {
 };
 
 const COMP_MODEL_BADGE: Record<string, string> = {
-  tkp: 'Pay-per-View (TKP)',
-  fixed: 'Pay-per-Video (Fixpreis)',
+  tkp: 'Preis pro 1.000 Views',
+  fixed: 'Einzelvideo zum Festpreis',
   retainer: 'Core-Creator Retainer (Monatlich)',
-  hybrid: 'Hybrid (Fixpreis + TKP)',
+  hybrid: 'Hybrid (Fixpreis + Views)',
   affiliate: 'Affiliate / Kickback',
   barter: 'Produkt / Barter',
 };
@@ -289,7 +289,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
       <div className="mx-auto max-w-6xl space-y-8">
         <div>
           <Link href="/brand" className="text-sm font-medium text-[#5C6470] hover:text-[#06458F]">
-            ← Zurück zum Brand-Workspace
+            ← Zurück zum Marken-Konto
           </Link>
           <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -302,7 +302,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                   {COMP_MODEL_BADGE[campaign.compensationModel] || campaign.compensationModel}
                 </span>
                 <span className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-[#5C6470]">
-                  {campaign.visibility === 'open' ? 'Offen für 750+ Creator' : 'Nur Direkteinladung'}
+                  {campaign.visibility === 'open' ? 'Offen für 800+ Creator' : 'Nur Direkteinladung'}
                 </span>
                 {campaign.requiresHighRiskBilling && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#F2072A]/10 px-2.5 py-0.5 text-[#D10523]">
@@ -565,7 +565,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-[#5C6470]">
-                Eingeladene Creator &amp; Bewerbungen aus dem UGC VZ Pool. Alle Status-Updates, Videofreigaben und Auszahlungen laufen direkt über das Portal.
+                Eingeladene Creator &amp; Bewerbungen aus dem UGC VZ Verzeichnis. Alle Status-Updates, Videofreigaben und Auszahlungen laufen direkt über dein Marken-Konto.
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 <button

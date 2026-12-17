@@ -19,7 +19,7 @@ export const FAQ_GROUPS: FaqTabGroup[] = [
       {
         question: 'Welche Beiträge und Views werden bezahlt?',
         answer:
-          'Gezählt werden nur Beiträge, die deinen Brief erfüllen und bis zum Kampagnenende online bleiben. Die Views übernehmen wir von der Plattform und rechnen in vollen 1.000er-Schritten ab.',
+          'Gezählt werden nur Beiträge, die deinem Briefing entsprechen und bis zum Kampagnenende online bleiben. Die Views übernehmen wir von der Plattform und rechnen in vollen 1.000er-Schritten ab.',
       },
       {
         question: 'Kann ich auch Produktvideos ohne Posting beauftragen?',
@@ -40,7 +40,7 @@ export const FAQ_GROUPS: FaqTabGroup[] = [
       {
         question: 'Wann bekomme ich als Creator mein Geld?',
         answer:
-          'Sobald dein eingereichter Beitrag gegen den Brief geprüft wurde, zählen deine Views bis zum Kampagnenende. Nach Abschluss wird dein Guthaben ohne Abzug an dich ausgezahlt. Creator zahlen 0 % Plattformgebühr.',
+          'Sobald dein eingereichter Beitrag gegen dein Briefing geprüft wurde, zählen deine Views bis zum Kampagnenende. Nach Abschluss wird dein Guthaben ohne Abzug an dich ausgezahlt. Creator zahlen 0 % Plattformgebühr.',
       },
       {
         question: 'Muss ich Werbung kennzeichnen?',
@@ -87,7 +87,7 @@ export const FAQ_GROUPS: FaqTabGroup[] = [
       {
         question: 'Warum brauche ich ein Konto zum Starten von Kampagnen?',
         answer:
-          'Den Creator-Pool kannst du als Vorschau direkt testen. Für Briefings, Einladungen und geprüfte Abrechnungen schützt der Login per 6-stelligem E-Mail-Code Creator vor Spam und hält deine Reports zusammen.',
+          'Das Creator-Verzeichnis kannst du ohne Login direkt testen. Für Briefings, Einladungen und geprüfte Abrechnungen schützt der Login per 6-stelligem E-Mail-Code Creator vor Spam und hält deine Reports zusammen.',
       },
       {
         question: 'Was macht die KI bei der Suche und bei Profilen?',

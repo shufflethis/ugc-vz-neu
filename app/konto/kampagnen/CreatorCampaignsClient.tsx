@@ -42,10 +42,10 @@ const SUBMISSION_STATUS_LABEL: Record<SubmissionStatus, { label: string; classNa
 };
 
 const COMP_MODEL_LABEL: Record<CreatorCampaignItem['compensationModel'], string> = {
-  fixed: 'Pay-per-Video (Fixpreis)',
-  tkp: 'Pay-per-View (TKP)',
+  fixed: 'Einzelvideo zum Festpreis',
+  tkp: 'Preis pro 1.000 Views',
   retainer: 'Core-Creator Retainer (Monatlich)',
-  hybrid: 'Hybrid (Fixpreis + TKP)',
+  hybrid: 'Hybrid (Fixpreis + Views)',
   affiliate: 'Affiliate / Kickback',
   barter: 'Produkt / Barter',
 };
@@ -149,10 +149,10 @@ export default function CreatorCampaignsClient({
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#06458F]">Creator-Workspace</p>
-            <h1 className="mt-1 text-3xl font-bold sm:text-4xl">Brand-Kampagnen &amp; Ausschreibungen</h1>
+            <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#06458F]">Creator-Bereich</p>
+            <h1 className="mt-1 text-3xl font-bold sm:text-4xl">Marken-Kampagnen &amp; Ausschreibungen</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[#5C6470]">
-              Verdiene mit <strong>1-Off Einzelvideos (Festpreis)</strong>, <strong>Pay-per-View (TKP)</strong>, <strong>Affiliate-Kickbacks</strong> oder einem <strong>Monats-Retainer</strong> (dauerhafte, planbare Einnahmen wie ein fester externer Dienstleister). Immer <strong>0 % Gebühr</strong> für dich und direkte Auszahlung über dein UGC VZ Konto.
+              Verdiene mit <strong>Einzelvideos zum Festpreis</strong>, <strong>Vergütung pro 1.000 Views</strong>, <strong>Affiliate-Kickbacks</strong> oder einem <strong>Monats-Retainer</strong> (dauerhafte, planbare Einnahmen wie ein fester externer Dienstleister). Immer <strong>0 % Gebühr</strong> für dich und direkte Auszahlung über dein UGC VZ Konto.
             </p>
           </div>
           <Link
@@ -484,7 +484,7 @@ function CampaignCard({
       setAuthenticityConfirmed(false);
       setContainsAiElements(false);
       setAiDisclosureNote('');
-      await onUpdated(`Clip für „${item.title}“ eingereicht und im Brand-Portal zur Freigabe sichtbar!`);
+      await onUpdated(`Clip für „${item.title}“ eingereicht und im Marken-Konto zur Freigabe sichtbar!`);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Clip konnte nicht eingereicht werden.');
     } finally {

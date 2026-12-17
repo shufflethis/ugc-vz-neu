@@ -19,7 +19,7 @@ const CORE_BRAND_LINKS = [
   { href: '/brands', label: 'UGC VZ für Marken' },
   { href: '/b2b', label: 'B2B LinkedIn Creator' },
   { href: '/preise', label: 'Preise & Konditionen' },
-  { href: '/brands/ugc-creator-finden', label: 'Creator-Pool durchsuchen' },
+  { href: '/brands/ugc-creator-finden', label: 'Creator-Verzeichnis durchsuchen' },
   { href: '/brands/ugc-kosten-rechner', label: 'UGC Kosten Rechner' },
   { href: '/brands/ugc-creator-preise', label: 'UGC Creator Preise in DACH' },
   { href: '/brands/ugc-vertrag-vorlage', label: 'UGC Vertragsvorlage & Generator' },

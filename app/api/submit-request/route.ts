@@ -807,21 +807,21 @@ export async function POST(req: Request) {
     };
 
     if (clientInfo.website) {
-      return reject('Invalid request', 'Die Anfrage konnte nicht verarbeitet werden. Bitte laden Sie die Seite neu und versuchen Sie es erneut.');
+      return reject('Invalid request', 'Die Anfrage konnte nicht verarbeitet werden. Bitte lade die Seite neu und versuche es erneut.');
     }
 
     if (!clientInfo.name) {
-      return reject('Name is required', 'Bitte geben Sie Ihren Namen ein.');
+      return reject('Name is required', 'Bitte gib deinen Namen ein.');
     }
 
     if (!emailRegex.test(clientInfo.email)) {
-      return reject('Invalid email format', 'Bitte geben Sie eine gültige E-Mail-Adresse ein.');
+      return reject('Invalid email format', 'Bitte gib eine gültige E-Mail-Adresse ein.');
     }
 
     if (kind === 'creator_match' && (creatorIds.length === 0 || creatorIds.length > MAX_CREATORS_PER_REQUEST)) {
       return reject(
         `Select between 1 and ${MAX_CREATORS_PER_REQUEST} creators`,
-        `Bitte wählen Sie zwischen 1 und ${MAX_CREATORS_PER_REQUEST} Creator pro Anfrage aus (aktuell: ${creatorIds.length}).`,
+        `Bitte wähle zwischen 1 und ${MAX_CREATORS_PER_REQUEST} Creator pro Anfrage aus (aktuell: ${creatorIds.length}).`,
       );
     }
 

@@ -23,22 +23,22 @@ const DETAILS: NicheDetails[] = [
   {
     slug: 'beauty',
     h1: 'UGC Creator für Beauty & Hautpflege finden',
-    title: 'UGC Creator für Beauty Brands finden',
-    description: 'Beauty UGC Creator finden: Produktdemo, Routine, Testimonial oder Social Ad für Kosmetik-, Pflege- und Beauty-Marken. Kostenlos, mit Preisen und Portfolio.',
-    intro: 'Beauty-UGC überzeugt, wenn Anwendung, Hautgefühl und Ergebnis glaubwürdig gezeigt werden – ohne Studio-Look. Entscheidend sind Hauttyp, Routine und ehrliche Details.',
+    title: 'UGC Creator für Beauty-Marken finden',
+    description: 'Beauty UGC Creator finden: Produktdemo, Routine, Testimonial oder Social Ad für Kosmetik-, Pflege- und Beauty-Marken. Mit Preisen und Portfolio.',
+    intro: 'Beauty-UGC überzeugt, wenn Anwendung, Hautgefühl und Ergebnis glaubwürdig gezeigt werden, ohne Studio-Look. Entscheidend sind Hauttyp, Routine und ehrliche Details.',
     match: { text: /beauty|kosmetik|skincare|hautpflege|pflege|make-?up|schmink|haare|haircare|nagel|parf/ },
     ideas: [
       { title: 'Routine statt Werbespot', text: 'Morgen- oder Abendroutine, in der das Produkt natürlich vorkommt („Get ready with me“).' },
       { title: 'Vorher/Nachher & Zeitraum-Test', text: '14 oder 30 Tage Anwendung, Fortschritt in kurzen Clips, ehrliches Fazit.' },
-      { title: 'Unboxing mit erster Anwendung', text: 'Verpackung, Konsistenz, Duft und erster Eindruck – gut als Hook für Paid Ads.' },
+      { title: 'Unboxing mit erster Anwendung', text: 'Verpackung, Konsistenz, Duft und erster Eindruck als Hook für Paid Ads.' },
       { title: 'Testimonial: Warum ich gewechselt habe', text: 'Problem, bisherige Lösung, Wechselgrund. Starke Einwandbehandlung (Preis, empfindliche Haut).' },
-      { title: 'Hook-Varianten parallel testen', text: 'Gleiche Botschaft, drei Einstiege, mehrere Creator – schnell sehen, was performt.' },
+      { title: 'Hook-Varianten parallel testen', text: 'Gleiche Botschaft, drei Einstiege, mehrere Creator: So siehst du schnell, was performt.' },
     ],
     tips: [
       'Hauttyp, Alter und Zielgruppe der gewünschten Creator nennen.',
       'Muster früh versenden und Versandzeit einplanen.',
       'Nutzungsrechte und Laufzeit für Paid Ads vorab klären.',
-      'Keine Heilversprechen im Skript – Kosmetik darf nicht heilen oder behandeln.',
+      'Keine Heilversprechen im Skript: Kosmetik darf nicht heilen oder behandeln.',
     ],
     faq: [
       { question: 'Brauchen Beauty-Creator Produktmuster?', answer: 'Ja. Für glaubwürdige Anwendungsvideos sollte das Produkt vor dem Dreh beim Creator sein. Versandzeit und Größe der Muster gehören ins Briefing.' },
@@ -54,7 +54,7 @@ const DETAILS: NicheDetails[] = [
     intro: 'Food-UGC verkauft über Appetit und Alltagstauglichkeit: ein Rezept, ein Moment, ein erster Biss. Creator zeigen, wie ein Produkt wirklich verwendet wird.',
     match: { text: /food|essen|koch|rezept|backen|ernährung|trinken|getränk|kulinar|restaurant|café|cafe/ },
     ideas: [
-      { title: 'Rezeptvideo mit Produkt', text: 'Ein einfaches Rezept, in dem das Produkt die Hauptrolle spielt – 20 bis 40 Sekunden.' },
+      { title: 'Rezeptvideo mit Produkt', text: 'Ein einfaches Rezept, in dem das Produkt die Hauptrolle spielt (20 bis 40 Sekunden).' },
       { title: 'Taste Test & erste Reaktion', text: 'Unverstellte Reaktion beim ersten Probieren, ideal als Hook.' },
       { title: '„3 Wege, X zu verwenden“', text: 'Drei schnelle Ideen aus dem Alltag, gut teilbar und speicherbar.' },
       { title: 'Probierbox / Unboxing', text: 'Mehrere Sorten oder ein Set, Geschmack und Verpackung im Überblick.' },
@@ -63,7 +63,7 @@ const DETAILS: NicheDetails[] = [
     tips: [
       'Zutaten und Allergene angeben, besonders bei Nahrungsergänzung und Getränken.',
       'Produkt frisch und rechtzeitig senden, Haltbarkeit beachten.',
-      'Bei Ware gegen Content den Aufwand fürs Kochen und Filmen bedenken – Menge oder Budget entsprechend wählen.',
+      'Bei Ware gegen Content den Aufwand fürs Kochen und Filmen bedenken: Menge oder Budget entsprechend wählen.',
       'Gesundheitsbezogene Aussagen vorab prüfen (Health-Claims-Verordnung).',
     ],
     faq: [
@@ -77,7 +77,7 @@ const DETAILS: NicheDetails[] = [
     h1: 'UGC Creator für App-Demos & Tech-Produkte finden',
     title: 'UGC Creator für App-Demos finden',
     description: 'UGC Creator für App-Demos und Tech-Produkte finden: Screen-Recording, Erklärvideo und Testimonial für TikTok und Reels. Kostenlos, mit Preisen.',
-    intro: 'App-UGC zeigt in Sekunden, welches Problem gelöst wird. Gute Videos kombinieren Screen-Recording, Stimme und einen klaren Nutzen – nicht den Feature-Katalog.',
+    intro: 'App-UGC zeigt in Sekunden, welches Problem gelöst wird. Gute Videos kombinieren Screen-Recording, Stimme und einen klaren Nutzen, statt den Feature-Katalog vorzulesen.',
     match: { text: /\bapps?\b|software|tech|saas|gadget|digital|gaming|\btools?\b/ },
     ideas: [
       { title: 'Screen-Recording mit Voiceover', text: 'Drei Schritte vom Problem zur Lösung, der Creator erklärt, was er tut.' },
@@ -106,10 +106,10 @@ const DETAILS: NicheDetails[] = [
     intro: 'Mode-UGC lebt von Passform, Styling und Alltagstauglichkeit. Creator zeigen ein Teil in mehreren Looks und beantworten die Fragen, die Käufer wirklich haben.',
     match: { text: /mode|fashion|outfit|kleidung|schmuck|accessoire|streetwear|styling|(?<!life)style\b/ },
     ideas: [
-      { title: 'Ein Teil, drei Looks', text: 'Dasselbe Stück in drei Kombinationen – zeigt Vielseitigkeit.' },
+      { title: 'Ein Teil, drei Looks', text: 'Dasselbe Stück in drei Kombinationen zeigt Vielseitigkeit.' },
       { title: 'Try-on & Passform', text: 'Größe, Schnitt und Material am Körper, ehrliche Einschätzung.' },
       { title: 'Unboxing & erster Eindruck', text: 'Verpackung, Qualität, erster Wow-Moment.' },
-      { title: 'Outfit-Check für Anlässe', text: 'Büro, Wochenende, Event – ein Produkt, mehrere Situationen.' },
+      { title: 'Outfit-Check für Anlässe', text: 'Büro, Wochenende, Event: ein Produkt, mehrere Situationen.' },
       { title: 'Geschenkidee', text: 'Das Teil als Gift-Guide-Content, saisonal planbar.' },
     ],
     tips: [
@@ -129,14 +129,14 @@ const DETAILS: NicheDetails[] = [
     h1: 'UGC Creator für Home & Interior finden',
     title: 'UGC Creator für Home & Interior finden',
     description: 'Interior UGC Creator finden: Unboxing, Room-Makeover und Wohnstyling für Möbel-, Deko- und Haushaltsmarken. Kostenlos, mit Preisen und Portfolio.',
-    intro: 'Interior-UGC verkauft Atmosphäre. Entscheidend ist, wie das Produkt im echten Zuhause wirkt – Licht, Größe, Stimmung und Aufbau.',
+    intro: 'Interior-UGC verkauft Atmosphäre. Entscheidend ist, wie das Produkt im echten Zuhause wirkt: Licht, Größe, Stimmung und Aufbau.',
     match: { text: /interior|wohn|deko|einricht|möbel|haushalt|garten|living|\bhome\b/ },
     ideas: [
-      { title: 'Unboxing & Aufbau', text: 'Auspacken, Aufbau, erster Platz im Raum – inklusive ehrlicher Details.' },
+      { title: 'Unboxing & Aufbau', text: 'Auspacken, Aufbau, erster Platz im Raum, inklusive ehrlicher Details.' },
       { title: 'Room-Makeover', text: 'Vorher/Nachher mit dem Produkt als Veränderung des Raums.' },
       { title: 'Abendstimmung', text: 'Licht, Lampen und Textilien in Szene gesetzt, ideal für Herbst und Winter.' },
       { title: 'Alltagsnutzung', text: 'Das Produkt im täglichen Gebrauch statt nur als Deko.' },
-      { title: 'Styling-Tipps', text: '„So kombiniere ich X“ – nützlich und speicherbar.' },
+      { title: 'Styling-Tipps', text: '„So kombiniere ich X“: nützlich und speicherbar.' },
     ],
     tips: [
       'Größe, Gewicht und Aufbauaufwand des Produkts nennen, besonders bei Möbeln.',
@@ -146,7 +146,7 @@ const DETAILS: NicheDetails[] = [
     ],
     faq: [
       { question: 'Welche Creator eignen sich für Interior-Produkte?', answer: 'Creator mit Fokus auf Wohnen und Deko, die ein passendes Zuhause zeigen. Der Stil des Raums sollte zur Marke passen.' },
-      { question: 'Wer trägt die Kosten für sperrige Produkte?', answer: 'Üblicherweise sendet die Brand das Produkt kostenlos. Rücksendung oder Behalten sollte vorab geklärt sein.' },
+      { question: 'Wer trägt die Kosten für sperrige Produkte?', answer: 'Üblicherweise sendet die Marke das Produkt kostenlos. Rücksendung oder Behalten sollte vorab geklärt sein.' },
     ],
     related: ['mama-familie', 'food', 'beauty'],
   },
@@ -184,20 +184,20 @@ const DETAILS: NicheDetails[] = [
     intro: 'Bei erklärungsbedürftigen Themen zählt Glaubwürdigkeit. Talking-Head-Videos mit gestelltem Skript wirken, wenn Gesicht und Tonalität zur Zielgruppe passen.',
     match: { text: /finanz|versicher|business|b2b|karriere|bildung|beruf|geld|invest|steuer|immobil|coaching/ },
     ideas: [
-      { title: 'Talking-Head, 30 bis 45 Sekunden', text: 'Ein Gesicht, ein Gedanke, klarer Call-to-Action – nach vorgegebenem Skript.' },
+      { title: 'Talking-Head, 30 bis 45 Sekunden', text: 'Ein Gesicht, ein Gedanke, klarer Call-to-Action nach vorgegebenem Skript.' },
       { title: '„3 Fehler bei X“', text: 'Kurzer Erklär-Hook mit Nutzen, gut für Anzeigen.' },
       { title: 'Frage-Antwort-Format', text: 'Häufige Kundenfrage beantworten, in der Tonalität der Zielgruppe.' },
       { title: 'Erfahrungsbericht', text: 'Persönliche Geschichte mit klarer Einordnung, ohne Heilsversprechen.' },
       { title: 'Berufsbezogene Gesichter', text: 'Handwerk, Pflege, Büro: Creator, die die Zielgruppe glaubhaft repräsentieren.' },
     ],
     tips: [
-      'Skript und Pflichtangaben von der Brand stellen lassen, Werbe- und Finanzrecht beachten.',
+      'Skript und Pflichtangaben von der Marke stellen lassen, Werbe- und Finanzrecht beachten.',
       'Alter, Beruf und Tonalität der gewünschten Gesichter beschreiben.',
-      'Reichweite ist hier zweitrangig – Glaubwürdigkeit und Sprechweise entscheiden.',
+      'Reichweite ist hier zweitrangig: Glaubwürdigkeit und Sprechweise entscheiden.',
       'Nutzungsrechte für Paid Ads (z. B. 12 Monate Meta und TikTok) von Anfang an nennen.',
     ],
     faq: [
-      { question: 'Dürfen Creator Finanzprodukte bewerben?', answer: 'Ja, aber Aussagen und Pflichtangaben liegen in der Verantwortung der Brand. Ein geprüftes Skript schützt beide Seiten.' },
+      { question: 'Dürfen Creator Finanzprodukte bewerben?', answer: 'Ja, aber Aussagen und Pflichtangaben liegen in der Verantwortung der Marke. Ein geprüftes Skript schützt beide Seiten.' },
       { question: 'Welche Creator eignen sich für Talking-Head-Ads?', answer: 'Creator mit klarer Sprechweise und Erfahrung im Video, nicht zwingend große Reichweite. Portfolio-Beispiele helfen bei der Auswahl.' },
     ],
     related: ['app-demo', 'fitness-wellness', 'maenner-grooming'],
@@ -212,7 +212,7 @@ const DETAILS: NicheDetails[] = [
     ideas: [
       { title: 'Workout mit Produkt', text: 'Das Produkt im Training, ob Equipment, Kleidung oder Shake.' },
       { title: '30-Tage-Challenge', text: 'Serie mit Zwischenstand und Fazit statt Einzelvideo.' },
-      { title: 'Ernährung & Supplements', text: 'Einnahme im Alltag, Geschmack, Handhabung – ohne Wirkversprechen.' },
+      { title: 'Ernährung & Supplements', text: 'Einnahme im Alltag, Geschmack, Handhabung, ohne Wirkversprechen.' },
       { title: 'Morning- und Wellness-Routine', text: 'Das Produkt als fester Teil eines gesunden Alltags.' },
       { title: 'Equipment-Test', text: 'Ehrliche Einschätzung zu Qualität, Komfort und Preis.' },
     ],
@@ -263,7 +263,7 @@ const DETAILS: NicheDetails[] = [
     match: { text: /reise|travel|outdoor|camping|wander|urlaub|natur|vanlife|abenteuer|adventure/ },
     ideas: [
       { title: 'Packliste & Gear-Test', text: 'Das Produkt im Rucksack und im Einsatz, mit ehrlicher Einschätzung.' },
-      { title: 'Camping-Setup am Morgen', text: 'Kaffee, Zelt, Sonnenaufgang – das Produkt als Teil der Szene.' },
+      { title: 'Camping-Setup am Morgen', text: 'Kaffee, Zelt, Sonnenaufgang: das Produkt als Teil der Szene.' },
       { title: 'Wetter- und Haltbarkeitstest', text: 'Wie hält sich das Produkt bei Regen, Kälte, Dreck?' },
       { title: 'Unterwegs-Hack', text: 'Ein nützlicher Trick mit dem Produkt, kurz und speicherbar.' },
       { title: 'Reise-Vlog mit Integration', text: 'Produkt natürlich in einen Reisetag eingebettet.' },

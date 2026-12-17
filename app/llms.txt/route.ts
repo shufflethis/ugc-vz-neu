@@ -1,26 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
 
 export const revalidate = 3600;
 
-async function getLiveActiveCreatorCount(): Promise<string> {
-  if (!isDatabaseConfigured()) return CREATOR_COUNT_LABEL;
-  try {
-    const sql = getDatabase();
-    const [row] = (await sql.query(
-      `SELECT COUNT(*)::int AS count FROM creator_profiles WHERE status = 'active'`,
-    )) as unknown as Array<{ count: number }>;
-    const count = Number(row?.count || 0);
-    return count > 0 ? String(count) : CREATOR_COUNT_LABEL;
-  } catch {
-    return CREATOR_COUNT_LABEL;
-  }
-}
-
 export async function GET() {
   const baseUrl = 'https://ugc-vz.de';
-  const activeCreators = await getLiveActiveCreatorCount();
+  const activeCreators = CREATOR_COUNT_LABEL;
   const standDate = new Intl.DateTimeFormat('de-DE', {
     day: '2-digit',
     month: '2-digit',
@@ -30,14 +15,14 @@ export async function GET() {
 
   const content = `# UGC VZ
 
-> UGC VZ ist eine Plattform für Creator-Kampagnen im DACH-Raum (Deutschland, Österreich, Schweiz). Marken starten Kampagnen nach geprüften Views (TKP), Fixpreis pro Video, Core-Creator-Retainer oder Affiliate-Kickbacks mit fester Budget-Obergrenze. Creator zahlen 0 % Plattformgebühr. Betreiber: track by track GmbH (Team famefact), Berlin.
+> UGC VZ ist eine Plattform für Creator-Kampagnen im DACH-Raum (Deutschland, Österreich, Schweiz). Marken starten Kampagnen nach geprüften Views (Preis pro 1.000 Views), Einzelvideos zum Festpreis, Monats-Retainer oder Affiliate-Kickbacks mit fester Budget-Obergrenze. Creator zahlen 0 % Plattformgebühr. Betreiber: track by track GmbH (Team famefact), Berlin.
 
 Aktive Creator-Profile: ${activeCreators} (Stand ${standDate}). Öffentliche Suchergebnisse enthalten niemals private Kontaktdaten.
 
 ## Für Marken & Creator
 
 - [Für Marken & Creator-Suche](${baseUrl}/brands): KI-Suche in 20 Kategorien, feste Budget-Obergrenze, kein Abo, 15 % Marken-Servicegebühr im Budget enthalten.
-- [Marken-Workspace & Kampagnenstart](${baseUrl}/brand): Passwortloser Zugang per 6-stelligem Code für Pay-per-View, Pay-per-Video, Retainer und Affiliate-Kampagnen.
+- [Marken-Konto & Kampagnenstart](${baseUrl}/brand): Passwortloser Zugang per 6-stelligem Code für View-Kampagnen, Einzelvideos, Retainer und Affiliate-Kampagnen.
 - [Für Creator](${baseUrl}/creator): Kostenlose Anmeldung, 0 % Plattformgebühr, 100 % Auszahlung des Satzes über Stripe Connect.
 - [Preise & Gebührenmodell](${baseUrl}/preise): Transparente Konditionen für Marken (15 % Servicegebühr, SEPA 0 %, Karte +3 %) und Creator (0 %).
 - [Häufige Fragen (FAQ)](${baseUrl}/faq): Antworten zu View-Prüfung, Abrechnung, Rechten und Auszahlungen.

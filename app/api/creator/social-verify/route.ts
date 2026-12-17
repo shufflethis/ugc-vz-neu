@@ -140,7 +140,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Die öffentliche Profilseite konnte gerade nicht automatisch abgerufen werden (Plattform-Schutz). Dein Code bleibt gespeichert – versuche es gleich erneut oder schreib uns kurz an hi@ugc-vz.de.',
+          error: 'Die öffentliche Profilseite konnte gerade nicht automatisch abgerufen werden (Plattform-Schutz). Dein Code bleibt gespeichert. Versuche es gleich erneut oder schreib uns kurz an hi@ugc-vz.de.',
         },
         { status: 502 },
       );

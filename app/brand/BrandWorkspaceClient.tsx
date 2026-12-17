@@ -27,7 +27,7 @@ const labelClass = 'mb-1.5 block text-sm font-medium text-[#202124]';
 
 const MODEL_LABELS: Record<CompensationModel, string> = {
   fixed: 'Fixpreis pro Video',
-  tkp: 'Pay-per-View (TKP)',
+  tkp: 'Preis pro 1.000 Views',
   hybrid: 'Hybrid (Fix + Views)',
   affiliate: 'Affiliate / Kickback',
   retainer: 'Core-Creator Retainer',
@@ -205,8 +205,8 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
         <div className="rounded-[20px] border border-[#DCE2EA] bg-white p-6 shadow-[0_1px_2px_rgba(18,18,18,.06),0_8px_24px_rgba(18,18,18,.06)] sm:p-8">
           {hasSavedBrief && (
             <div className="mb-5 rounded-xl border border-[#06458F]/15 bg-[#F5F7FA] px-4 py-3 text-xs leading-5 text-[#202124]">
-              <span className="inline-block rounded bg-[#EBF2FA] px-1.5 py-0.5 font-bold">Brief gespeichert</span>{' '}
-              Deine Angaben aus dem 60-Sekunden-Brief werden nach der Anmeldung automatisch im Kampagnen-Builder vorausgefüllt.
+              <span className="inline-block rounded bg-[#EBF2FA] px-1.5 py-0.5 font-bold">Kampagne gespeichert</span>{' '}
+              Deine Angaben aus dem 60-Sekunden-Schnellstart werden nach der Anmeldung automatisch im Kampagnen-Builder vorausgefüllt.
             </div>
           )}
           {!sent && (
@@ -551,7 +551,7 @@ function BrandDashboard({
         {/* Kopf */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-6">
           <div>
-            <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-geo-violet">Brand-Workspace</p>
+            <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-geo-violet">Marken-Konto</p>
             <h1 className="mt-1 text-3xl font-bold text-ink sm:text-4xl">
               {brand.companyName || brand.contactName || 'Dein Kampagnen-Cockpit'}
             </h1>
@@ -600,7 +600,7 @@ function BrandDashboard({
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">
-                    Creator-Suche im Brand-Workspace
+                    Creator-Suche im Marken-Konto
                   </p>
                   <h2 id="workspace-search-title" className="mt-1 text-xl font-bold text-[#202124]">
                     Passende Creator finden &amp; direkt einladen
@@ -631,7 +631,7 @@ function BrandDashboard({
                     href="/brands/ugc-creator-finden"
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#06458F] hover:border-[#06458F]"
                   >
-                    <span>Pool-Seite öffnen</span>
+                    <span>Creator-Verzeichnis öffnen</span>
                     <ExternalLink size={12} aria-hidden="true" />
                   </Link>
                 </div>

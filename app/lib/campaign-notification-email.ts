@@ -176,14 +176,14 @@ export function buildBrandApplicationNotification({
   return {
     subject: `Neue Bewerbung für „${campaignTitle}“: ${creatorName}`,
     html: emailShell({
-      preheader: `${creatorName} hat sich auf deine Kampagne beworben. Im Brand-Workspace ansehen.`,
+      preheader: `${creatorName} hat sich auf deine Kampagne beworben. Im Marken-Konto ansehen.`,
       eyebrow: 'Neue Bewerbung',
       title: 'Neuer Creator im Funnel',
       headerTagline: 'Marken-Konto',
       children: body,
       footerNote: 'Du erhältst diese Benachrichtigung zu deiner aktiven Kampagne im UGC VZ Marken-Konto.',
     }),
-    text: `Hallo ${firstName},\n\n${creatorName} hat sich auf "${campaignTitle}" beworben.${proposedFeeEur ? ` Honorarvorschlag: ${proposedFeeEur} €.` : ''}\n\nIm Brand-Workspace prüfen:\n${campaignUrl}\n\nUGC VZ · track by track GmbH · Berlin`,
+    text: `Hallo ${firstName},\n\n${creatorName} hat sich auf "${campaignTitle}" beworben.${proposedFeeEur ? ` Honorarvorschlag: ${proposedFeeEur} €.` : ''}\n\nIm Marken-Konto prüfen:\n${campaignUrl}\n\nUGC VZ · track by track GmbH · Berlin`,
   };
 }
 
@@ -214,7 +214,7 @@ export function buildBrandSubmissionNotification({
       </p>
       <div style="margin:20px 0;padding:16px 18px;border-radius:12px;background:#F5F7FA;border:1px solid #DCE2EA;font-size:14px;line-height:22px;">
         <div><strong>Beitrag:</strong> ${e(submissionTitle)} (${e(platform.toUpperCase())})</div>
-        <div style="margin-top:6px;color:#5C6470;">Prüfe den Clip im Workspace gegen deine Briefing-Checkliste, gib ihn frei oder frage eine kurze Korrektur an.</div>
+        <div style="margin-top:6px;color:#5C6470;">Prüfe den Clip in deinem Marken-Konto gegen deine Kampagnen-Checkliste, gib ihn frei oder frage eine kurze Korrektur an.</div>
       </div>
       <table role="presentation" cellspacing="0" cellpadding="0" style="margin:22px 0;">
         <tr>
@@ -229,14 +229,14 @@ export function buildBrandSubmissionNotification({
   return {
     subject: `Neuer Beitrag eingereicht: ${creatorName} (${campaignTitle})`,
     html: emailShell({
-      preheader: `${creatorName} hat einen Clip eingereicht. Jetzt im Brand-Workspace prüfen.`,
+      preheader: `${creatorName} hat einen Clip eingereicht. Jetzt im Marken-Konto prüfen.`,
       eyebrow: 'Beitrag eingereicht',
       title: 'Neuer Content wartet auf Prüfung',
       headerTagline: 'Marken-Konto',
       children: body,
       footerNote: 'Status-Meldung zu deiner aktiven Kampagne im UGC VZ Marken-Konto.',
     }),
-    text: `Hallo ${firstName},\n\n${creatorName} hat einen Beitrag für "${campaignTitle}" eingereicht (${submissionTitle}).\n\nIm Brand-Workspace prüfen & freigeben:\n${campaignUrl}\n\nUGC VZ · track by track GmbH · Berlin`,
+    text: `Hallo ${firstName},\n\n${creatorName} hat einen Beitrag für "${campaignTitle}" eingereicht (${submissionTitle}).\n\nIm Marken-Konto prüfen & freigeben:\n${campaignUrl}\n\nUGC VZ · track by track GmbH · Berlin`,
   };
 }
 
@@ -383,7 +383,7 @@ export function buildPortalMessageNotification({
         </tr>
       </table>
       <p style="margin:0;font-size:12px;line-height:19px;color:#5C6470;">
-        Tipp: Bleib für Absprachen, Retainer-Konditionen und Freigaben im Portal – so greift der volle Budget- &amp; Auszahlungsschutz.
+        Tipp: Bleib für Absprachen, Retainer-Konditionen und Freigaben direkt im Konto. So greift der volle Budget- &amp; Auszahlungsschutz.
       </p>
     </td>
   </tr>`;
@@ -392,11 +392,11 @@ export function buildPortalMessageNotification({
     subject: `Neue Nachricht zu „${campaignTitle}“ von ${senderName}`,
     html: emailShell({
       preheader: `${senderName}: ${messagePreview.slice(0, 90)}`,
-      eyebrow: 'Portal-Nachricht',
-      title: 'Neue Nachricht im Workspace',
+      eyebrow: 'Neue Nachricht',
+      title: 'Neue Nachricht zur Kampagne',
       headerTagline: senderRole === 'brand' ? 'Creator-Konto' : 'Marken-Konto',
       children: body,
-      footerNote: 'Direkte Kampagnen-Kommunikation im UGC VZ Portal.',
+      footerNote: 'Direkte Kampagnen-Kommunikation in deinem UGC VZ Konto.',
     }),
     text: `Hallo ${firstName},\n\n${senderName} hat dir zu "${campaignTitle}" geschrieben:\n\n"${messagePreview.slice(0, 500)}"\n\nDirekt im Portal antworten:\n${portalUrl}\n\nUGC VZ · track by track GmbH · Berlin`,
   };
@@ -479,7 +479,7 @@ export function buildHighRiskComplianceBrandConfirmation(input: {
         </ul>
       </div>
       <p style="margin:0;font-size:13px;line-height:20px;color:#5C6470;">
-        Du kannst deine Kampagne und dein Briefing im Brand-Workspace schon vollständig vorbereiten – sobald das Guthaben freigeschaltet ist, geht es sofort los.
+        Du kannst deine Kampagne und dein Briefing im Marken-Konto schon vollständig vorbereiten. Sobald das Guthaben freigeschaltet ist, geht es sofort los.
       </p>
     </td>
   </tr>`;
@@ -489,7 +489,7 @@ export function buildHighRiskComplianceBrandConfirmation(input: {
     html: emailShell({
       preheader: `Wir melden uns in 24h per ${input.preferredContact === 'call' ? 'Call' : 'E-Mail'} zur Freischaltung eurer Abrechnung.`,
       eyebrow: 'Sonderabrechnung',
-      title: 'Anfrage erhalten – wir melden uns',
+      title: 'Anfrage erhalten, wir melden uns',
       headerTagline: 'Marken-Konto',
       children: body,
       footerNote: 'UGC VZ Compliance & Payment Operations · hi@ugc-vz.de',

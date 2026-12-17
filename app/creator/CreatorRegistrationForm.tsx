@@ -368,7 +368,7 @@ export default function CreatorRegistrationForm({
         ai.formats?.length ? `${ai.formats.length} Formate` : '',
         ai.steckbriefGroups?.length ? `${ai.steckbriefGroups.length} Gruppen` : '',
         ai.city ? `Stadt ${ai.city}` : '',
-        ai.rateText ? 'Richtpreis' : '',
+        ai.rateText ? 'Preisvorstellung' : '',
       ].filter(Boolean);
 
       setAutofillNotice(
@@ -693,7 +693,7 @@ export default function CreatorRegistrationForm({
                           Optional: Steckbrief automatisch per KI ausfüllen
                         </p>
                         <p className="mt-0.5 text-xs leading-5 text-[#5C6470]">
-                          Lies deinen Kanal-Link oder dein PDF-Portfolio einmalig aus. Themen, Formate, Gruppen und Richtpreis werden direkt für deinen UGC VZ Steckbrief vorbefüllt.
+                          Lies deinen Kanal-Link oder dein PDF-Portfolio einmalig aus. Themen, Formate, Gruppen und Preisvorstellung werden direkt für deinen UGC VZ Steckbrief vorbefüllt.
                         </p>
                       </div>
                     </div>

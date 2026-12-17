@@ -8,7 +8,7 @@ import UgcContractBuilder from '../../components/UgcContractBuilder';
 export const metadata: Metadata = pageMetadata({
   path: '/brands/ugc-vertrag-vorlage',
   title: 'UGC Vertrag Vorlage & Generator (DE)',
-  description: 'Interaktive UGC Vertrags- und Briefing-Vorlage für Brands: Leistung, Vergütung, Paid-Ads-Nutzungsrechte, Abnahme und Anfrage-Text kostenlos erstellen.',
+  description: 'Interaktive UGC Vertrags- und Briefing-Vorlage für Marken: Leistung, Vergütung, Paid-Ads-Nutzungsrechte, Abnahme und Anfrage-Text kostenlos erstellen.',
 });
 
 const CONTRACT_FAQ = [
@@ -25,7 +25,7 @@ const CONTRACT_FAQ = [
   {
     question: 'Ersetzt diese UGC Vertrag Vorlage eine Rechtsberatung?',
     answer:
-      'Nein. Der Generator liefert eine strukturierte Arbeitsvorlage für typische Direktvereinbarungen zwischen Brands und Creatorn. Für komplexe Kampagnen, Exklusivitätsklauseln oder regulierte Branchen sollte ein Fachanwalt prüfen.',
+      'Nein. Der Generator liefert eine strukturierte Arbeitsvorlage für typische Direktvereinbarungen zwischen Marken und Creatorn. Für komplexe Kampagnen, Exklusivitätsklauseln oder regulierte Branchen sollte ein Fachanwalt prüfen.',
   },
 ];
 
@@ -35,19 +35,19 @@ export default function UGCVertragVorlagePage() {
       <BreadcrumbSchema
         items={[
           { name: 'Home', url: 'https://ugc-vz.de' },
-          { name: 'Für Brands', url: 'https://ugc-vz.de/brands' },
+          { name: 'Für Marken', url: 'https://ugc-vz.de/brands' },
           { name: 'UGC Vertrag Vorlage', url: 'https://ugc-vz.de/brands/ugc-vertrag-vorlage' },
         ]}
       />
       <FAQSchema faqItems={CONTRACT_FAQ} />
       <div className="max-w-5xl mx-auto">
-        <Link href="/brands" className="text-sm text-ink-soft hover:text-ink">← Zurück zu UGC VZ für Brands</Link>
+        <Link href="/brands" className="text-sm text-ink-soft hover:text-ink">← Zurück zu UGC VZ für Marken</Link>
 
         <section className="py-10 sm:py-14">
           <p className="text-geo-violet font-semibold mb-3">Arbeitsvorlage, keine Rechtsberatung</p>
           <h1 className="text-4xl sm:text-5xl font-bold mb-5 text-ink">UGC Vertrag Vorlage &amp; Generator</h1>
           <p className="text-xl text-ink-soft max-w-3xl leading-relaxed">
-            Erstelle in zwei Minuten eine saubere Vertrags- und Briefing-Grundlage inklusive Nutzungsrechten (§ 31 UrhG) und fertiger Erstansprache – kostenlos, zum Kopieren oder Drucken als PDF.
+            Erstelle in zwei Minuten eine saubere Vertrags- und Briefing-Grundlage inklusive Nutzungsrechten (§ 31 UrhG) und fertiger Erstansprache: kostenlos, zum Kopieren oder Drucken als PDF.
           </p>
         </section>
 
@@ -58,7 +58,7 @@ export default function UGCVertragVorlagePage() {
             {
               title: '1. Parteien und Kontakt',
               items: [
-                'Brand/Unternehmen mit Ansprechpartner, E-Mail und Rechnungsadresse',
+                'Marke / Unternehmen mit Ansprechpartner, E-Mail und Rechnungsadresse',
                 'Creator mit Name, Kontakt, Social-Profilen und Rechnungsdaten',
                 'Projektname oder Kampagnenname',
               ],
@@ -82,7 +82,7 @@ export default function UGCVertragVorlagePage() {
             {
               title: '4. Nutzungsrechte',
               items: [
-                'Wo darf die Brand den Content nutzen: Website, organisch, Paid Social, Marketplace, Newsletter',
+                'Wo darf die Marke den Content nutzen: Website, organisch, Paid Social, Marketplace, Newsletter',
                 'Dauer der Nutzung: zum Beispiel 3, 6 oder 12 Monate',
                 'Geografischer Umfang und ob Whitelisting/Spark Ads erlaubt sind',
               ],

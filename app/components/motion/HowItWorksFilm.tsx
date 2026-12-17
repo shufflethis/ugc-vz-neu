@@ -106,7 +106,7 @@ function CreatorCard({ c, w, k, selected, btnScale = 1 }: { c: Creator; w: numbe
         <span>2,00 € / 1.000 Views</span>
       </div>
       <div style={{ marginTop: 8 * k, fontSize: 12.5 * k, color: SUCCESS_TXT, fontWeight: 600 }}>✓ Profil &amp; Views verifiziert</div>
-      <div style={{ marginTop: 12 * k, borderRadius: 10 * k, border: `1px solid ${BORDER}`, padding: `${9 * k}px 0`, textAlign: 'center', fontWeight: 600, color: INK, fontSize: 13.5 * k, background: '#fff' }}>Profil &amp; Reels ansehen ↗</div>
+      <div style={{ marginTop: 12 * k, borderRadius: 10 * k, border: `1px solid ${BORDER}`, padding: `${9 * k}px 0`, textAlign: 'center', fontWeight: 600, color: INK, fontSize: 13.5 * k, background: '#fff' }}>Steckbrief ansehen</div>
       <div style={{
         marginTop: 10 * k,
         borderRadius: 10 * k,
@@ -119,7 +119,7 @@ function CreatorCard({ c, w, k, selected, btnScale = 1 }: { c: Creator; w: numbe
         color: selected ? SUCCESS_TXT : '#fff',
         boxShadow: selected ? 'none' : '0 6px 16px rgba(6,69,143,.22)',
       }}>
-        {selected ? '✓ In Kampagne' : '+ Auswählen'}
+        {selected ? 'Angestupst' : 'Anstupsen'}
       </div>
     </div>
   );
@@ -232,7 +232,7 @@ function BrandsFilm({ t, v }: { t: number; v: boolean }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/ugcvz-logo-header.png" alt="UGC VZ" style={{ height: v ? 38 : 34 }} />
-              <div style={{ fontSize: 20 * k, fontWeight: 700, color: INK, letterSpacing: '-0.02em' }}>Creator-Pool DACH</div>
+              <div style={{ fontSize: 20 * k, fontWeight: 700, color: INK, letterSpacing: '-0.02em' }}>Creator-Verzeichnis DACH</div>
             </div>
             {!v && (
               <div style={{ fontSize: 13.5, fontWeight: 600, color: BLUE, background: BLUE_SOFT, padding: '6px 14px', borderRadius: 999 }}>
@@ -280,11 +280,11 @@ function BrandsFilm({ t, v }: { t: number; v: boolean }) {
           </div>
         )}
 
-        {/* Kampagnen-Brief / Live-Report */}
+        {/* Deine Kampagne / Live-Report */}
         {panelIn > 0 && (
           <div style={abs(pX, pY, { width: pW, height: pH, borderRadius: 24, background: '#fff', border: `1px solid ${BORDER}`, borderTop: `5px solid ${BLUE}`, boxShadow: '0 36px 96px rgba(6,42,89,.22)', overflow: 'hidden' })}>
             <div style={{ position: 'absolute', inset: 0, padding: v ? 46 : 42, opacity: 1 - mail }}>
-              <div style={{ fontFamily: 'var(--font-geist-mono), monospace', fontSize: 12 * k, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: RED_DARK, textAlign: 'center' }}>Kampagnen-Brief</div>
+              <div style={{ fontFamily: 'var(--font-geist-mono), monospace', fontSize: 12 * k, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: RED_DARK, textAlign: 'center' }}>Deine Kampagne</div>
               <div style={{ fontSize: 30 * k, fontWeight: 800, color: INK, letterSpacing: '-0.03em', textAlign: 'center', marginTop: 6 }}>Dein Budget, deine Regeln</div>
               <div style={{ fontSize: 15 * k, color: MUTED, textAlign: 'center', marginTop: 6 }}>Kein Abo · Fester Budget-Deckel in jeder Kampagne</div>
               {[

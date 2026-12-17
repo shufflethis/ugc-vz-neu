@@ -146,7 +146,7 @@ const NEW_PLATFORM_FEATURES = [
     badge: 'Kampagnenmodell',
     title: 'View-Kampagnen mit verbindlicher Budget-Obergrenze',
     summary:
-      'Marken legen Preis pro 1.000 geprüfte Views und eine feste Budget-Obergrenze fest. Über den 60-Sekunden-Schnell-Brief auf der Startseite wandern Eingaben nach dem Login automatisch vorausgefüllt in den Kampagnen-Builder.',
+      'Marken legen Preis pro 1.000 geprüfte Views und eine feste Budget-Obergrenze fest. Über den 60-Sekunden-Schnellstart auf der Startseite wandern Eingaben nach dem Login automatisch vorausgefüllt in den Kampagnen-Builder.',
     highlights: [
       'Pflichtfelder: Budget-Obergrenze (budget_cap) und mindestens eine Plattform',
       '15 % Servicegebühr regulär im Budget enthalten (Aktionsrate 10 % z. B. Black Friday)',
@@ -160,7 +160,7 @@ const NEW_PLATFORM_FEATURES = [
     summary:
       'Eingereichte TikTok-, Instagram-Reel- und YouTube-Short-Links werden gegen die Kampagnen-Checkliste geprüft und stündlich über die offiziellen Plattform-APIs synchronisiert.',
     highlights: [
-      'Gelöschte oder briefwidrige Beiträge fallen automatisch aus der Abrechnung',
+      'Gelöschte Beiträge oder Beiträge, die nicht zum Briefing passen, fallen automatisch aus der Abrechnung',
       'Live-Budget-Balken wechselt ab 80 % Auslastung auf Creator Red Warnakzent',
       'Teilbarer Live-Report und CSV-Export direkt im Marken-Konto',
     ],
@@ -221,7 +221,7 @@ const PRESS_FACTS = [
   ['Betreiber', 'track by track GmbH, Schliemannstr. 23, 10437 Berlin'],
   ['Mutteragentur / Team', 'famefact (Social-Media-Agentur, Berlin)'],
   ['Markt & Zielregion', 'Deutschland, Österreich und Schweiz (DACH)'],
-  ['Creator-Pool', `${CREATOR_COUNT_LABEL} echte Creator-Profile in 20 Kategorien`],
+  ['Creator-Verzeichnis', `${CREATOR_COUNT_LABEL} echte Creator-Profile in 20 Kategorien`],
   ['Preismodell Marken', 'Kein Monatsabo; View-Kampagnen mit fester Budget-Obergrenze (15 % Servicegebühr im Marken-Budget enthalten) oder Direktkontakt'],
   ['Preismodell Creator', 'Kostenlos, 0 % Plattformgebühr (100 % des View-Satzes gehen an den Creator)'],
   ['Zahlungsabwicklung', 'Stripe Connect (SEPA & virtuelle DE-IBAN 0 %, Karte +3 % Kartengebühr)'],
@@ -261,7 +261,7 @@ export default function BrandKitPage() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/brand/ugcvz-logo-red-blue.png"
-                  alt="ugcVZ – Das Creatorverzeichnis"
+                  alt="ugcVZ: Das Creatorverzeichnis"
                   className="h-20 w-auto sm:h-28"
                 />
               </div>
@@ -272,7 +272,7 @@ export default function BrandKitPage() {
 
             <div className="space-y-5 text-sm leading-6 text-white/85 sm:text-base lg:col-span-5">
               <p>
-                Direkt. Menschlich. Auffindbar. UGC VZ verbindet echte UGC Creator im deutschsprachigen Raum mit Marken und Agenturen – per View-Kampagne mit fester Budget-Obergrenze oder direktem Kontakt. Hier liegen alle offiziellen Logos, Farben, Schriften und Produkt-Fakten.
+                Direkt. Menschlich. Auffindbar. UGC VZ verbindet echte UGC Creator im deutschsprachigen Raum mit Marken und Agenturen, per View-Kampagne mit fester Budget-Obergrenze oder direktem Kontakt. Hier liegen alle offiziellen Logos, Farben, Schriften und Produkt-Fakten.
               </p>
               <nav aria-label="Schnellzugriff Brand Kit" className="flex flex-wrap gap-2 pt-1">
                 {[
@@ -343,7 +343,7 @@ export default function BrandKitPage() {
                   Social Bio &amp; Positionierung
                 </p>
                 <p className="mt-3 text-sm leading-6 text-[#5C6470]">
-                  „Das Creatorverzeichnis für die DACH-Region. Entdecke echte UGC Creator und ihre Portfolios – oder starte View-Kampagnen mit fester Budget-Obergrenze.“
+                  „Das Creatorverzeichnis für die DACH-Region. Entdecke echte UGC Creator und ihre Portfolios oder starte View-Kampagnen mit fester Budget-Obergrenze.“
                 </p>
               </div>
 
@@ -554,7 +554,7 @@ export default function BrandKitPage() {
               </p>
               <ul className="mt-3 space-y-2 text-sm leading-6 text-[#5C6470]">
                 <li>Schutzzone: mindestens ¼ der Bildmarkenhöhe auf allen Seiten.</li>
-                <li>Mindestbreite: 240 px mit Claim, 120 px ohne Claim. Für 16–48 px die vereinfachte Stern-Bildmarke verwenden.</li>
+                <li>Mindestbreite: 240 px mit Claim, 120 px ohne Claim. Für 16 bis 48 px die vereinfachte Stern-Bildmarke verwenden.</li>
                 <li>Im Logo steht <strong className="text-[#202124]">ugcVZ</strong>, im Fließtext einheitlich <strong className="text-[#202124]">UGC VZ</strong>.</li>
               </ul>
             </div>
@@ -587,9 +587,9 @@ export default function BrandKitPage() {
 
           <div className="grid gap-4 md:grid-cols-3">
             <div className="rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA] p-6">
-              <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#06458F]">Headlines · 700–800</p>
+              <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#06458F]">Headlines · 700 bis 800</p>
               <p className="mt-4 text-4xl font-extrabold tracking-tight text-[#202124]">Finde echte UGC Creator.</p>
-              <p className="mt-3 text-xs leading-5 text-[#5C6470]">H1: 40–48 px · H2: 28–32 px · Inter Bold / ExtraBold.</p>
+              <p className="mt-3 text-xs leading-5 text-[#5C6470]">H1: 40 bis 48 px · H2: 28 bis 32 px · Inter Bold / ExtraBold.</p>
             </div>
 
             <div className="rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA] p-6">
@@ -612,7 +612,7 @@ export default function BrandKitPage() {
               <p className="mt-4 font-mono text-5xl font-bold tabular-nums">1.000</p>
               <p className="mt-3 text-xs font-bold uppercase tracking-[0.14em] text-[#FDECEF]">VERIFIZIERTES PROFIL</p>
               <p className="mt-1 text-xs leading-5 text-white/75">
-                Labels 12–14 px, Preise, Views und Gutschriftnummern in Tabular-Ziffern.
+                Labels 12 bis 14 px, Preise, Views und Gutschriftnummern in Tabular-Ziffern.
               </p>
             </div>
           </div>

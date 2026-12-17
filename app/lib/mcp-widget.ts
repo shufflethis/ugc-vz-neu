@@ -46,9 +46,9 @@ export const CREATOR_LIST_WIDGET_HTML = `
 (() => {
   const de = (navigator.language || '').toLowerCase().startsWith('de');
   const T = de ? {
-    title: (n) => n + ' Creator gefunden – wählen Sie aus, wen Sie anfragen möchten',
+    title: (n) => n + ' Creator gefunden: Wähle aus, wen du anfragen möchtest',
     none: 'Keine Creator gefunden.',
-    brand: 'Ihre Marke / Firma', email: 'Ihre E-Mail-Adresse',
+    brand: 'Deine Marke / Firma', email: 'Deine E-Mail-Adresse',
     message: 'Nachricht an die Creator (optional). [Name] wird je Creator ersetzt.',
     send: (n) => n ? n + ' Creator anfragen' : 'Creator auswählen',
     note: 'Kein Abo. Für View-Kampagnen gilt eine feste Budget-Obergrenze (15 % Servicegebühr im Budget enthalten, 0 % für Creator).',

@@ -1,29 +1,14 @@
 import { NextResponse } from 'next/server';
-import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { getPublishedPosts } from '@/app/lib/content-repository';
 import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
 import { NICHES, nichePath } from '@/app/lib/niches';
 
 export const revalidate = 3600;
 
-async function getLiveActiveCreatorCount(): Promise<string> {
-  if (!isDatabaseConfigured()) return CREATOR_COUNT_LABEL;
-  try {
-    const sql = getDatabase();
-    const [row] = (await sql.query(
-      `SELECT COUNT(*)::int AS count FROM creator_profiles WHERE status = 'active'`,
-    )) as unknown as Array<{ count: number }>;
-    const count = Number(row?.count || 0);
-    return count > 0 ? String(count) : CREATOR_COUNT_LABEL;
-  } catch {
-    return CREATOR_COUNT_LABEL;
-  }
-}
-
 export async function GET() {
   const baseUrl = 'https://ugc-vz.de';
   const posts = getPublishedPosts();
-  const activeCreators = await getLiveActiveCreatorCount();
+  const activeCreators = CREATOR_COUNT_LABEL;
   const standDate = new Intl.DateTimeFormat('de-DE', {
     day: '2-digit',
     month: '2-digit',
@@ -56,7 +41,7 @@ Das Konto ist kostenlos, es gibt kein Abo. Du zahlst pro 1.000 geprüfte Views d
 Für die Prüfung jedes Beitrags, die Zahlungsabwicklung, Gutschriften für Creator und deinen Report. Sie ist im Budget enthalten.
 
 ### Welche Views werden bezahlt?
-Nur Views von Beiträgen, die deinen Brief erfüllen und bis Kampagnenende online sind. Gezählt wird in vollen 1.000er-Schritten.
+Nur Views von Beiträgen, die deinem Briefing entsprechen und bis Kampagnenende online sind. Gezählt wird in vollen 1.000er-Schritten.
 
 ### Kostet mich UGC VZ als Creator etwas?
 Nein. Du bekommst den vollen Satz pro 1.000 Views, den du vor der Teilnahme siehst. Die Plattform bezahlt die Marke.
@@ -90,7 +75,7 @@ Ja. Neben View-Kampagnen kannst du Creator für Produktvideos und Ad-Creatives d
 - ${baseUrl}/preise: Transparente Preise und Budget-Rechner
 - ${baseUrl}/creator: Als Creator anmelden und pro 1.000 Views verdienen
 - ${baseUrl}/faq: Häufige Fragen für Marken und Creator
-- ${baseUrl}/brands/ugc-creator-finden: Creator-Pool als Vorschau
+- ${baseUrl}/brands/ugc-creator-finden: Creator-Verzeichnis durchsuchen
 - ${baseUrl}/brands/ugc-creator-preise: Marktpreise für UGC-Videos in Deutschland
 - ${baseUrl}/brands/ugc-kosten-rechner: Interaktiver UGC-Kostenrechner
 - ${baseUrl}/brands/ugc-vertrag-vorlage: Briefing- und Vertragsvorlage

@@ -56,9 +56,9 @@ export default async function PublicCampaignReportPage({ params }: { params: { t
             <p className="mt-1 text-xs text-ink-soft">ER: {report.engagementRatePct.toFixed(2).replace('.', ',')} %</p>
           </div>
           <div className="rounded-2xl border border-hairline bg-surface p-5">
-            <p className="text-xs uppercase tracking-wider text-ink-soft">Effektiver TKP</p>
+            <p className="text-xs uppercase tracking-wider text-ink-soft">Effektiver Preis</p>
             <p className="mt-2 text-3xl font-extrabold text-geo-violet">
-              {report.effectiveCpmEur !== null ? `${report.effectiveCpmEur.toFixed(2).replace('.', ',')} €` : '—'}
+              {report.effectiveCpmEur !== null ? `${report.effectiveCpmEur.toFixed(2).replace('.', ',')} €` : '-'}
             </p>
             <p className="mt-1 text-xs text-ink-soft">pro 1.000 Views</p>
           </div>
@@ -140,7 +140,7 @@ export default async function PublicCampaignReportPage({ params }: { params: { t
         </section>
 
         <p className="text-center text-xs text-ink-soft">
-          Erstellt mit <Link href="/brand" className="font-semibold text-geo-violet underline">UGC VZ Brand-Workspace</Link> · Alle Angaben werden laufend aus den geprüften Beiträgen aktualisiert.
+          Erstellt mit <Link href="/brand" className="font-semibold text-geo-violet underline">UGC VZ Marken-Konto</Link> · Alle Angaben werden laufend aus den geprüften Beiträgen aktualisiert.
         </p>
       </div>
     </div>

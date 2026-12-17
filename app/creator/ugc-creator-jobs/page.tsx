@@ -18,12 +18,12 @@ const faqs = [
   {
     question: 'Wie kommen UGC Creator Jobs über UGC VZ zustande?',
     answer:
-      'Auf zwei Wegen, beide mit 0 % Gebühr für Creator: Entweder bewirbst du dich im Creator-Konto auf offene View-Kampagnen mit festem TKP und automatischer Abrechnung, oder Marken entdecken dein Profil in der Suche und fragen dich direkt für einzelne Produktvideos an.',
+      'Auf zwei Wegen, beide mit 0 % Gebühr für Creator: Entweder bewirbst du dich im Creator-Konto auf offene View-Kampagnen mit festem Preis pro 1.000 Views und automatischer Abrechnung, oder Marken entdecken dein Profil in der Suche und fragen dich direkt für einzelne Produktvideos an.',
   },
   {
     question: 'Garantiert ein Eintrag bei UGC VZ feste Aufträge?',
     answer:
-      'Nein – kein seriöses Verzeichnis kann Aufträge garantieren. Die Chancen steigen aber deutlich, wenn du öffentlich abrufbare Arbeitsproben, eine klare Preisvorstellung, realistische Themen und eine erreichbare E-Mail-Adresse hinterlegst.',
+      'Nein, kein seriöses Verzeichnis kann Aufträge garantieren. Die Chancen steigen aber deutlich, wenn du öffentlich abrufbare Arbeitsproben, eine klare Preisvorstellung, realistische Themen und eine erreichbare E-Mail-Adresse hinterlegst.',
   },
   {
     question: 'Welche Branchen fragen aktuell am häufigsten UGC-Videos an?',
@@ -63,11 +63,11 @@ export default async function UGCCreatorJobsPage() {
 
         <section className="py-10 sm:py-14">
           <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#dce9d1] bg-[#edf5e5] px-3 py-1.5 text-xs font-semibold text-[#385523]">
-            Direktkontakt mit Brands · 0 % Provision · {CREATOR_COUNT_LABEL} Profile
+            Direktkontakt mit Marken · 0 % Provision · {CREATOR_COUNT_LABEL} Profile
           </p>
           <h1 className="text-4xl sm:text-5xl font-bold mb-6 text-ink">UGC Creator Jobs &amp; Aufträge in Deutschland</h1>
           <p className="text-lg sm:text-xl text-ink-soft max-w-3xl leading-relaxed mb-8">
-            Bezahlte UGC-Aufträge entstehen fast immer aus konkreten Brand-Briefings: Produkt testen, authentisches Video für Ads oder Produktseiten drehen, Nutzungsrechte sauber vereinbaren. Je prüfbarer dein Profil ist, desto schneller wirst du in die engere Auswahl genommen.
+            Bezahlte UGC-Aufträge entstehen fast immer aus konkreten Briefings von Marken: Produkt testen, authentisches Video für Ads oder Produktseiten drehen, Nutzungsrechte sauber vereinbaren. Je prüfbarer dein Profil ist, desto schneller wirst du in die engere Auswahl genommen.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/creator#creator-form" className="inline-flex min-h-[48px] items-center bg-geo-violet hover:bg-[#053673] text-white font-semibold py-3 px-6 rounded-full">
@@ -81,11 +81,11 @@ export default async function UGCCreatorJobsPage() {
 
         <section className="mb-12 grid gap-6 md:grid-cols-2">
           <div className="surface-card rounded-2xl p-6 sm:p-8">
-            <h2 className="text-2xl font-bold text-geo-violet mb-4">Was dein Profil für Brands sofort buchbar macht</h2>
+            <h2 className="text-2xl font-bold text-geo-violet mb-4">Was dein Profil für Marken sofort buchbar macht</h2>
             <ul className="list-disc space-y-2.5 pl-5 text-sm leading-6 text-ink-soft">
               <li><strong className="text-ink">Direkt abrufbare Arbeitsproben:</strong> Verlinke ein Portfolio ohne Login-Hürde statt nur deinen Instagram-Account.</li>
-              <li><strong className="text-ink">Konkrete Themen &amp; Alltagssituationen:</strong> Nenne 2–4 Schwerpunkte (z. B. Hautpflege, Kochen, Hund, Tech-Apps) statt „alles“.</li>
-              <li><strong className="text-ink">Transparente Preisvorstellung:</strong> Brands filtern nach Budget – eine klare Einstiegsspanne (z. B. „ab 200 € / Video“) bringt deutlich mehr seriöse Anfragen.</li>
+              <li><strong className="text-ink">Konkrete Themen &amp; Alltagssituationen:</strong> Nenne 2 bis 4 Schwerpunkte (z. B. Hautpflege, Kochen, Hund, Tech-Apps) statt „alles“.</li>
+              <li><strong className="text-ink">Transparente Preisvorstellung:</strong> Marken filtern nach Budget. Eine klare Einstiegsspanne (z. B. „ab 200 € / Video“) bringt deutlich mehr seriöse Anfragen.</li>
               <li><strong className="text-ink">E-Mail-Erreichbarkeit aktivieren:</strong> Profile mit bestätigter E-Mail und aktivierten Projektbenachrichtigungen erscheinen in der Suche priorisiert.</li>
             </ul>
           </div>
@@ -94,8 +94,8 @@ export default async function UGCCreatorJobsPage() {
             <div>
               <h2 className="text-2xl font-bold text-ink mb-4">Typische Auftragsformen im DACH-Raum</h2>
               <ul className="space-y-3 text-sm leading-6 text-ink-soft">
-                <li><strong className="text-ink">Einzelvideos &amp; Paid-Ad-Pakete:</strong> 1–5 Videos mit zusätzlichen Hooks für Meta Ads &amp; TikTok Ads.</li>
-                <li><strong className="text-ink">Retainer-Kooperationen:</strong> Wiederkehrende monatliche Lieferungen (z. B. 4 Videos/Monat) mit festen Stamm-Brands.</li>
+                <li><strong className="text-ink">Einzelvideos &amp; Paid-Ad-Pakete:</strong> 1 bis 5 Videos mit zusätzlichen Hooks für Meta Ads &amp; TikTok Ads.</li>
+                <li><strong className="text-ink">Retainer-Kooperationen:</strong> Wiederkehrende monatliche Lieferungen (z. B. 4 Videos/Monat) mit festen Stamm-Marken.</li>
                 <li><strong className="text-ink">Vertrag &amp; Rechte:</strong> Nutze bei Direkt-Deals eine klare schriftliche Vereinbarung zu Laufzeit, Kanälen und Zahlungsziel.</li>
               </ul>
               {withPortfolioPct > 0 && (

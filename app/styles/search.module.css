@@ -293,20 +293,13 @@
 
 @media (max-width: 639px) {
   .featuredGrid {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    padding: 2px 2px 12px;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 0;
   }
   .featuredGrid > .creatorCard {
-    flex: 0 0 88%;
-    scroll-snap-align: start;
-  }
-  .featuredGrid:focus-visible {
-    outline: 2px solid #8b3fca;
-    outline-offset: 3px;
-    border-radius: 16px;
+    width: 100%;
   }
 }
 
@@ -363,28 +356,32 @@
 
 .networks {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
-  margin: 12px 0;
+  margin: 0;
 }
 
 .networkTag {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #f7f7f5;
-  color: #5a5a5a;
-  border-radius: 50%;
-  font-size: 1rem;
-  width: 32px;
-  height: 32px;
+  gap: 5px;
+  background: #f5f7fa;
+  color: #202124;
+  border: 1px solid #dce2ea;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 5px 9px;
 }
 
 .networkTag:hover {
-  color: #8b3fca;
-  background: #efebf5;
+  color: #06458f;
+  background: #ebf2fa;
+  border-color: #c4d7ef;
 }
 
 .price {

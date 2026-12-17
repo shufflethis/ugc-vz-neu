@@ -122,7 +122,7 @@ const manifest = {
           for_creators: '0 % Gebuehr (100 % Auszahlung des Creator-Anteils)',
           currency: 'EUR',
         },
-        fulfillment: 'Briefing & Budget-Limit im Brand-Workspace (https://ugc-vz.de/preise)',
+        fulfillment: 'Briefing & Budget-Limit im Marken-Konto (https://ugc-vz.de/preise)',
       },
       {
         name: 'UGC-Creator-Suche & Direkt-Outreach',

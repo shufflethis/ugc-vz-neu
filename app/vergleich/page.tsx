@@ -10,11 +10,11 @@ import { CREATOR_COUNT_LABEL } from '../lib/creator-count';
 export const metadata: Metadata = {
   title: 'UGC-Plattformen im Vergleich 2026',
   description:
-    'Speekly, Noovid, Contentmarkt, Influee, stylink UGC, Boksi, Refluenced und Youdji im sachlichen Vergleich: Kosten, Provisionen, Creator-Pools und Direktkontakt.',
+    'Speekly, Noovid, Contentmarkt, Influee, stylink UGC, Boksi, Refluenced und Youdji im sachlichen Vergleich: Kosten, Provisionen, Creator-Verzeichnisse und Direktkontakt.',
   alternates: { canonical: 'https://ugc-vz.de/vergleich' },
   openGraph: {
     title: 'UGC-Plattformen im Vergleich 2026',
-    description: 'Kosten, Provisionen und Creator-Pools der wichtigsten UGC-Plattformen im deutschsprachigen Raum.',
+    description: 'Kosten, Provisionen und Creator-Verzeichnisse der wichtigsten UGC-Plattformen im deutschsprachigen Raum.',
     url: 'https://ugc-vz.de/vergleich',
     siteName: 'UGC VZ',
     locale: 'de_DE',
@@ -53,7 +53,7 @@ export default function VergleichPage() {
           </h1>
           <p className="text-lg text-ink-soft mb-4">
             Die meisten Anbieter in diesem Markt arbeiten entweder als Festpreis-Marktplatz, als Abo-Plattform oder als Agentur.
-            UGC VZ verbindet beide Welten ohne Monatsabo: Du kannst im Brand-Workspace View-Kampagnen mit festem Budget-Deckel starten
+            UGC VZ verbindet beide Welten ohne Monatsabo: Du kannst im Marken-Konto View-Kampagnen mit festem Budget-Deckel starten
             (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator) oder Creator direkt für einzelne Produktvideos anfragen.
             Diese Tabelle zeigt sachlich, welches Modell zu deinem Bedarf passt.
           </p>

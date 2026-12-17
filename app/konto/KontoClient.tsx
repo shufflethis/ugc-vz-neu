@@ -482,8 +482,8 @@ function EditView({
         <ProjectRequests profile={profile} />
         <div className="mb-8 grid gap-4 sm:grid-cols-2">
           <Link href="/konto/kampagnen" className="block rounded-2xl border border-geo-violet/40 bg-geo-violet/5 p-6 transition hover:bg-geo-violet/10">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-geo-violet">Neu · Brand-Workspace</p>
-            <h2 className="mt-1 text-xl font-semibold">Brand-Kampagnen &amp; Ausschreibungen →</h2>
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-geo-violet">Neu · Kampagnen</p>
+            <h2 className="mt-1 text-xl font-semibold">Marken-Kampagnen &amp; Ausschreibungen →</h2>
             <p className="mt-2 text-sm leading-6 text-ink-soft">Einladungen annehmen, auf offene Kampagnen bewerben und fertige Clips einreichen.</p>
           </Link>
           <Link href="/konto/kooperationen" className="block rounded-2xl border border-hairline bg-white p-6 transition hover:border-geo-violet/40 hover:bg-surface/60">
@@ -556,11 +556,11 @@ function EditView({
                     <input type="url" className={fieldClass} value={form.profileImageUrl} onChange={(e) => { update('profileImageUrl', e.target.value); setPreviewFailed(false); }} maxLength={500} placeholder="https://… (optional)" />
                     {imageUrlIsSocialPage ? (
                       <span className="mt-2 block rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
-                        Das ist ein Link zu deinem Social-Profil, kein Bildlink. Du musst hier nichts eintragen: Lass das Feld einfach leer — wir übernehmen dein Instagram-/TikTok-Profilbild automatisch aus deinen Social-Links.
+                        Das ist ein Link zu deinem Social-Profil, kein Bildlink. Du musst hier nichts eintragen: Lass das Feld einfach leer, wir übernehmen dein Instagram-/TikTok-Profilbild automatisch aus deinen Social-Links.
                       </span>
                     ) : (
                       <span className="mt-2 block text-xs leading-5 text-ink-soft">
-                        Du musst hier nichts eintragen: Wir übernehmen dein Instagram-/TikTok-Profilbild automatisch aus deinen Social-Links (nach dem Speichern in der Regel innerhalb einer Stunde sichtbar). Nur ausfüllen, wenn du ein anderes Bild möchtest — dann bitte einen direkten Link zu einer Bilddatei (endet z. B. auf .jpg oder .png).
+                        Du musst hier nichts eintragen: Wir übernehmen dein Instagram-/TikTok-Profilbild automatisch aus deinen Social-Links (nach dem Speichern in der Regel innerhalb einer Stunde sichtbar). Nur ausfüllen, wenn du ein anderes Bild möchtest, dann bitte einen direkten Link zu einer Bilddatei (endet z. B. auf .jpg oder .png).
                       </span>
                     )}
                   </div>
@@ -590,7 +590,7 @@ function EditView({
               <label><span className={labelClass}>Social-Links *</span><textarea className={`${fieldClass} min-h-32`} value={form.socialLinks} onChange={(e) => update('socialLinks', e.target.value)} placeholder={'https://instagram.com/deinprofil\nhttps://tiktok.com/@deinprofil\nhttps://youtube.com/@deinkanal'} required /><span className="mt-2 block text-xs text-ink-soft">Ein vollständiger Link pro Zeile, maximal 8.</span></label>
               <label><span className={labelClass}>Portfolio und Arbeitsproben</span><textarea className={`${fieldClass} min-h-28`} value={form.portfolioLinks} onChange={(e) => update('portfolioLinks', e.target.value)} placeholder={'Canva-, Drive-, Website- oder Video-Link\nEin Link pro Zeile'} /><span className="mt-2 block text-xs text-ink-soft">Maximal 15 Links.</span></label>
               <div className="rounded-2xl border border-hairline bg-surface p-4 text-sm leading-6 text-ink-soft">
-                <strong className="text-ink">Hinweis:</strong> UGC VZ hostet keine Dateien und nimmt aktuell nur Text- und Link-Daten an. Du kannst Videos also nicht hochladen — verlinke sie einfach (z. B. Google Drive, YouTube oder deine Website). Direkter Upload ist für die Zukunft denkbar, aktuell aber nicht möglich.
+                <strong className="text-ink">Hinweis:</strong> UGC VZ hostet keine Dateien und nimmt aktuell nur Text- und Link-Daten an. Du kannst Videos also nicht hochladen, verlinke sie einfach (z. B. Google Drive, YouTube oder deine Website). Direkter Upload ist für die Zukunft denkbar, aktuell aber nicht möglich.
               </div>
               <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" className="mt-1 h-4 w-4 accent-geo-violet" checked={form.newsletterConsent} onChange={(e) => update('newsletterConsent', e.target.checked)} /><span className="text-sm leading-6 text-ink-soft"><strong className="text-ink">Optional:</strong> Ich möchte gelegentliche UGC-VZ-Updates per E-Mail erhalten. Diese Einwilligung ist jederzeit widerrufbar.</span></label>
             </div>

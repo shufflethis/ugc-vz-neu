@@ -2,7 +2,7 @@ import { Check, ShieldCheck, X } from 'lucide-react';
 
 const VERIFICATION_RULES = [
   {
-    title: 'Abgleich mit deinem Brief',
+    title: 'Abgleich mit deinem Briefing',
     description: 'Fehlt das Produkt oder der Bezug zur Kampagne, zählt der Beitrag nicht.',
   },
   {
@@ -96,7 +96,7 @@ export default function VerificationProofSection() {
                   </span>
                 </div>
                 <p className="mt-2.5 text-xs text-[#5C6470]">
-                  Grund: Produktbezug aus dem Brief fehlt oder Beitrag vor Kampagnenende entfernt.
+                  Grund: Produktbezug laut Briefing fehlt oder Beitrag vor Kampagnenende entfernt.
                 </p>
               </div>
             </div>

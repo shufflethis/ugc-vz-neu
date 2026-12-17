@@ -163,7 +163,7 @@ const creatorCardHtml = (creator: SelectedCreator) => {
               </table>
               <div style="margin-top:16px;padding:12px 14px;border-radius:10px;background:#F5F7FA;font-size:13px;line-height:20px;color:#202124;">
                 <strong>Direkter Kontakt:</strong><br />
-                ${contactRows.length ? contactRows.join('<br />') : 'Keine direkte Kontaktangabe hinterlegt – antworte auf diese E-Mail, dann helfen wir weiter.'}
+                ${contactRows.length ? contactRows.join('<br />') : 'Keine direkte Kontaktangabe hinterlegt. Antworte auf diese E-Mail, dann helfen wir weiter.'}
               </div>
             </td>
           </tr>
@@ -213,7 +213,7 @@ export function renderBrandMatchEmail({
   const count = selectedCreators.length;
   const selectionUrl = `https://ugc-vz.de/auswahl?ids=${selectedCreators.map((creator) => creator.id).join(',')}`;
   const searchQuery = clientInfo.searchQuery || 'Deine ausgewählten UGC Creator';
-  const managementSubject = encodeURIComponent(`UGC-Kampagne übernehmen – ${leadId}`);
+  const managementSubject = encodeURIComponent(`UGC-Kampagne übernehmen (${leadId})`);
   const managementBody = encodeURIComponent(`Hallo UGC VZ,\n\nbitte unterstützt uns bei der Abwicklung unserer UGC-Kampagne.\n\nLead-ID: ${leadId}\n`);
   const managementHref = `mailto:${internalEmail}?subject=${managementSubject}&body=${managementBody}`;
   const geoHref = 'https://famefact.com/geo-agentur/?utm_source=ugc-vz&utm_medium=email&utm_campaign=brand-match&utm_content=geo-audit';
@@ -222,7 +222,7 @@ export function renderBrandMatchEmail({
     <tr>
       <td class="email-pad" style="padding:8px 42px 26px;">
         <p style="margin:0;font-size:17px;line-height:27px;color:#374151;">Hallo ${htmlEscape(clientInfo.name || '')},</p>
-        <p style="margin:12px 0 0;font-size:17px;line-height:27px;color:#374151;">hier kommen die Kontaktdaten deiner Auswahl. Die Vermittlung über UGC VZ kostet dich <strong style="color:#202124;">0 €</strong> – du kannst die Creator direkt ansprechen.</p>
+        <p style="margin:12px 0 0;font-size:17px;line-height:27px;color:#374151;">hier kommen die Kontaktdaten deiner Auswahl. Die Vermittlung über UGC VZ kostet dich <strong style="color:#202124;">0 €</strong>, du kannst die Creator direkt ansprechen.</p>
         <div style="margin-top:20px;padding:15px 17px;border-left:4px solid #F2072A;border-radius:8px;background:#062A59;color:#ffffff;font-size:14px;line-height:21px;">
           <strong>Deine Suche:</strong> ${htmlEscape(searchQuery)}<br />
           <span style="color:#C4D7EF;">Referenz: ${htmlEscape(leadId)}</span>
@@ -243,7 +243,7 @@ export function renderBrandMatchEmail({
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
           <tr><td width="30" valign="top" style="font-weight:800;color:#06458F;">1.</td><td style="padding-bottom:8px;font-size:14px;line-height:21px;color:#374151;">Creator direkt kontaktieren und Verfügbarkeit klären.</td></tr>
           <tr><td width="30" valign="top" style="font-weight:800;color:#06458F;">2.</td><td style="padding-bottom:8px;font-size:14px;line-height:21px;color:#374151;">Briefing, Deliverables, Timing, Korrekturen und Nutzungsrechte schriftlich festhalten.</td></tr>
-          <tr><td width="30" valign="top" style="font-weight:800;color:#06458F;">3.</td><td style="font-size:14px;line-height:21px;color:#374151;">Produktion starten – oder die komplette Abwicklung an uns geben.</td></tr>
+          <tr><td width="30" valign="top" style="font-weight:800;color:#06458F;">3.</td><td style="font-size:14px;line-height:21px;color:#374151;">Produktion starten oder die komplette Abwicklung an uns geben.</td></tr>
         </table>
         <p style="margin:17px 0 0;"><a href="https://ugc-vz.de/brands/ugc-vertrag-vorlage?utm_source=email&amp;utm_medium=transactional&amp;utm_campaign=brand-match" style="color:#06458F;font-size:14px;font-weight:800;">Kostenlose Briefing- und Vertragsvorlage ansehen →</a></p>
         <p style="margin:12px 0 0;font-size:14px;line-height:21px;color:#374151;"><a href="${htmlEscape(selectionUrl)}" style="color:#06458F;font-weight:800;">Auswahl als Profilseite ansehen und weiterleiten →</a></p>
@@ -254,8 +254,8 @@ export function renderBrandMatchEmail({
       <td class="email-pad" style="padding:0 42px 24px;">
         <div style="padding:24px;border-radius:16px;background:#EBF2FA;border:1px solid #C4D7EF;">
           <div style="font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#06458F;">Optionaler Full Service</div>
-          <h2 style="margin:7px 0 9px;font-size:22px;line-height:29px;color:#202124;">Du willst die Kontakte – aber nicht den ganzen Overhead?</h2>
-          <p style="margin:0;font-size:14px;line-height:22px;color:#374151;">famefact kann Auswahl, Verhandlung, Briefing, Rechteklärung, Produktion und Feedbackschleifen übernehmen – auf Wunsch inklusive Paid-Social-Aussteuerung und Community Management unter den Ads.</p>
+          <h2 style="margin:7px 0 9px;font-size:22px;line-height:29px;color:#202124;">Du willst die Kontakte, aber nicht den ganzen Overhead?</h2>
+          <p style="margin:0;font-size:14px;line-height:22px;color:#374151;">famefact kann Auswahl, Verhandlung, Briefing, Rechteklärung, Produktion und Feedbackschleifen übernehmen, auf Wunsch inklusive Paid-Social-Aussteuerung und Community Management unter den Ads.</p>
           <p style="margin:18px 0 0;">
             <a href="${htmlEscape(INTRO_CALL_URL)}" style="display:inline-block;margin:0 8px 8px 0;padding:12px 18px;border-radius:9px;background:#06458F;color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;">15-Min-Kurzgespräch buchen</a>
             <a href="${htmlEscape(managementHref)}" style="display:inline-block;padding:11px 16px;border-radius:9px;border:1px solid #06458F;background:#ffffff;color:#06458F;text-decoration:none;font-size:14px;font-weight:800;">Kampagnen-Support per Mail anfragen</a>
@@ -287,7 +287,7 @@ Bitte Verfügbarkeit, Leistungsumfang, Nutzungsrechte und finalen Preis direkt b
 
 Briefing- und Vertragsvorlage:
 https://ugc-vz.de/brands/ugc-vertrag-vorlage
-\nAuswahl als Profilseite (zum Weiterleiten):\n${selectionUrl}\n${feedbackUrl ? `\nEin paar Tage später – hat sich ein Creator gemeldet? Kurze Rückmeldung (1 Klick):\n${feedbackUrl}\n` : ''}
+\nAuswahl als Profilseite (zum Weiterleiten):\n${selectionUrl}\n${feedbackUrl ? `\nEin paar Tage später: Hat sich ein Creator gemeldet? Kurze Rückmeldung (1 Klick):\n${feedbackUrl}\n` : ''}
 OPTIONALER KAMPAGNEN-SUPPORT
 famefact kann Auswahl, Verhandlung, Briefing, Rechteklärung, Produktion, Paid-Social-Aussteuerung und Community Management übernehmen.
 15-Min-Kurzgespräch buchen: ${INTRO_CALL_URL}
@@ -300,7 +300,7 @@ Viele Grüße
 UGC VZ`;
 
   return {
-    subject: `${count} UGC Creator-Kontakt${count === 1 ? '' : 'e'} für dich – kostenlos | UGC VZ`,
+    subject: `${count} UGC Creator-Kontakt${count === 1 ? '' : 'e'} für dich | UGC VZ`,
     html: emailShell({
       preheader: `${count} ausgewählte UGC Creator mit Kontaktdaten und Preisen`,
       eyebrow: 'Dein kostenloses Matching',
@@ -328,7 +328,7 @@ export function renderNoResultsEmail({
     </td></tr>`;
 
   return {
-    subject: `Wir prüfen deine UGC-Suche – ${leadId}`,
+    subject: `Wir prüfen deine UGC-Suche (${leadId})`,
     html: emailShell({
       preheader: 'Deine UGC-Suche ist bei uns angekommen',
       eyebrow: 'Anfrage erhalten',
@@ -354,7 +354,7 @@ export function renderContactAcknowledgementEmail({
     </td></tr>`;
 
   return {
-    subject: `Deine Nachricht an UGC VZ ist angekommen – ${leadId}`,
+    subject: `Deine Nachricht an UGC VZ ist angekommen (${leadId})`,
     html: emailShell({
       preheader: 'Wir haben deine Nachricht erhalten',
       eyebrow: 'Nachricht erhalten',
@@ -377,9 +377,9 @@ export function renderUnpaidOfferHoldEmail({
 }): RenderedEmail {
   // Persoenlich von Gorden: Antworten gehen per replyTo an das UGC-VZ-Postfach.
   const paragraphs = [
-    'danke für deine Anfrage und das ausführliche Briefing – das klingt nach einem spannenden Projekt.',
+    'danke für deine Anfrage und das ausführliche Briefing, das klingt nach einem spannenden Projekt.',
     'Ein kurzer Hinweis vorab: Die Creator auf UGC VZ arbeiten gegen Honorar. Reine Affiliate- oder Provisionsmodelle leiten wir deshalb nicht direkt weiter, damit bei den Creatorn nur Anfragen ankommen, die zu ihrem Angebot passen.',
-    'Ein Affiliate-Modell ist damit aber nicht vom Tisch – im Gegenteil: Zusammen mit einem fairen Honorar pro Video wird daraus oft ein Angebot, bei dem gute Creator gern einsteigen. Wie das für dein Projekt aussehen kann, positionieren wir am besten gemeinsam in einem kurzen Call.',
+    'Ein Affiliate-Modell ist damit aber nicht vom Tisch. Im Gegenteil: Zusammen mit einem fairen Honorar pro Video wird daraus oft ein Angebot, bei dem gute Creator gern einsteigen. Wie das für dein Projekt aussehen kann, positionieren wir am besten gemeinsam in einem kurzen Call.',
   ];
   const children = `
     <tr><td class="email-pad" style="padding:8px 42px 34px;">
@@ -392,7 +392,7 @@ export function renderUnpaidOfferHoldEmail({
     </td></tr>`;
 
   return {
-    subject: `Deine Creator-Anfrage – lass uns kurz sprechen (${leadId})`,
+    subject: `Deine Creator-Anfrage: Lass uns kurz sprechen (${leadId})`,
     html: emailShell({
       preheader: 'Honorar plus Affiliate: lass uns das gemeinsam aufsetzen',
       eyebrow: 'Persönliche Rückmeldung',
@@ -497,18 +497,18 @@ export function renderCreatorOutreachEmail({
 }): RenderedEmail {
   const query = clientInfo.searchQuery || 'UGC-Projekt';
   const requester = clientInfo.company || clientInfo.name || 'eine Brand';
-  const replySubject = encodeURIComponent(`UGC-Anfrage ${leadId} – Verfügbarkeit`);
+  const replySubject = encodeURIComponent(`UGC-Anfrage ${leadId}: Verfügbarkeit`);
   const replyBody = encodeURIComponent(`Hallo ${clientInfo.name || ''},\n\nvielen Dank für deine Anfrage über UGC VZ.\n\nVerfügbarkeit: \nPreis / Leistungsumfang: \nRückfragen: \n\nViele Grüße\n${creator.name}`);
   const replyHref = `mailto:${clientInfo.email}?subject=${replySubject}&body=${replyBody}`;
   // Self-Service statt Mail-Ticket: Creator aendern Preis/Reichweite/Links selbst unter /konto.
   const updateHref = `${CREATOR_KONTO_URL}?utm_source=creator-selection-email&utm_medium=email&utm_campaign=profile-update`;
-  const pauseSubject = encodeURIComponent(`Creator-Benachrichtigungen pausieren – ${creator.id}`);
+  const pauseSubject = encodeURIComponent(`Creator-Benachrichtigungen pausieren (${creator.id})`);
   const pauseHref = `mailto:${internalEmail}?subject=${pauseSubject}`;
   const referralHref = 'https://ugc-vz.de/creator?utm_source=creator-selection-email&utm_medium=email&utm_campaign=creator-referral';
   const children = `
     <tr><td class="email-pad" style="padding:8px 42px 22px;">
       <p style="margin:0;font-size:17px;line-height:27px;color:#374151;">Hallo ${htmlEscape(creator.name)},</p>
-      <p style="margin:12px 0 0;font-size:17px;line-height:27px;color:#374151;"><strong style="color:#202124;">${htmlEscape(requester)}</strong> hat dein Profil für eine konkrete UGC-Anfrage ausgewählt. Das ist noch keine Buchung – aber ein echtes Interessenssignal.</p>
+      <p style="margin:12px 0 0;font-size:17px;line-height:27px;color:#374151;"><strong style="color:#202124;">${htmlEscape(requester)}</strong> hat dein Profil für eine konkrete UGC-Anfrage ausgewählt. Das ist noch keine Buchung, aber ein echtes Interessenssignal.</p>
       <div style="margin:20px 0 0;padding:18px;border-left:4px solid #F2072A;border-radius:10px;background:#062A59;color:#ffffff;font-size:14px;line-height:22px;">
         <div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#F2072A;">Projektanfrage</div>
         <div style="margin-top:8px;"><strong>Gesucht:</strong> ${htmlLines(query)}</div>
@@ -529,7 +529,7 @@ export function renderCreatorOutreachEmail({
       <div style="padding:20px;border-radius:14px;border:1px solid #DCE2EA;background:#ffffff;">
         <div style="font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#06458F;">Mehr passende Anfragen bekommen</div>
         <h2 style="margin:7px 0 8px;font-size:20px;line-height:27px;color:#202124;">Sind Preis, Portfolio und Social-Links noch aktuell?</h2>
-        <p style="margin:0;font-size:14px;line-height:22px;color:#374151;">Aktuelle Angaben helfen Brands bei einer schnellen Entscheidung. Schick uns Änderungen kurz per E-Mail – dein Profil bleibt kostenlos.</p>
+        <p style="margin:0;font-size:14px;line-height:22px;color:#374151;">Aktuelle Angaben helfen Marken bei einer schnellen Entscheidung. Du kannst dein Profil jederzeit im Konto aktualisieren, dein Profil bleibt kostenlos.</p>
         <p style="margin:14px 0 0;"><a href="${htmlEscape(updateHref)}" style="color:#06458F;font-size:14px;font-weight:800;text-decoration:none;">Profilangaben aktualisieren →</a></p>
       </div>
     </td></tr>
@@ -539,7 +539,7 @@ export function renderCreatorOutreachEmail({
     </td></tr>`;
 
   return {
-    subject: `Dein UGC-Profil wurde ausgewählt – ${leadId}`,
+    subject: `Dein UGC-Profil wurde ausgewählt (${leadId})`,
     html: emailShell({
       preheader: `${requester} interessiert sich für dein UGC-Profil`,
       eyebrow: 'Neue Brand-Anfrage',

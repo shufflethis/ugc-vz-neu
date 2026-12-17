@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Über uns | UGC VZ',
     description:
-      'Wir kommen aus der Agentur famefact. Deshalb haben wir UGC VZ gebaut: Brief, Posting, Prüfung, Abrechnung.',
+      'Wir kommen aus der Agentur famefact. Deshalb haben wir UGC VZ gebaut: Kampagne anlegen, Posting, Prüfung, Abrechnung.',
     url: 'https://ugc-vz.de/about',
     siteName: 'UGC VZ',
     locale: 'de_DE',
@@ -123,7 +123,7 @@ export default function AboutPage() {
               Wir kommen aus der Agentur. Deshalb haben wir UGC VZ gebaut.
             </h1>
             <p className="mt-5 text-base leading-7 text-[#5C6470] sm:text-lg sm:leading-8">
-              Bei famefact arbeiten wir seit Jahren mit Marken und Creatorn. Wir haben gesehen, wie viel Zeit für Mails, Absprachen und Link-Sammeln draufgeht. UGC VZ macht daraus einen klaren Ablauf: Brief, Posting, Prüfung, Abrechnung.
+              Bei famefact arbeiten wir seit Jahren mit Marken und Creatorn. Wir haben gesehen, wie viel Zeit für Mails, Absprachen und Link-Sammeln draufgeht. UGC VZ macht daraus einen klaren Ablauf: Kampagne anlegen, Posting, Prüfung, Abrechnung.
             </p>
           </div>
 

@@ -65,7 +65,7 @@ export async function checkBrandGate({
     return {
       status: 422,
       code: 'email_undeliverable',
-      message: 'Diese E-Mail-Adresse existiert nicht. Bitte geben Sie eine funktionierende Adresse an.',
+      message: 'Diese E-Mail-Adresse existiert nicht. Bitte gib eine funktionierende Adresse an.',
       messageEn: 'This e-mail address cannot exist (reserved domain). Please provide a working e-mail address of the requesting brand.',
     };
   }
@@ -73,7 +73,7 @@ export async function checkBrandGate({
     return {
       status: 422,
       code: 'email_undeliverable',
-      message: `Die Domain „${domain}“ kann keine E-Mails empfangen. Bitte prüfen Sie die Adresse auf Tippfehler. Falls sie stimmt, schreiben Sie uns kurz an hi@ugc-vz.de – wir helfen weiter.`,
+      message: `Die Domain „${domain}“ kann keine E-Mails empfangen. Bitte prüfe die Adresse auf Tippfehler. Falls sie stimmt, schreib uns kurz an hi@ugc-vz.de, wir helfen weiter.`,
       messageEn: `The domain "${domain}" cannot receive e-mail. Do not guess an address - ask the user for the real, working e-mail address of the requesting brand. If the address is correct, the user can write to hi@ugc-vz.de for help.`,
     };
   }
@@ -107,7 +107,7 @@ export async function checkBrandGate({
       return {
         status: 422,
         code: 'email_undeliverable',
-        message: 'An diese E-Mail-Adresse konnte keine Nachricht zugestellt werden. Bitte geben Sie eine funktionierende Adresse an.',
+        message: 'An diese E-Mail-Adresse konnte keine Nachricht zugestellt werden. Bitte gib eine funktionierende Adresse an.',
         messageEn: 'Delivery to this e-mail address failed. Please provide a working e-mail address of the requesting brand.',
       };
     }
@@ -120,7 +120,7 @@ export async function checkBrandGate({
       return {
         status: 429,
         code: 'unlock_required',
-        message: `Dein kostenloses Kontingent (${FREE_LEADS_PER_30D} Anfragen bzw. ${FREE_CREATORS_PER_30D} Creator pro 30 Tage) ist aufgebraucht. Buch dir ein kurzes Gespräch oder schreib uns an hi@ugc-vz.de, wofür du die Creator suchst – wir schalten dein Team kostenlos frei.`,
+        message: `Dein kostenloses Kontingent (${FREE_LEADS_PER_30D} Anfragen bzw. ${FREE_CREATORS_PER_30D} Creator pro 30 Tage) ist aufgebraucht. Buch dir ein kurzes Gespräch oder schreib uns an hi@ugc-vz.de, wofür du die Creator suchst. Wir schalten dein Team kostenlos frei.`,
         messageEn: `Free allowance (${FREE_LEADS_PER_30D} requests / ${FREE_CREATORS_PER_30D} creators per 30 days) used up. Please send a short note (project, timeframe, rough budget) via https://ugc-vz.de/contact or hi@ugc-vz.de - we unlock free of charge, we just want to know what for.`,
       };
     }

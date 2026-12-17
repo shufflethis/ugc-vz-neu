@@ -21,6 +21,7 @@ import {
   Video,
 } from 'lucide-react';
 import BudgetBar from '../motion/BudgetBar';
+import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
 
 export interface MotionHeroStats {
   liveCreatorCount: number | null;
@@ -48,7 +49,7 @@ const POMELLI_PROMPT =
   'Seamless studio editorial motion loop on pure solid white #FFFFFF cyclorama background. The young German woman gently shifts her weight, turns her shoulders slightly by 15 degrees toward camera with a natural relaxed smile, softly raises her matte black smartphone as if framing a short video, subtle natural hair movement. Soft diffused studio daylight, locked tripod camera, zero camera shake, pure #FFFFFF white background stays completely clean and uniform without shadows or flickering, hyper-realistic 4K editorial look, 5 seconds.';
 
 const EDITORIAL_SPECS = [
-  { label: 'Modelle', value: 'Einzelvideo (1-Off) & pro 1.000 Views' },
+  { label: 'Modelle', value: 'Einzelvideo & pro 1.000 Views' },
   { label: 'Budget-Schutz', value: 'Feste Obergrenze, kein Abo' },
   { label: 'Creator-Gebühr', value: '0 % (100 % Honorar & View-Satz)' },
   { label: 'Formate', value: 'TikTok, Reels, YouTube & Ad-Dateien' },
@@ -217,14 +218,14 @@ export default function EditorialMotionHero({
                       muted
                       loop
                       playsInline
-                      aria-label="UGC VZ Creatorin im Studio"
+                      aria-label="UGC VZ Creator im Studio"
                       className="h-full w-auto object-contain object-bottom mix-blend-multiply"
                     />
                   ) : (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src="/motion-hero/creator-hero-cutout.webp"
-                      alt="DACH UGC-Creatorin mit Smartphone im Studio"
+                      alt="DACH UGC Creator mit Smartphone im Studio"
                       width={348}
                       height={973}
                       fetchPriority="high"
@@ -354,7 +355,7 @@ export default function EditorialMotionHero({
                   </span>
                   <div>
                     <p className="text-xs font-bold text-[#202124]">Beitrag #14 zählt</p>
-                    <p className="text-[11px] text-[#5C6470]">Brief erfüllt · Online geprüft</p>
+                    <p className="text-[11px] text-[#5C6470]">Vorgaben erfüllt · Online geprüft</p>
                   </div>
                 </div>
               </motion.div>
@@ -365,10 +366,7 @@ export default function EditorialMotionHero({
               <p className="inline-flex items-center gap-2 rounded-full border border-[#DCE2EA] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#06458F] shadow-[0_1px_2px_rgba(6,69,143,0.05)] sm:py-1">
                 <span className="h-2 w-2 rounded-full bg-[#F2072A]" aria-hidden="true" />
                 <span>
-                  Für Marken in DACH
-                  {stats.liveCreatorCount
-                    ? ` · ${stats.liveCreatorCount.toLocaleString('de-DE')} aktive Creator`
-                    : ''}
+                  Für Marken in DACH · {CREATOR_COUNT_LABEL} aktive Creator
                 </span>
               </p>
 
@@ -429,7 +427,7 @@ export default function EditorialMotionHero({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/motion-hero/creator-hero-cutout.webp"
-                alt="DACH UGC-Creatorin im Studio"
+                alt="DACH UGC Creator im Studio"
                 width={348}
                 height={973}
                 className="mx-auto h-[360px] w-auto object-contain object-bottom"

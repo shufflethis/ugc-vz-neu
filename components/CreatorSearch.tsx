@@ -118,7 +118,7 @@ export default function CreatorSearch() {
           {/* CTA Banner */}
           <div className="surface-card rounded-xl p-4">
             <p className="text-center text-geo-violet font-medium">
-              Wähle die Accounts aus, die auf den ersten Blick passen – wir senden automatisch die Kontaktdaten
+              Wähle die Accounts aus, die auf den ersten Blick passen. Wir senden dir anschließend die Kontaktdaten.
             </p>
           </div>
           

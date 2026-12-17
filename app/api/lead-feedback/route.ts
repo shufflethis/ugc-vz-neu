@@ -9,7 +9,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const ANSWERS: Record<string, string> = {
-  booked: '✅ Ja – wir arbeiten mit einem Creator zusammen',
+  booked: 'Ja, wir arbeiten mit einem Creator zusammen',
   replied: '💬 Creator haben geantwortet, noch offen',
   silent: '⏳ Bisher keine Antwort',
 };
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   const token = url.searchParams.get('t') || '';
   if (!verifyLeadFeedback(lead, token)) return page('<h1>Link ungültig</h1><p>Bitte öffne den Link direkt aus der E-Mail.</p>', 400);
   return page(`<h1>Hat sich ein Creator gemeldet?</h1>
-<p>Eine kurze Rückmeldung hilft uns, UGC VZ für Brands und Creator besser zu machen. Anfrage ${esc(lead)}</p>
+<p>Eine kurze Rückmeldung hilft uns, UGC VZ für Marken und Creator besser zu machen. Anfrage ${esc(lead)}</p>
 <form method="post">
 <input type="hidden" name="lead" value="${esc(lead)}"><input type="hidden" name="t" value="${esc(token)}">
 <p><textarea name="note" rows="3" maxlength="500" placeholder="Optional: Was hat gefehlt oder gut geklappt?"></textarea></p>

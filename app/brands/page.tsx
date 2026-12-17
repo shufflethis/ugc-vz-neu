@@ -62,7 +62,7 @@ const EXTRA_ACCORDIONS = [
     body: 'UGC VZ funktioniert komplett als Self-Service ohne Agenturpflicht. Wenn dein Team für größere Kampagnen Unterstützung bei Strategie, Skripting, Creator-Koordination oder Paid-Ads-Setup braucht, hilft dir auf Wunsch das Team von famefact in Berlin.',
   },
   {
-    title: 'So schreibst du einen guten Brief',
+    title: 'So schreibst du ein gutes Briefing',
     body: 'Nenne dein Produkt in einem klaren Satz, die Zielplattformen, drei kurze Pflichtpunkte für das Video (zum Beispiel Produkt im Bild, Rabattcode, Werbekennzeichnung) sowie deinen Preis pro 1.000 Views und die feste Budget-Obergrenze.',
   },
 ];
@@ -70,7 +70,7 @@ const EXTRA_ACCORDIONS = [
 const BRAND_RESOURCE_LINKS = [
   { href: '/b2b', label: 'B2B LinkedIn Creator' },
   { href: '/preise', label: 'Preise & Servicegebühr' },
-  { href: '/brands/ugc-creator-finden', label: 'Creator-Pool Vorschau' },
+  { href: '/brands/ugc-creator-finden', label: 'Creator-Verzeichnis' },
   { href: '/brands/ugc-kosten-rechner', label: 'UGC Kosten Rechner' },
   { href: '/brands/ugc-creator-preise', label: 'Marktpreise in DACH' },
   { href: '/brands/ugc-vertrag-vorlage', label: 'Vertragsvorlage & Generator' },
@@ -135,7 +135,7 @@ export default function BrandsPage() {
               UGC-Einzelvideos und Kampagnen nach echten Views.
             </h1>
             <p className="mt-5 text-base leading-7 text-[#5C6470] sm:text-lg">
-              Kauf einzelne UGC-Videos (1-Off) zum Festpreis für deine Ads oder zahle pro 1.000 geprüfte Views mit fester Budget-Obergrenze. Echte DACH-Creator, kein Abo.
+              Kauf einzelne UGC-Videos zum Festpreis für deine Ads oder zahle pro 1.000 geprüfte Views mit fester Budget-Obergrenze. Echte DACH-Creator, kein Abo.
             </p>
 
             <ul className="mt-6 space-y-3 text-sm font-medium text-[#202124] sm:text-base">
@@ -208,12 +208,12 @@ export default function BrandsPage() {
         <div className="mx-auto max-w-[1200px]">
           <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-2xl">
-              <p className="text-sm font-semibold text-[#06458F]">Creator-Pool direkt durchsuchen</p>
+              <p className="text-sm font-semibold text-[#06458F]">Creator-Verzeichnis direkt durchsuchen</p>
               <h2
                 id="brands-search-title"
                 className="mt-1 font-display text-[28px] font-bold leading-[32px] tracking-[-0.02em] text-[#202124] sm:text-[36px] sm:leading-[42px]"
               >
-                Passende Creator sofort im DACH-Pool finden
+                Passende Creator sofort im Verzeichnis finden
               </h2>
               <p className="mt-2 text-sm leading-6 text-[#5C6470] sm:text-base">
                 Beschreibe Produkt, Zielgruppe und Format in deinen eigenen Worten. Profile und Arbeitsproben lassen sich direkt vergleichen und für deine Kampagne auswählen.
@@ -279,7 +279,7 @@ export default function BrandsPage() {
                   Reichweite nach Views
                 </h3>
                 <p className="mt-2.5 text-sm leading-6 text-[#5C6470] sm:text-base">
-                  Creator posten auf ihren eigenen Profilen. Du zahlst pro 1.000 geprüfte Views (TKP-Prinzip) bis zu deiner Obergrenze. Gut für Shop-Aktionen, Rabattcodes und Launches.
+                  Creator posten auf ihren eigenen Profilen. Du zahlst pro 1.000 geprüfte Views bis zu deiner Obergrenze. Gut für Shop-Aktionen, Rabattcodes und Launches.
                 </p>
               </div>
               <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-[#202124] group-hover:text-[#06458F]">
@@ -316,7 +316,7 @@ export default function BrandsPage() {
                 </div>
 
                 <h3 className="mt-6 font-display text-2xl font-bold text-[#202124]">
-                  Einzelvideos (1-Off) &amp; Ad-Pakete
+                  Einzelvideos &amp; Ad-Pakete
                 </h3>
                 <p className="mt-2.5 text-sm leading-6 text-[#5C6470] sm:text-base">
                   Kauf ein einzelnes Produktvideo oder ein kleines Paket zum Festpreis, auch als reine Videodatei für Ads ohne Creator-Posting. Mit klaren Nutzungsrechten.

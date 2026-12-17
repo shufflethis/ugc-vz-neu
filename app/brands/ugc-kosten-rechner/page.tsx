@@ -21,17 +21,17 @@ const faqs = [
   {
     question: 'Wie realistisch sind die Zahlen im UGC Kosten Rechner?',
     answer:
-      'Für jede Branche, in der mindestens 8 aktive Profile im UGC-VZ-Verzeichnis Preisangaben enthalten, rechnet das Tool mit den echten Einstiegs-Medianen (p25/Median/p75) aus dem Pool. Für allgemeine Anfragen gelten die marktüblichen Spannen in Deutschland (150–2.500 € je nach Format).',
+      'Für jede Branche, in der mindestens 8 aktive Profile im UGC VZ Verzeichnis Preisangaben enthalten, rechnet das Tool mit den echten Preisvorstellungen (p25/Median/p75) aus dem Verzeichnis. Für allgemeine Anfragen gelten die marktüblichen Spannen in Deutschland (150 bis 2.500 € je nach Format).',
   },
   {
     question: 'Warum erhöhen Nutzungsrechte für Paid Ads den Preis so stark?',
     answer:
-      'Bei rein organischer Nutzung spielt die Brand das Video nur auf eigenen Profilen aus. Bei Paid Social (Meta/TikTok Ads) oder Whitelisting wird das Gesicht des Creators gegen Mediabudget skaliert – dafür veranschlagen professionelle Creator je nach Laufzeit typischerweise 30 bis 110 % Aufschlag.',
+      'Bei rein organischer Nutzung spielt die Marke das Video nur auf eigenen Profilen aus. Bei Paid Social (Meta/TikTok Ads) oder Whitelisting wird das Gesicht des Creators gegen Mediabudget skaliert. Dafür veranschlagen professionelle Creator je nach Laufzeit typischerweise 30 bis 110 % Aufschlag.',
   },
   {
     question: 'Wie rechnet UGC VZ gegenüber klassischen Marktplätzen ab?',
     answer:
-      'UGC VZ verlangt kein Monatsabo. Für View-Kampagnen im Brand-Workspace gilt ein festes Budget-Limit (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator). Bei direkten Einzelproduktionen über die Creator-Suche zahlst du 0 % Vermittlungsprovision und vereinbarst Honorar und Rechte direkt mit dem Creator.',
+      'UGC VZ verlangt kein Monatsabo. Für View-Kampagnen im Marken-Konto gilt ein festes Budget-Limit (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator). Bei direkten Einzelproduktionen über die Creator-Suche zahlst du 0 % Vermittlungsprovision und vereinbarst Honorar und Rechte direkt mit dem Creator.',
   },
 ];
 
@@ -75,7 +75,7 @@ export default async function UgcKostenRechnerPage() {
       <BreadcrumbSchema
         items={[
           { name: 'Home', url: 'https://ugc-vz.de' },
-          { name: 'Für Brands', url: 'https://ugc-vz.de/brands' },
+          { name: 'Für Marken', url: 'https://ugc-vz.de/brands' },
           { name: 'UGC Kosten Rechner', url: 'https://ugc-vz.de/brands/ugc-kosten-rechner' },
         ]}
       />
@@ -84,7 +84,7 @@ export default async function UgcKostenRechnerPage() {
       <div className="mx-auto max-w-5xl space-y-12">
         <div>
           <Link href="/brands" className="text-sm text-ink-soft hover:text-ink">
-            ← Zurück zu UGC VZ für Brands
+            ← Zurück zu UGC VZ für Marken
           </Link>
           <h1 className="mt-5 text-4xl font-bold leading-tight text-ink sm:text-5xl">
             UGC Kosten Rechner <span className="gradient-text">für Deutschland</span>

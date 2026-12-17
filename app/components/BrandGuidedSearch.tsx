@@ -16,7 +16,7 @@ const QUICK_NICHES = [
 ];
 const PLATFORMS = ['TikTok', 'Instagram Reels', 'YouTube Shorts', 'Meta Paid Ads'];
 const GOALS = ['Produktdemo / Unboxing', 'Testimonial', 'Problem-Lösung-Ad', 'Talking-Head'];
-const BUDGETS = ['bis 250 € / Video', '250–500 € / Video', '500–1.000 € / Video', 'Paket (3–5 Videos)'];
+const BUDGETS = ['bis 250 € / Video', '250 bis 500 € / Video', '500 bis 1.000 € / Video', 'Paket (3 bis 5 Videos)'];
 
 const INTRO_CALL_URL = 'https://book.agentifizierung.de/gorden/intro-call?overlayCalendar=true';
 
@@ -148,7 +148,7 @@ export default function BrandGuidedSearch() {
           href="/brand"
           className="inline-flex min-h-[40px] items-center rounded-full bg-void px-4 font-semibold text-white hover:bg-geo-violet"
         >
-          Kampagne im Brand-Workspace ausschreiben →
+          Kampagne im Marken-Konto ausschreiben →
         </Link>
         <Link
           href="/brands/ugc-kosten-rechner"

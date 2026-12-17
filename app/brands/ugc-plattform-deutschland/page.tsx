@@ -10,29 +10,29 @@ export const metadata: Metadata = pageMetadata({
   path: '/brands/ugc-plattform-deutschland',
   title: 'UGC Plattform Deutschland',
   description:
-    `UGC VZ ist die UGC Plattform für Deutschland: ${CREATOR_COUNT_LABEL} DACH-Creator finden, View-Kampagnen mit Budget-Deckel im Workspace starten oder direkt anfragen. Ohne Monatsabo.`,
+    `UGC VZ ist die UGC Plattform für Deutschland: ${CREATOR_COUNT_LABEL} DACH-Creator finden, View-Kampagnen mit Budget-Deckel im Marken-Konto starten oder Einzelvideos beauftragen. Ohne Monatsabo.`,
 });
 
 const faqs = [
   {
     question: 'Was kostet eine UGC Plattform?',
     answer:
-      'Das hängt vom Modell ab. Viele Marktplätze verlangen ein Monatsabo oder Stückpreise pro Video. Bei UGC VZ gibt es kein Monatsabo: Für View-Kampagnen im Brand-Workspace setzt du ein festes Budget-Limit (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator). Für direkte Einzelproduktionen fragst du Profile direkt an und vereinbarst das Honorar frei mit dem Creator.',
+      'Das hängt vom Modell ab. Viele Marktplätze verlangen ein Monatsabo oder Stückpreise pro Video. Bei UGC VZ gibt es kein Monatsabo: In deinem Marken-Konto legst du pro Kampagne ein festes Budget-Limit fest (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator). Unternehmen zahlen an UGC VZ, und UGC VZ zahlt die Creator nach Prüfung aus.',
   },
   {
     question: 'Wie schnell bekomme ich passende Creator vorgeschlagen?',
     answer:
-      'Du beschreibst deine Kampagne in eigenen Worten, ein Sprachmodell strukturiert die Anfrage und du bekommst dazu passende Profile angezeigt. Die Auswahl triffst du selbst. Du kannst direkt im Brand-Workspace eine View-Kampagne starten oder Kontaktdaten ausgewählter Creator per E-Mail anfragen.',
+      'Du beschreibst deine Kampagne in eigenen Worten, ein Sprachmodell strukturiert die Anfrage und du bekommst dazu passende Profile angezeigt. Die Auswahl triffst du selbst. Du kannst direkt im Marken-Konto eine Kampagne starten und ausgewählte Creator einladen.',
   },
   {
     question: 'Brauche ich eine Agentur, um UGC zu produzieren?',
     answer:
-      'Nein. Suche, Direktkontakt und der Brand-Workspace auf UGC VZ funktionieren komplett im Self-Service ohne Agentur. Wer Kampagnenmanagement abgeben möchte, kann das optional als kostenpflichtige Agenturleistung dazubuchen.',
+      'Nein. Suche und Marken-Konto auf UGC VZ funktionieren komplett im Self-Service ohne Agentur. Wer Kampagnenmanagement abgeben möchte, kann das optional als kostenpflichtige Agenturleistung dazubuchen.',
   },
   {
     question: 'Wem gehören die Nutzungsrechte an einem UGC Video?',
     answer:
-      'Zunächst dem Creator, der es produziert hat. Welche Rechte auf die Marke übergehen, regelt ihr vor Drehbeginn: Laufzeit, Kanäle, Märkte und ob Paid Ads eingeschlossen sind. Bei Direktvereinbarungen klärst du das individuell mit dem Creator (z. B. mit unserer kostenlosen Vertrags-Vorlage); bei Workspace-Kampagnen legst du den Rechteumfang direkt im Briefing fest.',
+      'Zunächst dem Creator, der es produziert hat. Welche Rechte auf die Marke übergehen, regelt ihr vor Drehbeginn: Laufzeit, Kanäle, Märkte und ob Paid Ads eingeschlossen sind. Bei Kampagnen im Marken-Konto legst du den Rechteumfang direkt im Briefing fest; bei individuellen Absprachen nutzt du zum Beispiel unsere kostenlose Vertragsvorlage.',
   },
   {
     question: 'Was unterscheidet UGC von Influencer Marketing?',
@@ -57,7 +57,7 @@ export default function UGCPlattformDeutschlandPage() {
       <BreadcrumbSchema
         items={[
           { name: 'Home', url: 'https://ugc-vz.de' },
-          { name: 'Brands', url: 'https://ugc-vz.de/brands' },
+          { name: 'Marken', url: 'https://ugc-vz.de/brands' },
           { name: 'UGC Plattform Deutschland', url: 'https://ugc-vz.de/brands/ugc-plattform-deutschland' },
         ]}
       />
@@ -65,7 +65,7 @@ export default function UGCPlattformDeutschlandPage() {
 
       <div className="max-w-5xl mx-auto">
         <Link href="/brands" className="text-sm text-ink-soft hover:text-ink">
-          UGC VZ für Brands
+          UGC VZ für Marken
         </Link>
 
         <section className="py-14">
@@ -75,10 +75,10 @@ export default function UGCPlattformDeutschlandPage() {
           {/* Direktantwort zuerst: Suchmaschinen und AI-Systeme zitieren bevorzugt
               einen ersten Absatz, der ohne den Rest der Seite verstaendlich ist. */}
           <p className="text-xl text-ink-soft max-w-3xl mb-6 leading-relaxed">
-            UGC VZ verbindet einen <strong className="text-ink">kuratierten DACH-Creator-Pool ({CREATOR_COUNT_LABEL} Profile)</strong> mit
-            einem eigenen <strong className="text-ink">Brand-Workspace für Kampagnen, Beitragsprüfung und Live-Reporting</strong>.
-            Ohne Pflicht-Abo entscheidest du pro Kampagne, ob du nach geprüften Views (TKP mit optionalem Budget-Limit)
-            oder gezielt einzelne Produktvideos und Produkt-Tests umsetzt.
+            UGC VZ verbindet ein <strong className="text-ink">kuratiertes Creator-Verzeichnis im DACH-Raum ({CREATOR_COUNT_LABEL} Profile)</strong> mit
+            einem eigenen <strong className="text-ink">Marken-Konto für Kampagnen, Beitragsprüfung, zentrale Abrechnung und Live-Reporting</strong>.
+            Ohne Pflicht-Abo entscheidest du pro Kampagne, ob du nach geprüften Views (Preis pro 1.000 Views mit festem Budget-Limit)
+            oder gezielt einzelne Produktvideos und Produkttests zum Festpreis umsetzt.
           </p>
           <div className="max-w-3xl">
             <SearchBox initialQuery="UGC Creator für Produktvideo auf TikTok" />
@@ -89,35 +89,35 @@ export default function UGCPlattformDeutschlandPage() {
           <section>
             <h2 className="text-3xl font-bold text-ink mb-4">Was ist eine UGC Plattform überhaupt?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Eine UGC Plattform bringt Marken und Content Creator zusammen, die nutzergenerierte Inhalte produzieren —
+              Eine UGC Plattform bringt Marken und Content Creator zusammen, die nutzergenerierte Inhalte produzieren,
               also Videos und Fotos, die aussehen wie eine ehrliche Empfehlung und nicht wie ein Werbespot. Der Begriff
-              user generated content stammt ursprünglich aus einer Zeit, in der damit echte Kundenbewertungen und
+              User Generated Content stammt ursprünglich aus einer Zeit, in der damit echte Kundenbewertungen und
               Community-Beiträge gemeint waren. Im Marketing beschreibt UGC heute etwas Spezifischeres: Content, den
               Creator im Auftrag einer Marke erstellen, der aber die visuelle Sprache organischer Beiträge übernimmt.
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Technisch lösen UGC-Plattformen dabei verschiedene Aufgaben. Klassische <strong className="text-ink">Festpreis-Marktplätze</strong> verkaufen fertige Einzelclips nach Stückpreis. <strong className="text-ink">Abo-Plattformen</strong> binden Marken über monatliche Grundgebühren. UGC VZ verbindet zwei flexible Wege ohne Monatsabo: einen <strong className="text-ink">Brand-Workspace für View-Kampagnen mit festem Budget-Deckel</strong> sowie <strong className="text-ink">direkten Creator-Kontakt</strong> aus einem kuratierten DACH-Pool.
+              Technisch lösen UGC-Plattformen dabei verschiedene Aufgaben. Klassische <strong className="text-ink">Festpreis-Marktplätze</strong> verkaufen fertige Einzelclips nach Stückpreis. <strong className="text-ink">Abo-Plattformen</strong> binden Marken über monatliche Grundgebühren. UGC VZ verbindet beide Welten ohne Monatsabo: ein <strong className="text-ink">Marken-Konto für View-Kampagnen mit festem Budget-Deckel und Einzelvideos zum Festpreis</strong> sowie ein <strong className="text-ink">kuratiertes Creator-Verzeichnis im DACH-Raum</strong>.
             </p>
           </section>
 
           <section>
             <h2 className="text-3xl font-bold text-ink mb-4">Wie funktioniert die Plattform für nutzergenerierte Inhalte?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Der Ablauf hat drei Schritte. Erstens beschreibst du deine Kampagne in normalen Sätzen — Produkt,
-              Zielgruppe, gewünschtes Format, Budgetrahmen. Ein Sprachmodell strukturiert diese Anfrage, damit sie gegen
-              die Profile im Verzeichnis gematcht werden kann. Was das Modell nicht tut: eine Entscheidung für dich
+              Der Ablauf hat drei Schritte. Erstens beschreibst du deine Kampagne in normalen Sätzen: Produkt,
+              Zielgruppe, gewünschtes Format und Budgetrahmen. Ein Sprachmodell strukturiert diese Anfrage, damit sie gegen
+              die Profile im Verzeichnis abgeglichen werden kann. Was das Modell nicht tut: eine Entscheidung für dich
               treffen. Es schlägt vor, die Auswahl triffst du.
             </p>
             <p className="text-ink-soft leading-relaxed mb-4">
               Zweitens siehst du dir die vorgeschlagenen Profile an. Creator hinterlegen bei der Registrierung ihr
-              Portfolio, ihre Themen, ihre Preisvorstellung und ihre Social-Links, sodass du vor der Kontaktaufnahme
-              einschätzen kannst, ob Stil und Preisniveau passen. Drittens schickst du eine Anfrage für die Profile, die
-              dich überzeugt haben. Erst danach gehen dir die Kontaktdaten per E-Mail zu.
+              Portfolio, ihre Themen, ihre Preisvorstellung und ihre Social-Links, sodass du vor der Einladung
+              einschätzen kannst, ob Stil und Preisniveau passen. Drittens lädst du deine ausgewählten Profile in dein
+              Marken-Konto ein oder startest dort eine offene Kampagne mit deinem Briefing.
             </p>
             <p className="text-ink-soft leading-relaxed">
               Diese Reihenfolge ist bewusst so gebaut. In den öffentlichen Suchergebnissen stehen keine privaten
-              E-Mail-Adressen und Telefonnummern — private Kontaktdaten werden getrennt von den öffentlichen
-              Creator-Profilen gespeichert und erst nach einer bewussten Anfrage übermittelt. Das schützt die Creator vor
+              E-Mail-Adressen und Telefonnummern. Private Kontaktdaten werden getrennt von den öffentlichen
+              Creator-Profilen gespeichert und nicht ungefragt ausgespielt. Das schützt die Creator vor
               ungefragter Massenansprache und sorgt dafür, dass die Menschen im Verzeichnis auch tatsächlich antworten.
             </p>
           </section>
@@ -125,19 +125,19 @@ export default function UGCPlattformDeutschlandPage() {
           <section>
             <h2 className="text-3xl font-bold text-ink mb-4">Was kostet UGC über diese Plattform?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Es gibt kein Monatsabo und keine versteckte Freischaltgebühr. Für View-Kampagnen im Brand-Workspace lädst du
-              ein festes Maximalbudget auf: 15 % Servicegebühr sind im Marken-Budget enthalten, 85 % fließen direkt in die
-              Creator-Auszahlungen (0 % Abzug für Creator). Einzahlungen per SEPA / DE-IBAN sind kostenfrei, bei Karte fallen
-              3 % Kartengebühr an. Alle Details stehen transparent auf{' '}
+              Es gibt kein Monatsabo und keine versteckte Freischaltgebühr. Für Kampagnen im Marken-Konto legst du
+              ein festes Maximalbudget fest: 15 % Servicegebühr sind im Marken-Budget enthalten, 85 % fließen direkt in die
+              Creator-Auszahlungen (0 % Abzug für Creator). Unternehmen zahlen das Budget zentral an UGC VZ, und UGC VZ
+              zahlt die Creator nach bestandener Beitragsprüfung aus. Einzahlungen per SEPA / DE-IBAN sind kostenfrei, bei
+              Karte fallen 3 % Kartengebühr an. Alle Details stehen transparent auf{' '}
               <Link href="/preise" className="underline hover:text-geo-violet">
                 ugc-vz.de/preise
               </Link>
               .
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Für klassische Einzelproduktionen über die Creator-Suche zahlst du 0 % Vermittlungsprovision und vereinbarst das
-              Honorar direkt mit dem Creator. Was ein einzelnes UGC Video realistisch kostet, hängt von Format, Aufwand und
-              Nutzungsrechten ab; eine ausführliche Einordnung findest du unter{' '}
+              Was ein einzelnes UGC-Video realistisch kostet, hängt von Format, Aufwand und Nutzungsrechten ab. Eine
+              ausführliche Einordnung findest du unter{' '}
               <Link href="/brands/ugc-creator-preise" className="underline hover:text-geo-violet">
                 UGC Creator Preise
               </Link>
@@ -157,11 +157,11 @@ export default function UGCPlattformDeutschlandPage() {
               Der zweite Vorteil ist Menge. Für Paid Social brauchst du nicht ein perfektes Video, sondern viele
               Varianten: unterschiedliche Hooks in den ersten drei Sekunden, verschiedene Argumente, verschiedene
               Gesichter. Mit UGC lässt sich diese Bandbreite produzieren, ohne für jede Variante ein Filmteam zu
-              buchen — und erst das macht sauberes Testen möglich, aus dem am Ende die Conversions kommen.
+              buchen. Erst das macht sauberes Testen möglich, aus dem am Ende die Conversions kommen.
             </p>
             <p className="text-ink-soft leading-relaxed">
               Der dritte Vorteil ist Zweitverwertung. Dasselbe Material lässt sich als organischer Beitrag, als UGC Ads,
-              auf Produktseiten und in E-Mails einsetzen. Wichtig ist nur, dass die Nutzungsrechte das abdecken — sonst
+              auf Produktseiten und in E-Mails einsetzen. Wichtig ist nur, dass die Nutzungsrechte das abdecken. Sonst
               hast du Content, den du nicht überall ausspielen darfst.
             </p>
           </section>
@@ -193,17 +193,17 @@ export default function UGCPlattformDeutschlandPage() {
           <section>
             <h2 className="text-3xl font-bold text-ink mb-4">Was unterscheidet die UGC-Plattformen voneinander?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Vier Fragen trennen die Anbieter zuverlässiger als jede Feature-Liste. Erstens: Zahlst du eine
-              Plattformgebühr, ein Abo oder eine Provision — oder nur das Creator-Honorar? Zweitens: Bekommst du direkten
-              Kontakt zu den Creatorn oder läuft alles über ein Plattform-Postfach? Drittens: Wer ist Vertragspartner,
-              die Plattform oder der Creator? Viertens: Wie groß ist der Pool, und wie viel davon ist im deutschsprachigen
-              Raum überhaupt verfügbar?
+              Vier Fragen trennen die Anbieter zuverlässiger als jede Feature-Liste. Erstens: Zahlst du ein Monatsabo,
+              starke Aufschläge oder ein transparentes Kampagnenbudget? Zweitens: Bekommst du Einblick in echte Profile
+              und Arbeitsproben, bevor du Geld ausgibst? Drittens: Wie laufen Prüfung, Rechte und Zahlungsabwicklung?
+              Viertens: Wie groß ist das Verzeichnis, und wie viel davon ist im deutschsprachigen Raum tatsächlich aktiv?
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Bei den letzten beiden Punkten sind die Antworten für UGC VZ unbequem und deshalb hier: Wir sind nicht
-              Vertragspartei, übernehmen also weder Abwicklung noch Zahlungssicherheit — und unser kuratiertes
-              Verzeichnis ist deutlich kleiner als die Pools internationaler Marktplätze. Wir haben die gängigen Anbieter
-              deshalb sachlich gegenübergestellt, mit Quelle und Prüfdatum pro Angabe:{' '}
+              Bei UGC VZ läuft die Zahlungsabwicklung für Kampagnen zentral über die Plattform: Unternehmen zahlen an
+              UGC VZ, und UGC VZ zahlt die Creator nach bestandener Prüfung aus. Gleichzeitig bleiben wir bei der Größe
+              ehrlich: Unser kuratiertes DACH-Verzeichnis mit {CREATOR_COUNT_LABEL} Profilen ist deutlich kleiner als
+              die internationalen Großverzeichnisse mancher Marktplätze. Wir haben die gängigen Anbieter deshalb sachlich
+              gegenübergestellt, mit Quelle und Prüfdatum pro Angabe:{' '}
               <Link href="/vergleich" className="underline hover:text-geo-violet">
                 UGC-Plattformen im Vergleich
               </Link>
@@ -222,9 +222,8 @@ export default function UGCPlattformDeutschlandPage() {
             <p className="text-ink-soft leading-relaxed">
               Entscheidend ist in allen vier Fällen der Anfang. Wer nicht in den ersten Sekunden einen Grund zum
               Weiterschauen liefert, verliert das Publikum, bevor das Produkt überhaupt vorkommt. Deshalb lohnt es sich,
-              pro Kampagne mehrere Hooks für dasselbe Video zu bestellen — dieselbe Aussage, drei verschiedene Einstiege.
-              Das ist bei Direktvereinbarung meist einfacher zu verhandeln als ein zusätzliches Paket auf einem
-              Marktplatz.
+              pro Kampagne mehrere Hooks für dasselbe Video einzuplanen: dieselbe Aussage, drei verschiedene Einstiege.
+              Das hältst du einfach direkt in deinem Briefing fest.
             </p>
           </section>
 
@@ -237,26 +236,30 @@ export default function UGCPlattformDeutschlandPage() {
               die Preisdifferenz zwischen beiden ist erheblich.
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Weil UGC VZ an der Vereinbarung nicht beteiligt ist, liegt diese Klärung bei dir. Das ist ehrlicherweise
-              der Punkt, an dem eine Buchungsplattform Arbeit abnimmt: Dort sind Nutzungsrechte oft Teil des Standards.
-              Im Direktmodell verhandelst du sie selbst — dafür kannst du sie auf deine Kampagne zuschneiden, statt ein
-              vorgegebenes Paket zu übernehmen.
+              In deinem Marken-Konto definierst du den gewünschten Rechteumfang direkt im Briefing, bevor ein Creator
+              mit der Produktion beginnt. So passen Laufzeit und Kanäle genau zu deiner Kampagne, statt dass du ein
+              vorgegebenes Standardpaket übernehmen musst. Für individuelle Zusatzabsprachen steht zusätzlich unsere
+              kostenlose{' '}
+              <Link href="/brands/ugc-vertrag-vorlage" className="underline hover:text-geo-violet">
+                UGC-Vertragsvorlage
+              </Link>{' '}
+              bereit.
             </p>
           </section>
 
           <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Für wen lohnt sich dieses Modell — und für wen nicht?</h2>
+            <h2 className="text-3xl font-bold text-ink mb-4">Für wen lohnt sich dieses Modell und für wen nicht?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Es passt gut, wenn du selbst gestalten willst: eigenes Briefing, eigene Auswahl, direkte Absprache, feste
-              Creator, mit denen du wiederholt arbeitest. Es passt auch dann, wenn das Budget klein ist und jeder Euro in
-              die Produktion gehen soll statt in eine Vermittlungsgebühr.
+              Es passt gut, wenn du selbst gestalten willst: eigenes Briefing, eigene Creator-Auswahl, feste
+              Budget-Obergrenze und zentrale Abrechnung ohne Monatsabo. Die Zahlungsabwicklung läuft zentral über
+              UGC VZ: Du zahlst dein Budget an UGC VZ ein, und UGC VZ zahlt die Creator nach Prüfung der Beiträge aus.
+              Gerade bei mehreren Creatorn sparst du dir so den manuellen Abrechnungsaufwand mit einzelnen Rechnungen.
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Es passt schlecht, wenn niemand im Team Zeit für Abstimmung hat. Direktkontakt heißt kürzere Wege, aber
-              auch: Du beantwortest Rückfragen selbst, du verhandelst Nachbesserungen selbst, und wenn ein Creator nicht
-              liefert, gibt es keine Instanz, die einspringt. Bei fünf Creatorn bedeutet das fünf Rechnungen und fünf
-              Zahlungsvorgänge. Wer diese Arbeit abgeben will, ist auf einem Marktplatz besser aufgehoben — oder bucht
-              das Kampagnenmanagement als Agenturleistung dazu.
+              Weniger passend ist Self-Service, wenn im Team niemand Zeit für Briefing, Feedback oder die inhaltliche
+              Freigabe hat. Auch wenn Zahlung, Prüfung und Reporting über UGC VZ laufen, steuerst du Konzept und Auswahl
+              in deinem Marken-Konto selbst. Wer diese operative Arbeit komplett abgeben will, kann das
+              Kampagnenmanagement optional als Agenturleistung dazubuchen.
             </p>
           </section>
 
@@ -276,16 +279,16 @@ export default function UGCPlattformDeutschlandPage() {
             <h2 className="text-2xl font-bold text-ink mb-4">Das Wichtigste in Kürze</h2>
             <ul className="space-y-3 text-ink-soft leading-relaxed list-disc list-inside">
               <li>
-                UGC VZ funktioniert <strong className="text-ink">ohne Monatsabo</strong>: View-Kampagnen mit festem Budget-Deckel im Brand-Workspace (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator) oder direkte Creator-Anfrage.
+                UGC VZ funktioniert <strong className="text-ink">ohne Monatsabo</strong>: View-Kampagnen mit festem Budget-Deckel und Einzelvideos im Marken-Konto (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator).
               </li>
               <li>
-                Du bekommst bei Direkt-Anfragen die <strong className="text-ink">Kontaktdaten</strong> ausgewählter Creator erst nach bewusster Anfrage und nie ungefragt aus der öffentlichen Suche.
+                Die <strong className="text-ink">Zahlungsabwicklung</strong> läuft zentral über UGC VZ: Unternehmen zahlen an UGC VZ, und UGC VZ zahlt die Creator nach bestandener Prüfung aus.
               </li>
               <li>
-                {CREATOR_COUNT_LABEL} kuratierte Creator im deutschsprachigen Raum: kleiner als internationale Großpools, dafür gezielt auf den DACH-Markt ausgerichtet.
+                {CREATOR_COUNT_LABEL} kuratierte Creator im deutschsprachigen Raum: kleiner als internationale Großverzeichnisse, dafür gezielt auf den DACH-Markt ausgerichtet.
               </li>
               <li>
-                Im Workspace rechnest du zentral mit Budget-Deckel, Beitragsprüfung und Live-Reporting ab; bei Direkt-Produktionen regelst du Vertrag und Rechte unmittelbar mit dem Creator.
+                Im Marken-Konto steuerst du Briefing, Beitragsprüfung, Rechteumfang und Live-Reporting an einer Stelle.
               </li>
               <li>
                 Nutzungsrechte vor dem Dreh schriftlich festhalten: Laufzeit, Kanäle, Märkte und ob Paid Ads eingeschlossen sind.

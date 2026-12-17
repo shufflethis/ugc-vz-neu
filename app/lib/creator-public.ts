@@ -4,6 +4,7 @@ export interface SearchCreator {
   name: string;
   image: string;
   reach: string;
+  totalReach?: number;
   networks: string[];
   priceRange: string;
   /** Nur ein Flag (per Projekt-Mail erreichbar), nie die Adresse. */
@@ -114,3 +115,21 @@ export function humanizePriceText(raw: string | null | undefined): string {
 
   return text;
 }
+
+export {
+  cleanCreatorCity,
+  cleanIndustriesField,
+  cleanSocialHandle,
+  cleanSpecialTraitsField,
+  dedupeSteckbriefGroups,
+  extractCardTags,
+  extractPlatformReaches,
+  fixCreatorTypos,
+  formatCompactReach,
+  isConcreteMatchReason,
+  normalizeCreatorDisplayName,
+  normalizeCreatorPrice,
+  type PlatformKey,
+  type PlatformReachItem,
+  type PlatformReachSummary,
+} from './creator-display';

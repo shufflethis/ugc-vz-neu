@@ -9,7 +9,7 @@ export default function UgcContractBuilder() {
   const [brandName, setBrandName] = useState('');
   const [productName, setProductName] = useState('');
   const [videoCount, setVideoCount] = useState(3);
-  const [videoLength, setVideoLength] = useState('30–45 Sekunden (9:16 hochkant)');
+  const [videoLength, setVideoLength] = useState('30 bis 45 Sekunden (9:16 hochkant)');
   const [extraHooks, setExtraHooks] = useState(2);
   const [includeRaw, setIncludeRaw] = useState(false);
   const [usageChannels, setUsageChannels] = useState<'organic' | 'paid' | 'paid_whitelisting'>('paid');
@@ -21,59 +21,59 @@ export default function UgcContractBuilder() {
   const [deadlineDays, setDeadlineDays] = useState('10 Werktagen nach Wareneingang & Briefing-Freigabe');
   const [activeTab, setActiveTab] = useState<'contract' | 'outreach'>('contract');
 
-  const brand = brandName.trim() || '[Name deiner Brand / GmbH]';
+  const brand = brandName.trim() || '[Name deiner Marke / GmbH]';
   const product = productName.trim() || '[Produkt / Kampagne]';
   const fee = feeEuro.trim() || '[Betrag]';
 
   const channelsText =
     usageChannels === 'organic'
-      ? 'Organische Nutzung auf eigenen Brand-Kanälen (TikTok, Instagram, YouTube Shorts, Website/Shop, Newsletter)'
+      ? 'Organische Nutzung auf eigenen Marken-Kanälen (TikTok, Instagram, YouTube Shorts, Website/Shop, Newsletter)'
       : usageChannels === 'paid'
-        ? 'Organische Nutzung sowie bezahlte Werbeanzeigen (Paid Social: Meta Ads, TikTok Ads, YouTube Ads) über die Werbekonten der Brand'
+        ? 'Organische Nutzung sowie bezahlte Werbeanzeigen (Paid Social: Meta Ads, TikTok Ads, YouTube Ads) über die Werbekonten der Marke'
         : 'Organische Nutzung, bezahlte Werbeanzeigen (Paid Social) sowie Whitelisting / Spark Ads über den Account des Creators (nach gesonderter Freigabe des Ad-Codes)';
 
   const contractDraft = useMemo(
     () =>
       [
         'UGC-LEISTUNGS- & NUTZUNGSRECHTE-VEREINBARUNG (ARBEITSVORLAGE)',
-        'Hinweis: Unverbindliche Arbeitsvorlage von UGC VZ – ersetzt keine Rechtsberatung.',
+        'Hinweis: Unverbindliche Arbeitsvorlage von UGC VZ, ersetzt keine Rechtsberatung.',
         '',
         '1. VERTRAGSPARTEIEN',
-        `Auftraggeber (Brand): ${brand}, [Straße, PLZ Ort], vertreten durch [Ansprechpartner], E-Mail: [E-Mail]`,
-        'Auftragnehmer (Creator): [Vor- und Nachname / Firma], [Anschrift], E-Mail: [E-Mail], USt-ID / Kleinunternehmer-Hinweis: [angaben]',
+        `Auftraggeber (Marke): ${brand}, [Straße, PLZ Ort], vertreten durch [Ansprechpartner], E-Mail: [E-Mail]`,
+        'Auftragnehmer (Creator): [Vor- und Nachname / Firma], [Anschrift], E-Mail: [E-Mail], USt-ID / Kleinunternehmer-Hinweis: [Angaben]',
         `Projekt / Produkt: ${product}`,
         '',
         '2. LEISTUNGSUMFANG (DELIVERABLES)',
         `- Produktion von ${videoCount} UGC-Video(s) zum Produkt "${product}"`,
         `- Format & Länge: ${videoLength}, sauberer Ton, gute Ausleuchtung, nativer UGC-Stil`,
-        extraHooks > 0 ? `- Zusätzlich ${extraHooks} alternative Hook-Varianten (erste 2–3 Sekunden) pro Video` : null,
+        extraHooks > 0 ? `- Zusätzlich ${extraHooks} alternative Hook-Varianten (erste 2 bis 3 Sekunden) pro Video` : null,
         includeRaw ? '- Inklusive Übergabe des ungeschnittenen Rohmaterials (Raw Clips)' : '- Lieferung als fertig geschnittene Videos (Rohmaterial nicht enthalten)',
         '- Bereitstellung ohne Plattform-Wasserzeichen (z. B. ohne TikTok-Logo) als MP4/MOV',
         '',
         '3. ZEITPLAN, ABNAHME & KORREKTUREN',
         `- Erstlieferung innerhalb von ${deadlineDays}.`,
         `- Inklusive ${revisions} Korrekturrunde(n) bei Abweichungen vom schriftlichen Briefing (z. B. Schnitt, Texteinblendung, Produktclaim). Neuaufnahmen außerhalb des Briefings werden gesondert vergütet.`,
-        '- Die Brand prüft die Lieferung binnen 5 Werktagen und erklärt Abnahme oder konkrete Änderungswünsche.',
+        '- Die Marke prüft die Lieferung binnen 5 Werktagen und erklärt Abnahme oder konkrete Änderungswünsche.',
         '',
         '4. VERGÜTUNG & ZAHLUNG',
         `- Gesamthonorar: ${fee} € netto (zzgl. gesetzlicher USt., sofern anwendbar / Hinweis § 19 UStG bei Kleinunternehmern).`,
         `- Zahlungsziel: ${paymentTerms}.`,
-        '- Benötigte Produktmuster stellt die Brand kostenlos zur Verfügung.',
+        '- Benötigte Produktmuster stellt die Marke kostenlos zur Verfügung.',
         '',
         '5. NUTZUNGSRECHTE (§ 31 URHG)',
         `- Umfang: ${channelsText}.`,
         `- Laufzeit: ${usageDuration} ab Abnahme (räumlich: DACH / weltweit online).`,
-        `- Bearbeitung: Die Brand darf die Videos kürzen, untertiteln, mit Musik/Grafiken versehen und zu Werbevarianten umschneiden.`,
+        `- Bearbeitung: Die Marke darf die Videos kürzen, untertiteln, mit Musik/Grafiken versehen und zu Werbevarianten umschneiden.`,
         `- Exklusivität: ${exclusivity}.`,
         '- Die Rechteeinräumung wird wirksam mit vollständiger Zahlung des vereinbarten Honorars.',
         '',
         '6. COMPLIANCE & RECHTE DRITTER',
         '- Der Creator sichert zu, dass nur lizenzfreie bzw. freigegebene Musik/Assets verwendet werden und keine Rechte Dritter verletzt werden.',
         '- Bei Postings auf eigenen Kanälen erfolgt eine ordnungsgemäße Werbekennzeichnung (#Werbung / Anzeige).',
-        '- Produkt- und Gesundheitsclaims erfolgen ausschließlich auf Basis des freigegebenen Brand-Briefings.',
+        '- Produkt- und Gesundheitsclaims erfolgen ausschließlich auf Basis des freigegebenen Briefings.',
         '',
         'Ort, Datum: ________________________',
-        `Unterschrift Brand (${brand}): ________________________`,
+        `Unterschrift Marke (${brand}): ________________________`,
         'Unterschrift Creator: ________________________',
       ]
         .filter((line): line is string => line !== null)
@@ -94,7 +94,7 @@ export default function UgcContractBuilder() {
         `- Zeitplan: Lieferung idealerweise innerhalb von ${deadlineDays}`,
         `- Budgetrahmen: ca. ${fee} € gesamt (bezahlt, zzgl. Produktmuster)`,
         '',
-        'Passt das grundsätzlich für dich? Falls ja, schick uns gern kurz deine Verfügbarkeit, deinen Paketpreis inkl. Nutzungsrechten und 1–2 passende Arbeitsproben.',
+        'Passt das grundsätzlich für dich? Falls ja, schick uns gern kurz deine Verfügbarkeit, deinen Paketpreis inkl. Nutzungsrechten und 1 bis 2 passende Arbeitsproben.',
         '',
         'Viele Grüße',
         brand,
@@ -110,7 +110,7 @@ export default function UgcContractBuilder() {
       trackUGCEvents.ctaClick(`contract_copy_${activeTab}`);
       toast.success(`${label} in die Zwischenablage kopiert.`);
     } catch {
-      toast.error('Kopieren nicht möglich – bitte Text markieren und kopieren.');
+      toast.error('Kopieren nicht möglich. Bitte Text markieren und kopieren.');
     }
   };
 
@@ -128,7 +128,7 @@ export default function UgcContractBuilder() {
           UGC-Vertrag &amp; Creator-Ansprache direkt konfigurieren
         </h2>
         <p className="mt-2 text-sm leading-6 text-ink-soft">
-          Stell Leistung, Nutzungsrechte und Vergütung ein – rechts entsteht sofort deine kopier- und druckbare Arbeitsvorlage plus fertige Anfrage-Nachricht.
+          Stell Leistung, Nutzungsrechte und Vergütung ein. Rechts entsteht sofort deine kopier- und druckbare Arbeitsvorlage plus fertige Anfrage-Nachricht.
         </p>
       </div>
 
@@ -137,7 +137,7 @@ export default function UgcContractBuilder() {
         <div className="space-y-4 rounded-2xl border border-hairline bg-white p-5">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="cb-brand" className="block text-xs font-semibold text-ink">Deine Brand / Firma</label>
+              <label htmlFor="cb-brand" className="block text-xs font-semibold text-ink">Deine Marke / Firma</label>
               <input
                 id="cb-brand"
                 type="text"
@@ -206,10 +206,10 @@ export default function UgcContractBuilder() {
               onChange={(e) => setVideoLength(e.target.value)}
               className="mt-1 w-full rounded-xl border border-hairline bg-white px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-geo-violet"
             >
-              <option value="15–30 Sekunden (9:16 hochkant)">15–30 Sekunden (9:16 hochkant)</option>
-              <option value="30–45 Sekunden (9:16 hochkant)">30–45 Sekunden (9:16 hochkant)</option>
-              <option value="45–60 Sekunden (9:16 hochkant)">45–60 Sekunden (9:16 hochkant)</option>
-              <option value="60–90 Sekunden (9:16 / 16:9)">60–90 Sekunden (9:16 / 16:9)</option>
+              <option value="15 bis 30 Sekunden (9:16 hochkant)">15 bis 30 Sekunden (9:16 hochkant)</option>
+              <option value="30 bis 45 Sekunden (9:16 hochkant)">30 bis 45 Sekunden (9:16 hochkant)</option>
+              <option value="45 bis 60 Sekunden (9:16 hochkant)">45 bis 60 Sekunden (9:16 hochkant)</option>
+              <option value="60 bis 90 Sekunden (9:16 / 16:9)">60 bis 90 Sekunden (9:16 / 16:9)</option>
             </select>
           </div>
 
@@ -221,7 +221,7 @@ export default function UgcContractBuilder() {
               onChange={(e) => setUsageChannels(e.target.value as 'organic' | 'paid' | 'paid_whitelisting')}
               className="mt-1 w-full rounded-xl border border-hairline bg-white px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-geo-violet"
             >
-              <option value="organic">Nur organisch (Brand-Kanäle &amp; Shop)</option>
+              <option value="organic">Nur organisch (Marken-Kanäle &amp; Shop)</option>
               <option value="paid">Organisch + Paid Ads (Meta, TikTok, YouTube)</option>
               <option value="paid_whitelisting">Organisch + Paid Ads + Whitelisting / Spark Ads</option>
             </select>

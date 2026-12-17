@@ -1012,20 +1012,21 @@ export function evaluateCreatorRelevance(
     };
   }
 
-  // Build concise factual deterministic match summary
+  // Build concrete factual match summary (no generic keyword echoes like 'Treffer für ...')
   const matchParts: string[] = [];
-  if (matchedTopics.length > 0) {
-    matchParts.push(matchedTopics.map(getTopicLabel).join(', '));
+  if (matchedTopics.length > 0 && !isWeakSecondaryOnly) {
+    matchParts.push(`${getTopicLabel(matchedTopics[0])} als Hauptthema`);
   }
-  if (matchedKeywords.length > 0) {
-    const kwList = matchedKeywords.slice(0, 3).map((w) => `„${w}“`).join(', ');
-    matchParts.push(`Treffer für ${kwList}`);
+  if (analysis.location && profile.locationLower.includes(analysis.location.toLowerCase()) && profile.location) {
+    matchParts.push(`wohnhaft in ${profile.location}`);
   }
-  if (analysis.location && profile.locationLower.includes(analysis.location.toLowerCase())) {
-    matchParts.push(`Region ${profile.location}`);
-  }
-  if (isWeakSecondaryOnly) {
-    matchParts.push('Nebengebiet / breites Profil');
+  if (analysis.platforms.length > 0) {
+    const platMap = profile.platforms as Record<string, boolean | undefined>;
+    const matchedPlat = analysis.platforms.find((p) => Boolean(platMap[p.toLowerCase()]));
+    if (matchedPlat) {
+      const pLabel = matchedPlat.charAt(0).toUpperCase() + matchedPlat.slice(1);
+      matchParts.push(`aktiv auf ${pLabel}`);
+    }
   }
 
   return {
@@ -1039,7 +1040,7 @@ export function evaluateCreatorRelevance(
     qualityScore,
     totalScore,
     hardExcluded: false,
-    matchReason: matchParts.length > 0 ? matchParts.join(' · ') : undefined,
+    matchReason: matchParts.length > 0 ? matchParts.join(', ') : undefined,
   };
 }
 
@@ -1069,7 +1070,7 @@ export function generateReasoning(analysis: QueryAnalysis, meaningfulKeywords: s
 
   if (analysis.ageRange.min !== null || analysis.ageRange.max !== null) {
     if (analysis.ageRange.min !== null && analysis.ageRange.max !== null) {
-      parts.push(`• Alter: ${analysis.ageRange.min}–${analysis.ageRange.max} Jahre`);
+      parts.push(`• Alter: ${analysis.ageRange.min} bis ${analysis.ageRange.max} Jahre`);
     } else if (analysis.ageRange.min !== null) {
       parts.push(`• Alter: ab ${analysis.ageRange.min} Jahren`);
     } else if (analysis.ageRange.max !== null) {
@@ -1079,7 +1080,7 @@ export function generateReasoning(analysis: QueryAnalysis, meaningfulKeywords: s
 
   if (analysis.priceRange.min !== null || analysis.priceRange.max !== null) {
     if (analysis.priceRange.min !== null && analysis.priceRange.max !== null) {
-      parts.push(`• Budget: ${analysis.priceRange.min}–${analysis.priceRange.max} €`);
+      parts.push(`• Budget: ${analysis.priceRange.min} bis ${analysis.priceRange.max} €`);
     } else if (analysis.priceRange.max !== null) {
       parts.push(`• Budget: bis ${analysis.priceRange.max} €`);
     } else if (analysis.priceRange.min !== null) {
@@ -1089,7 +1090,7 @@ export function generateReasoning(analysis: QueryAnalysis, meaningfulKeywords: s
 
   if (analysis.minFollowers > 0 || analysis.maxFollowers) {
     if (analysis.minFollowers > 0 && analysis.maxFollowers) {
-      parts.push(`• Reichweite: ${analysis.minFollowers.toLocaleString('de-DE')}–${analysis.maxFollowers.toLocaleString('de-DE')} Follower`);
+      parts.push(`• Reichweite: ${analysis.minFollowers.toLocaleString('de-DE')} bis ${analysis.maxFollowers.toLocaleString('de-DE')} Follower`);
     } else if (analysis.minFollowers > 0) {
       parts.push(`• Mindestreichweite: ${analysis.minFollowers.toLocaleString('de-DE')} Follower`);
     } else if (analysis.maxFollowers) {
@@ -1099,8 +1100,8 @@ export function generateReasoning(analysis: QueryAnalysis, meaningfulKeywords: s
 
   parts.push('');
   parts.push('2. Auswahl & Sortierung');
-  parts.push('• Relevanz-Gate: Profile ohne thematischen Bezug zur Anfrage werden nicht in die Haupttreffer gemischt.');
-  parts.push('• Priorisierung: Themen-, Stichwort- und Profilpassung stehen deutlich über Reichweite und Formalmerkmalen.');
+  parts.push('• Profile, die thematisch nicht passen, zeigen wir nicht an.');
+  parts.push('• Wie gut Thema, Stichworte und Profil zu deiner Anfrage passen, zählt mehr als die Reichweite.');
 
   return parts.join('\n');
 }

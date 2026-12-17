@@ -19,7 +19,7 @@ export const revalidate = 600;
 export const metadata: Metadata = {
   title: 'UGC VZ: Einzelvideos & View-Kampagnen mit echten Creatorn in DACH',
   description:
-    'Kauf einzelne UGC-Videos (1-Off) zum Festpreis oder starte View-Kampagnen auf TikTok und Instagram. Echte DACH-Creator, feste Budget-Obergrenze, kein Abo, 0 % Gebühr für Creator.',
+    'Kauf einzelne UGC-Videos zum Festpreis oder starte View-Kampagnen auf TikTok und Instagram. Echte DACH-Creator, feste Budget-Obergrenze, kein Abo, 0 % Gebühr für Creator.',
   alternates: {
     canonical: 'https://ugc-vz.de',
     languages: {
@@ -38,7 +38,7 @@ const HOME_ADVANTAGES = [
   },
   {
     icon: Users,
-    badge: 'Verifizierter Pool',
+    badge: 'Geprüftes Verzeichnis',
     title: 'Echte Profile mit Arbeitsproben',
     description:
       'Reale DACH-Creator mit verifizierten Social-Accounts, Portfolio-Links und echten Reels. Keine KI-Avatare und keine anonymen Listen.',
@@ -46,35 +46,35 @@ const HOME_ADVANTAGES = [
   {
     icon: ShieldCheck,
     badge: 'Volle Kontrolle',
-    title: 'Du wählst bewusst aus',
+    title: 'Du wählst selbst aus',
     description:
-      'Vergleiche Themen, Formate und Arbeitsproben direkt selbst oder starte eine offene View-Kampagne mit klaren Brief-Regeln.',
+      'Vergleiche Themen, Formate und Arbeitsproben direkt selbst oder starte eine offene View-Kampagne mit klaren Vorgaben.',
   },
   {
     icon: BarChart3,
-    badge: 'Brand-Workspace',
+    badge: 'Marken-Konto',
     title: 'Kampagne, Tracking & Reporting',
     description:
-      'Briefing-Checkliste, geprüfte Views von TikTok und Instagram, feste Budget-Obergrenze und teilbarer Live-Report an einem Ort.',
+      'Kampagnen-Checkliste, geprüfte Views von TikTok und Instagram, feste Budget-Obergrenze und teilbarer Live-Report an einem Ort.',
   },
 ] as const;
 
 const HOME_FAQS: Array<{ q: string; a: string }> = [
   {
     q: 'Was kostet mich das als Marke?',
-    a: 'Das Konto ist kostenlos, es gibt kein Abo. Du buchst entweder einzelne UGC-Videos (1-Off) zum Festpreis oder zahlst pro 1.000 geprüfte Views bis zu deiner Budget-Obergrenze. Im Budget sind regulär 15 % Servicegebühr enthalten.',
+    a: 'Das Konto ist kostenlos, es gibt kein Abo. Du buchst entweder einzelne UGC-Videos zum Festpreis oder zahlst pro 1.000 geprüfte Views bis zu deiner Budget-Obergrenze. Im Budget sind regulär 15 % Servicegebühr enthalten.',
   },
   {
     q: 'Welche Views werden bezahlt?',
-    a: 'Nur Views von Beiträgen, die deinen Brief erfüllen und bis Kampagnenende online sind. Gezählt wird in vollen 1.000er-Schritten.',
+    a: 'Nur Views von Beiträgen, die deinem Briefing entsprechen und bis Kampagnenende online sind. Gezählt wird in vollen 1.000er-Schritten.',
   },
   {
     q: 'Wie verdiene ich als Creator Geld?',
-    a: 'Du kannst einzelne UGC-Videos (1-Off) zu deinem Festpreis verkaufen (auch ohne eigenes Posting) oder bei View-Kampagnen und monatlichen Retainern mitmachen. Für Creator fallen 0 % Gebühren an.',
+    a: 'Du kannst einzelne UGC-Videos zu deinem Festpreis verkaufen (auch ohne eigenes Posting) oder bei View-Kampagnen und monatlichen Retainern mitmachen. Für Creator fallen 0 % Gebühren an.',
   },
   {
-    q: 'Kann ich auch einzelne Videos (1-Off) ohne Posting kaufen?',
-    a: 'Ja. Im Schnell-Brief und im Brand-Workspace wählst du einfach „Einzelvideo / Fixpreis“ und „Nur Videodatei (Ads)“. Du zahlst erst nach Abnahme des fertigen Videos.',
+    q: 'Kann ich auch einzelne Videos ohne Posting kaufen?',
+    a: 'Ja. Im Schnellstart auf der Startseite und im Marken-Konto wählst du einfach „Einzelvideo / Fixpreis“ und „Nur Videodatei (Ads)“. Du zahlst erst nach Abnahme des fertigen Videos.',
   },
   {
     q: 'Was bedeutet Monats-Retainer auf UGC VZ?',
@@ -141,12 +141,12 @@ export default async function Home() {
         <div className="mx-auto max-w-[1200px]">
           <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-2xl">
-              <p className="text-sm font-medium text-[#5C6470]">Creator-Pool direkt testen</p>
+              <p className="text-sm font-medium text-[#5C6470]">Creator-Verzeichnis direkt testen</p>
               <h2
                 id="home-search-title"
                 className="mt-1 font-display text-[28px] font-bold leading-[32px] tracking-[-0.02em] text-[#202124] sm:text-[36px] sm:leading-[42px]"
               >
-                Oder direkt passende Creator im Pool suchen
+                Oder direkt passende Creator im Verzeichnis suchen
               </h2>
               <p className="mt-2 text-sm leading-6 text-[#5C6470] sm:text-base">
                 Beschreibe Produkt, Zielgruppe und Format. Die KI-Suche filtert in 20 Kategorien nach echten Profilen und Arbeitsproben.
@@ -156,7 +156,7 @@ export default async function Home() {
               href="/brands/ugc-creator-finden"
               className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-[#202124] underline decoration-[#DCE2EA] underline-offset-4 hover:text-[#06458F] hover:decoration-[#06458F]"
             >
-              <span>Zur kompletten Pool-Vorschau</span>
+              <span>Zum kompletten Creator-Verzeichnis</span>
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </div>
@@ -182,7 +182,7 @@ export default async function Home() {
               Vom Briefing zu geprüften Views
             </h2>
             <p className="mt-3 text-sm leading-6 text-[#5C6470] sm:text-base sm:leading-7">
-              Ob View-Kampagne mit fester Budget-Obergrenze oder direkte Creator-Auswahl: Alles läuft strukturiert im Brand-Workspace, ohne Abo.
+              Ob View-Kampagne mit fester Budget-Obergrenze oder direkte Creator-Auswahl: Alles läuft in deinem Marken-Konto, ohne Abo.
             </p>
           </div>
 

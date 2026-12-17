@@ -307,34 +307,32 @@ export default function SteckbriefSettingsCard({
           </span>
           <div>
             <p className="text-sm font-bold text-[#202124]">
-              Öffentliche Steckbrief-Seite: {publicEnabled ? 'Aktiv (Opt-in)' : 'Aus (nur im Such-Pool)'}
+              Google-Indexierung für Steckbrief: {publicEnabled ? 'Aktiv (Opt-in)' : 'Aus (nur per Direktlink & im Verzeichnis)'}
             </p>
             <p className="mt-0.5 text-xs leading-5 text-[#5C6470]">
               {publicEnabled
-                ? `Dein Media-Kit ist unter ugc-vz.de${publicPath} erreichbar. Marken können dich dort direkt für Projekte anstupsen (ohne deine private E-Mail).`
-                : 'Standardmäßig deaktiviert. Aktiviere diese Option, wenn du deinen UGC VZ Steckbrief als Link teilen möchtest.'}
+                ? `Dein Steckbrief ist unter ugc-vz.de${publicPath} direkt teilbar und für Suchmaschinen freigegeben. Marken können dich dort direkt anstupsen (ohne deine private E-Mail).`
+                : `Dein Steckbrief ist per Direktlink unter ugc-vz.de${publicPath} teilbar, aber für Suchmaschinen ausgeblendet. Aktiviere die Option, wenn Google dein Media-Kit indexieren darf.`}
             </p>
-            {publicEnabled && (
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopyUrl}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#06458F] hover:border-[#06458F]"
-                >
-                  {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-                  <span>{copied ? 'Link kopiert' : 'Link kopieren'}</span>
-                </button>
-                <Link
-                  href={publicPath}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#06458F] px-3 text-xs font-semibold text-white hover:bg-[#053673]"
-                >
-                  <span>Steckbrief öffnen</span>
-                  <ExternalLink size={12} aria-hidden="true" />
-                </Link>
-              </div>
-            )}
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyUrl}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#06458F] hover:border-[#06458F]"
+              >
+                {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                <span>{copied ? 'Link kopiert' : 'Link kopieren'}</span>
+              </button>
+              <Link
+                href={publicPath}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#06458F] px-3 text-xs font-semibold text-white hover:bg-[#053673]"
+              >
+                <span>Steckbrief öffnen</span>
+                <ExternalLink size={12} aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </div>
 

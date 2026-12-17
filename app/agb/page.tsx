@@ -27,8 +27,10 @@ export default function AGBPage() {
               <Lightbulb className="w-6 h-6 shrink-0" strokeWidth={1.5} aria-hidden="true" />Das Wichtigste in Kürze
             </h2>
             <p className="text-ink-soft text-lg leading-relaxed">
-              UGC-VZ ist und bleibt kostenlos! Wir sind eine reine Vermittlungsplattform, die Creator und Unternehmen zusammenbringt.
-              Alle Geschäfte wickelt ihr direkt miteinander ab – wir verdienen nichts daran.
+              Für Creator ist und bleibt UGC VZ dauerhaft kostenlos (0 % Plattformgebühr). Für Unternehmen gibt es kein Monatsabo:
+              Kampagnenbudgets und Zahlungen laufen zentral über UGC VZ. Im Marken-Budget ist eine Servicegebühr von 15 % enthalten
+              (wie auf <Link href="/preise" className="underline hover:text-geo-violet">ugc-vz.de/preise</Link> beschrieben);
+              nach bestandener Beitragsprüfung zahlt UGC VZ die Creator direkt aus.
             </p>
           </div>
 
@@ -40,7 +42,7 @@ export default function AGBPage() {
             <div className="grid md:grid-cols-2 gap-3">
               {[
                 "Geltungsbereich & Begriffe",
-                "Kostenfreie Leistungen",
+                "Leistungsumfang, Gebühren & Abrechnung",
                 "Registrierung & Profile",
                 "Haftung & Verantwortung",
                 "Datenschutz & KI-Tools",
@@ -70,7 +72,7 @@ export default function AGBPage() {
                 <div>
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet">1.1 Geltungsbereich</h3>
                   <p className="text-ink-soft">
-                    Diese Allgemeinen Geschäftsbedingungen gelten für die Nutzung der Plattform UGC-VZ,
+                    Diese Allgemeinen Geschäftsbedingungen gelten für die Nutzung der Plattform UGC VZ,
                     die von der track by track GmbH / famefact (&bdquo;Betreiber&ldquo;) betrieben wird.
                     Sie gelten für die Nutzung über die Website ebenso wie für den maschinellen Zugriff
                     über die bereitgestellten Schnittstellen (siehe Ziffer 10).
@@ -80,11 +82,12 @@ export default function AGBPage() {
                 <div>
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet">1.2 Begriffsbestimmungen</h3>
                   <ul className="text-ink-soft space-y-2">
-                    <li><strong>UGC-VZ:</strong> Das kostenlose Online-Verzeichnis für UGC Creator und Unternehmen</li>
+                    <li><strong>UGC VZ:</strong> Die Online-Plattform mit Creator-Verzeichnis und Kampagnenabwicklung für UGC Creator und Unternehmen</li>
                     <li><strong>Creator:</strong> Personen, die User Generated Content erstellen und sich auf der Plattform registrieren</li>
-                    <li><strong>Unternehmen:</strong> Firmen, die nach UGC Creators suchen</li>
+                    <li><strong>Unternehmen:</strong> Firmen und Marken, die über UGC VZ Creator suchen oder Kampagnen beauftragen</li>
+                    <li><strong>Marken-Konto:</strong> Der geschützte Bereich für Unternehmen zum Anlegen, Steuern, Prüfen und Abrechnen von Kampagnen</li>
                     <li><strong>Nutzer:</strong> Alle Personen, die die Plattform verwenden (Creator und Unternehmen)</li>
-                    <li><strong>Vermittlung:</strong> Die Bereitstellung von Kontaktmöglichkeiten zwischen Creatorn und Unternehmen</li>
+                    <li><strong>Vermittlung:</strong> Die Bereitstellung von Kontaktmöglichkeiten und Einladungen zwischen Creatorn und Unternehmen</li>
                     <li><strong>Schnittstelle:</strong> Maschinenlesbare Zugänge zum Verzeichnis, insbesondere der MCP-Server, die REST-API und die Agent-Discovery-Dokumente</li>
                     <li><strong>Agent:</strong> Software, die eine Schnittstelle selbsttätig aufruft, etwa ein KI-Assistent im Auftrag eines Unternehmens</li>
                   </ul>
@@ -94,35 +97,51 @@ export default function AGBPage() {
 
             {/* Section 2 */}
             <section className="surface-card rounded-2xl p-6 md:p-8">
-              <h2 className="text-2xl font-bold mb-6 text-ink">2. LEISTUNGSUMFANG UND KOSTENFREIHEIT</h2>
+              <h2 className="text-2xl font-bold mb-6 text-ink">2. LEISTUNGSUMFANG, GEBÜHREN UND ZAHLUNGSABWICKLUNG</h2>
 
               <div className="space-y-6">
                 <div>
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet">2.1 Grundleistungen</h3>
-                  <p className="text-ink-soft mb-3">UGC-VZ ist eine kostenlose Vermittlungsplattform, die folgende Dienste anbietet:</p>
+                  <p className="text-ink-soft mb-3">UGC VZ bietet Creatorn und Unternehmen folgende Leistungen an:</p>
                   <ul className="text-ink-soft space-y-2 list-disc list-inside">
-                    <li>Kostenlose Registrierung für UGC Creator</li>
-                    <li>Kostenloses Durchsuchen der Creator-Profile für Unternehmen</li>
-                    <li>Bereitstellung von Kontaktdaten zur direkten Kommunikation</li>
-                    <li>Optionale Übermittlung von Agentur-Angeboten bei Interesse</li>
+                    <li>Kostenlose Registrierung und Profilerstellung für UGC Creator</li>
+                    <li>Durchsuchen des Creator-Verzeichnisses für Unternehmen ohne Monatsabo</li>
+                    <li>Anlegen, Steuern und Prüfen von Kampagnen im Marken-Konto (z. B. Einzelvideos zum Festpreis, View-Kampagnen mit Budget-Obergrenze oder Retainer)</li>
+                    <li>Zentrale Zahlungsabwicklung für Kampagnenbudgets und Auszahlung an Creator nach Beitragsprüfung</li>
+                    <li>Bereitstellung von Kontaktmöglichkeiten sowie optionale Agentur-Angebote bei Interesse</li>
                   </ul>
                 </div>
 
                 <div className="surface-card rounded-lg p-4">
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet flex items-center gap-2">
-                    <Wallet className="w-5 h-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />100% Kostenfrei
+                    <Wallet className="w-5 h-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />2.2 Gebühren und Konditionen
                   </h3>
+                  <p className="text-ink-soft mb-3">
+                    Für <strong>Creator</strong> ist die Nutzung von UGC VZ dauerhaft kostenlos. Es fallen 0 % Plattformgebühr an;
+                    die vereinbarte Creator-Vergütung wird ohne Plattformabzug ausgezahlt.
+                  </p>
                   <p className="text-ink-soft">
-                    Die Nutzung von UGC-VZ ist für alle Parteien vollständig kostenfrei.
-                    Es entstehen keine Registrierungs-, Nutzungs- oder Vermittlungsgebühren.
+                    Für <strong>Unternehmen</strong> gibt es kein Monatsabo und keine laufende Grundgebühr. Bei Kampagnen über UGC VZ
+                    legen Unternehmen ein festes Kampagnenbudget fest. Im Budget ist eine Servicegebühr von 15 % für Betrieb,
+                    Beitragsprüfung und Zahlungsabwicklung enthalten (85 % stehen für die Creator-Vergütung zur Verfügung),
+                    sofern für Sonderbranchen oder individuelle Pakete nichts Abweichendes vereinbart wird. Einzahlungen per
+                    SEPA-Überweisung sind kostenfrei; bei Kartenzahlung gelten die auf{' '}
+                    <Link href="/preise" className="underline hover:text-geo-violet">ugc-vz.de/preise</Link> ausgewiesenen Zahlungsanbietergebühren.
                   </p>
                 </div>
 
                 <div>
-                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">2.3 Rolle als Vermittler</h3>
+                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">2.3 Zahlungsabwicklung und Rolle von UGC VZ</h3>
+                  <p className="text-ink-soft mb-3">
+                    Bei Kampagnen über das Marken-Konto läuft die Zahlungsabwicklung zentral über UGC VZ: Unternehmen zahlen
+                    das festgelegte Kampagnenbudget an UGC VZ ein. Nach Einreichung und Prüfung der Beiträge gegen das
+                    Briefing bzw. die Kampagnen-Checkliste zahlt UGC VZ die Creator aus. Nicht verbrauchtes Budget verbleibt
+                    im Marken-Konto oder wird nach den jeweiligen Abrechnungsbedingungen erstattet.
+                  </p>
                   <p className="text-ink-soft">
-                    UGC-VZ fungiert ausschließlich als Vermittlungsplattform. Alle Geschäftsbeziehungen,
-                    Verträge und Zahlungen werden direkt zwischen Creatorn und Unternehmen abgewickelt.
+                    Soweit Unternehmen und Creator außerhalb einer über UGC VZ abgewickelten Kampagne unmittelbare
+                    Vereinbarungen treffen, fungiert UGC VZ insoweit als Vermittlungsplattform; Verträge, Leistungsumfang
+                    und Zahlungen erfolgen in diesem Fall direkt zwischen den Parteien.
                   </p>
                 </div>
               </div>
@@ -154,10 +173,10 @@ export default function AGBPage() {
                 </div>
 
                 <div>
-                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">3.3 Kontaktaufnahme</h3>
+                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">3.3 Kontaktaufnahme und Einladungen</h3>
                   <p className="text-ink-soft">
-                    Unternehmen erhalten direkte Kontaktdaten (Social Media Accounts, E-Mail) der Creator
-                    zur eigenständigen Kontaktaufnahme.
+                    Unternehmen können Creator im Marken-Konto direkt zu Kampagnen einladen oder nach einer konkreten Anfrage
+                    Kontaktmöglichkeiten (z. B. E-Mail oder Social-Media-Kanäle) zur Kommunikation erhalten.
                   </p>
                 </div>
               </div>
@@ -169,24 +188,27 @@ export default function AGBPage() {
 
               <div className="space-y-6">
                 <div>
-                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">4.1 Haftungsausschluss</h3>
-                  <p className="text-ink-soft mb-3">Der Betreiber haftet nicht für:</p>
+                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">4.1 Haftungsbegrenzung</h3>
+                  <p className="text-ink-soft mb-3">Der Betreiber haftet im Rahmen der gesetzlichen Grenzen insbesondere nicht für:</p>
                   <ul className="text-ink-soft space-y-2 list-disc list-inside">
-                    <li>Die Qualität oder Richtigkeit der Creator-Profile</li>
-                    <li>Vertragsverhandlungen zwischen Creatorn und Unternehmen</li>
-                    <li>Zahlungsabwicklungen zwischen den Parteien</li>
-                    <li>Streitigkeiten aus direkten Geschäftsbeziehungen</li>
-                    <li>Schäden aus der Nutzung bereitgestellter Kontaktdaten</li>
+                    <li>Die Vollständigkeit oder inhaltliche Richtigkeit von Selbstangaben in Creator-Profilen</li>
+                    <li>Verfügbarkeit, Reichweitenentwicklung oder Änderungen durch externe Plattformen (z. B. TikTok, Instagram, YouTube, LinkedIn)</li>
+                    <li>Direkte Vertragsverhandlungen, Zusatzabsprachen und Zahlungsabwicklungen, die außerhalb des Marken-Kontos erfolgen</li>
+                    <li>Streitigkeiten aus eigenständigen Geschäftsbeziehungen außerhalb der über UGC VZ abgewickelten Kampagnen</li>
+                    <li>Schäden aus einer vertragswidrigen Nutzung bereitgestellter Kontaktdaten</li>
                   </ul>
                 </div>
 
                 <div className="bg-yellow-900/20 rounded-lg p-4 border border-yellow-500/30">
                   <h3 className="text-xl font-semibold mb-3 text-yellow-400 flex items-center gap-2">
-                    <AlertTriangle className="w-5 h-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />Eigenverantwortung
+                    <AlertTriangle className="w-5 h-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />4.2 Eigenverantwortung
                   </h3>
                   <p className="text-ink-soft">
-                    Alle Nutzer handeln in eigener Verantwortung. Verträge, Preisverhandlungen und Zahlungen
-                    erfolgen direkt zwischen den Parteien ohne Beteiligung des Betreibers.
+                    Unternehmen sind für die Rechtmäßigkeit ihrer Kampagnen-Briefings, Produktangaben und Nutzungsrechtsvorgaben
+                    verantwortlich; Creator sind für die eigenständige Erstellung, Rechteklärung sowie etwaige steuer- und
+                    werberechtliche Pflichten ihrer Beiträge verantwortlich. Bei Kampagnen im Marken-Konto wickelt UGC VZ
+                    die Zahlungsströme und die vereinbarte Beitragsprüfung nach Ziffer 2 ab; außerhalb des Marken-Kontos
+                    handeln alle Parteien vollständig in eigener Verantwortung.
                   </p>
                 </div>
 
@@ -215,7 +237,7 @@ export default function AGBPage() {
                 <div>
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet">5.2 KI-Tools</h3>
                   <p className="text-ink-soft">
-                    Zur Optimierung der Plattform und des Matching-Prozesses setzt UGC-VZ KI-Dienste als
+                    Zur Optimierung der Plattform und des Matching-Prozesses setzt UGC VZ KI-Dienste als
                     Assistenzfunktionen ein. Dazu gehören insbesondere die Interpretation und semantische Sortierung
                     von Suchanfragen, das optionale Auslesen bereitgestellter Portfolio-Links oder PDF-Dateien
                     (Profil-Autofill), die Auswertung öffentlicher Social-Media-Angaben sowie optionale
@@ -229,7 +251,7 @@ export default function AGBPage() {
                   </h3>
                   <p className="text-ink-soft">
                     An KI-Dienste werden ausschließlich die für die jeweilige Funktion erforderlichen Eingaben bzw.
-                    öffentlichen Profilangaben übermittelt &ndash; niemals private Kontaktdaten (E-Mail-Adressen,
+                    öffentlichen Profilangaben übermittelt, niemals private Kontaktdaten (E-Mail-Adressen,
                     Telefonnummern, Auszahlungs- oder Steuerdaten). Es findet keine automatisierte verbindliche
                     Entscheidung über Aufträge oder Vergütungen statt; die Auswahl und Freigabe liegt stets bei den
                     beteiligten Unternehmen und Creatorn.
@@ -269,7 +291,7 @@ export default function AGBPage() {
                 <div>
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet">7.1 Creator-Inhalte</h3>
                   <p className="text-ink-soft">
-                    Creator behalten alle Rechte an ihren hochgeladenen Inhalten. Mit dem Upload erteilen sie UGC-VZ
+                    Creator behalten alle Rechte an ihren eingestellten Inhalten. Mit der Hinterlegung erteilen sie UGC VZ
                     das Recht zur Darstellung auf der Plattform.
                   </p>
                 </div>
@@ -285,14 +307,14 @@ export default function AGBPage() {
                 <div>
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet">7.3 Authentische Inhalte und KI-Transparenz (EU AI Act Art. 50)</h3>
                   <p className="text-ink-soft">
-                    UGC-VZ ist ein Verzeichnis für reale Creator ohne KI-Avatare. Creator sichern zu, dass hinterlegte
+                    UGC VZ ist ein Verzeichnis für reale Creator ohne KI-Avatare. Creator sichern zu, dass hinterlegte
                     Profile, Arbeitsproben und im Rahmen von Kampagnen eingereichte Beiträge von ihnen als echten
                     Personen stammen und keine nicht offengelegten KI-Avatare, Deepfakes oder synthetischen
                     Stimmen- bzw. Bildmanipulationen enthalten. Werden ausnahmsweise KI-generierte oder KI-manipulierte
                     Elemente eingesetzt, sind diese gegenüber dem Unternehmen vorab transparent anzugeben; gesetzliche
                     Kennzeichnungspflichten (insbesondere nach Art. 50 Abs. 4 EU-KI-Verordnung sowie werberechtliche
                     Kennzeichnungspflichten) liegen in der Verantwortung der jeweiligen Creator und Unternehmen.
-                    Kampagnen-Beiträge werden über UGC-VZ ausschließlich als externe Links eingereicht; der Betreiber
+                    Kampagnen-Beiträge werden über UGC VZ ausschließlich als externe Links eingereicht; der Betreiber
                     hostet, transkodiert oder verändert keine Kampagnen-Videodateien.
                   </p>
                 </div>
@@ -355,7 +377,7 @@ export default function AGBPage() {
                     Fassung an. Eine gesonderte Mitteilung von Änderungen nach Ziffer 8.1 ist bei
                     registrierungsfreiem Zugriff technisch nicht möglich; maßgeblich ist deshalb allein die dort
                     veröffentlichte Fassung. Verantwortlich für einen Abruf ist stets die natürliche oder
-                    juristische Person, die den Agenten oder die Anwendung betreibt &ndash; nicht das eingesetzte
+                    juristische Person, die den Agenten oder die Anwendung betreibt, nicht das eingesetzte
                     Sprachmodell.
                   </p>
                 </div>
@@ -388,8 +410,8 @@ export default function AGBPage() {
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet">10.4 Schutz des Verzeichnisses</h3>
                   <p className="text-ink-soft">
                     Das Verzeichnis ist als Datenbank nach §§ 87a ff. UrhG geschützt. Die systematische
-                    Vervielfältigung oder Weiterverwendung wesentlicher Teile &ndash; auch durch wiederholte Abrufe
-                    für sich genommen unwesentlicher Teile &ndash; ist untersagt, ebenso der Aufbau eines
+                    Vervielfältigung oder Weiterverwendung wesentlicher Teile (auch durch wiederholte Abrufe
+                    für sich genommen unwesentlicher Teile) ist untersagt, ebenso der Aufbau eines
                     konkurrierenden Verzeichnisses aus diesen Daten. Der quelloffene Client-Code steht unter
                     MIT-Lizenz; die Verzeichnisdaten selbst sind davon ausdrücklich nicht erfasst.
                   </p>

@@ -17,11 +17,11 @@ const PLATFORM_NAMES: Record<string, string> = {
 const OAUTH_STATUS_MESSAGES: Record<string, { ok: boolean; text: string }> = {
   tiktok_ok: {
     ok: true,
-    text: 'TikTok erfolgreich verbunden! Dein Kanal ist verifiziert – ein Bio-Code ist nicht mehr nötig.',
+    text: 'TikTok erfolgreich verbunden! Dein Kanal ist verifiziert, ein Bio-Code ist nicht mehr nötig.',
   },
   instagram_ok: {
     ok: true,
-    text: 'Instagram erfolgreich verbunden! Dein Kanal ist verifiziert – ein Bio-Code ist nicht mehr nötig.',
+    text: 'Instagram erfolgreich verbunden! Dein Kanal ist verifiziert, ein Bio-Code ist nicht mehr nötig.',
   },
   tiktok_denied: {
     ok: false,
@@ -312,7 +312,7 @@ export default function SocialVerifySection({
             </span>
           </div>
           <p className="mt-1.5 text-xs leading-5 text-[#5C6470]">
-            Einmal per offizieller Schnittstelle verbinden – dein Kanal wird sofort verifiziert und deine Kampagnen-Views werden automatisch gezählt.
+            Einmal per offizieller Schnittstelle verbinden, dann wird dein Kanal sofort verifiziert und deine Kampagnen-Views werden automatisch gezählt.
             {oauthEnabled.instagram ? ' Für Instagram braucht Meta ein kostenloses Creator- oder Business-Konto mit verknüpfter Facebook-Seite.' : ''}
           </p>
           <div className="mt-4 flex flex-wrap gap-2.5">

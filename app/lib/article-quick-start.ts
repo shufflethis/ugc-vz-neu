@@ -16,12 +16,12 @@ const priceAction = {
 const quickStarts: Record<string, ArticleQuickStart> = {
   'ugc-portfolio-so-ueberzeugst-du-brands-in-7-schritten': {
     answer: 'Ein UGC-Portfolio zeigt ausgewählte Arbeitsproben, deinen Content-Stil und dein Angebot. Eine eigene Website oder viele Follower sind dafür nicht nötig.',
-    checklist: ['Zeige 3–5 passende Arbeitsproben mit kurzem Kontext.', 'Beschrifte selbst erstellte Übungsarbeiten eindeutig.', 'Prüfe, ob Brands die Links ohne Anmeldung öffnen können.'],
+    checklist: ['Zeige 3 bis 5 passende Arbeitsproben mit kurzem Kontext.', 'Beschrifte selbst erstellte Übungsarbeiten eindeutig.', 'Prüfe, ob Marken die Links ohne Anmeldung öffnen können.'],
     ...creatorAction, label: 'Dein Portfolio im Creator-Profil zeigen',
   },
   'ugc-verdienst-wie-viel-kann-man-wirklich-verdienen': {
     answer: 'UGC-Einnahmen hängen von Aufträgen, Aufwand und Nutzungsrechten ab. Ein vereinbartes Honorar ist Umsatz; nach Kosten, Abgaben und unbezahlter Akquise bleibt weniger übrig.',
-    checklist: ['Kalkuliere Konzept, Dreh, Schnitt und Korrekturen.', 'Trenne Content-Produktion von zusätzlichen Nutzungsrechten.', 'Zeige Portfolio und Preisvorstellung, damit Brands dein Angebot einordnen können.'],
+    checklist: ['Kalkuliere Konzept, Dreh, Schnitt und Korrekturen.', 'Trenne Content-Produktion von zusätzlichen Nutzungsrechten.', 'Zeige Portfolio und Preisvorstellung, damit Marken dein Angebot einordnen können.'],
     ...creatorAction,
   },
   'ugc-video-preise-komplette-kosten-uebersicht-2025': {
@@ -40,7 +40,7 @@ const quickStarts: Record<string, ArticleQuickStart> = {
     ...creatorAction,
   },
   'ugc-video-preise-2026-was-kostet-user-generated-content-wirklich': {
-    answer: 'Ein einzelnes UGC-Video liegt in Deutschland meist zwischen 150 und 2.500 € – entscheidend sind Format, Zusatz-Hooks und Nutzungsrechte für Paid Ads.',
+    answer: 'Ein einzelnes UGC-Video liegt in Deutschland meist zwischen 150 und 2.500 €. Entscheidend sind Format, Zusatz-Hooks und Nutzungsrechte für Paid Ads.',
     checklist: ['Kalkuliere Produktion und Paid-Ads-Rechte getrennt.', 'Plane ab 3 Videos mit Paketpreisen und mehreren Hooks.', 'Vergleiche budgetgedeckelte View-Kampagnen und Direktkontakt gegen Abo-Marktplätze.'],
     target: 'brand',
     href: '/brands/ugc-kosten-rechner',
@@ -48,7 +48,7 @@ const quickStarts: Record<string, ArticleQuickStart> = {
   },
   'ugc-vertrag-12-schutz-klauseln-fuer-brands-creator': {
     answer: 'Ein sauberer UGC-Vertrag regelt Deliverables, Nutzungsrechte (§ 31 UrhG), Korrekturen, Lieferfrist und Vergütung schriftlich, bevor gedreht wird.',
-    checklist: ['Trenne organische Nutzung, Paid Ads und Whitelisting/Spark Ads.', 'Lege Laufzeit (z. B. 6–12 Monate) und Korrekturrunden fest.', 'Nutze eine strukturierte Vorlage statt loser DM-Absprachen.'],
+    checklist: ['Trenne organische Nutzung, Paid Ads und Whitelisting/Spark Ads.', 'Lege Laufzeit (z. B. 6 bis 12 Monate) und Korrekturrunden fest.', 'Nutze eine strukturierte Vorlage statt loser DM-Absprachen.'],
     target: 'brand',
     href: '/brands/ugc-vertrag-vorlage',
     label: 'UGC-Vertrag & Anfrage-Text kostenlos generieren',
@@ -60,12 +60,12 @@ const quickStarts: Record<string, ArticleQuickStart> = {
     href: '/brands/ugc-vertrag-vorlage',
     label: 'Briefing- & Vertrags-Generator öffnen',
   },
-  'ugc-brief-das-1-seiten-briefing-fuer-schnelle-produktionen': {
-    answer: 'Gute Creator brauchen kein 15-Seiten-PDF, sondern ein präzises 1-Seiten-Briefing mit Kernbotschaft, Format, Timing und Rechteumfang.',
-    checklist: ['Ein Ziel pro Video statt fünf verschiedene Botschaften.', '2–3 Hook-Ideen für Paid-Social-Tests vorgeben.', 'Briefing direkt mit passenden Creatorn aus dem DACH-Pool starten.'],
+  'ugc-briefing-das-1-seiten-briefing-fuer-schnelle-produktionen': {
+    answer: 'Ein klares 1-Seiten-Briefing mit Kernbotschaft, Format, Timing und Rechteumfang spart Rückfragen und sorgt für schnellere Drehs.',
+    checklist: ['Ein klares Ziel pro Video vorgeben.', '2 bis 3 Hook-Ideen für Paid-Social-Tests festhalten.', 'Briefing direkt mit passenden Creatorn aus dem DACH-Verzeichnis starten.'],
     target: 'brand',
     href: '/brands',
-    label: 'Schnell-Briefing starten & Creator finden',
+    label: 'Schnellstart öffnen & Creator finden',
   },
   'ugc-plattformen-vergleich-2024-auswahl-nach-budget-branche': {
     answer: 'Viele Marktplätze binden dich mit Abo oder starren Stückpreisen. UGC VZ kombiniert ohne Monatsabo View-Kampagnen mit Budget-Deckel (15 % im Marken-Budget, 0 % für Creator) und direkten Creator-Kontakt.',
@@ -76,7 +76,7 @@ const quickStarts: Record<string, ArticleQuickStart> = {
   },
   'ugc-creator-finden-17-wege-ohne-agentur-fuer-erfolgreiches-marketing': {
     answer: 'Statt kalter Instagram-DMs findest du über ein kuratiertes Verzeichnis in wenigen Minuten prüfbare Profile mit Portfolio und Preisvorstellung.',
-    checklist: ['Starte mit Branche, Format und Budgetrahmen.', 'Prüfe echte Arbeitsproben statt nur Followerzahlen.', 'Frage 3–5 Favoriten gleichzeitig kostenlos an.'],
+    checklist: ['Starte mit Branche, Format und Budgetrahmen.', 'Prüfe echte Arbeitsproben statt nur Followerzahlen.', 'Frage 3 bis 5 Favoriten gleichzeitig kostenlos an.'],
     target: 'brand',
     href: '/brands',
     label: 'Creator jetzt kostenlos im Verzeichnis finden',

@@ -14,7 +14,7 @@ export const revalidate = 3600;
 
 export const metadata: Metadata = pageMetadata({
   path: '/brands/ugc-creator-finden',
-  title: 'UGC Creator finden: DACH-Pool-Vorschau für Marken',
+  title: 'UGC Creator finden: Creator-Verzeichnis für Marken',
   description: `Durchsuche ${CREATOR_COUNT_LABEL} echte Creator-Profile in 20 Kategorien nach Arbeitsproben, Stil und Thema. Kampagnen-Briefings und Zusammenarbeit laufen gesammelt über dein kostenloses Marken-Konto.`,
 });
 
@@ -27,7 +27,7 @@ const faqs = [
   {
     question: 'Warum brauche ich für Kontakt und Kampagnen ein Marken-Konto?',
     answer:
-      'Die Pool-Vorschau ist ohne Login nutzbar. Für Kampagnen-Briefings, Einladungen und geprüfte Abrechnungen schützt das kostenlose Marken-Konto Creator vor Spam und bündelt alle Beiträge an einem Ort.',
+      'Die Suche im Creator-Verzeichnis ist ohne Login nutzbar. Für Kampagnen-Briefings, Einladungen und geprüfte Abrechnungen schützt das kostenlose Marken-Konto Creator vor Spam und bündelt alle Beiträge an einem Ort.',
   },
   {
     question: 'Worauf sollte ich beim Prüfen eines Creator-Profils achten?',
@@ -42,21 +42,19 @@ const faqs = [
 ];
 
 export default async function UGCCreatorFindenPage() {
-  let poolCount = 0;
   let medianPrice: number | null = null;
   try {
     const rows = await loadNicheRows();
     const stats = nicheStats(rows);
-    poolCount = stats.count;
     medianPrice = stats.price?.median ?? null;
   } catch {
-    poolCount = 0;
+    medianPrice = null;
   }
 
   const serviceSchema = {
     '@context': 'https://schema.org',
     '@type': 'Service',
-    name: 'UGC Creator Pool-Vorschau',
+    name: 'UGC Creator-Verzeichnis',
     description: `Creator-Suche in 20 Kategorien für Marken in Deutschland, Österreich und der Schweiz (${CREATOR_COUNT_LABEL} Profile).`,
     provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization' },
     areaServed: ['DE', 'AT', 'CH'],
@@ -68,7 +66,7 @@ export default async function UGCCreatorFindenPage() {
         items={[
           { name: 'Home', url: 'https://ugc-vz.de' },
           { name: 'Für Marken', url: 'https://ugc-vz.de/brands' },
-          { name: 'Creator-Pool', url: 'https://ugc-vz.de/brands/ugc-creator-finden' },
+          { name: 'Creator-Verzeichnis', url: 'https://ugc-vz.de/brands/ugc-creator-finden' },
         ]}
       />
       <JsonLdScript data={serviceSchema} />
@@ -83,12 +81,12 @@ export default async function UGCCreatorFindenPage() {
 
           <div className="mt-6 max-w-3xl">
             <p className="inline-flex flex-wrap items-center gap-2 rounded-full border border-[#DCE2EA] bg-white px-3.5 py-1 text-xs font-semibold text-[#202124]">
-              <span>{poolCount > 0 ? `${poolCount} aktive Profile` : `${CREATOR_COUNT_LABEL} Profile`}</span>
-              {medianPrice ? <span>· Richtwert-Median {medianPrice.toLocaleString('de-DE')} €</span> : null}
-              <span>· Pool-Vorschau</span>
+              <span>{CREATOR_COUNT_LABEL} aktive Profile</span>
+              {medianPrice ? <span>· Median Preisvorstellung {medianPrice.toLocaleString('de-DE')} €</span> : null}
+              <span>· Creator-Verzeichnis</span>
             </p>
             <h1 className="mt-4 font-display text-4xl font-bold leading-tight tracking-[-0.02em] sm:text-5xl">
-              UGC Creator im DACH-Pool finden
+              UGC Creator im Verzeichnis finden
             </h1>
             <p className="mt-4 text-base leading-7 text-[#5C6470] sm:text-lg">
               Durchsuche echte Profile nach Branche, Stil und Arbeitsproben. Für Kampagnen-Briefings, Einladungen und direkte Zusammenarbeit startest du danach in einer Minute im kostenlosen Marken-Konto.
@@ -142,7 +140,7 @@ export default async function UGCCreatorFindenPage() {
                 <strong className="text-[#202124]">Zielgruppen-Passung:</strong> Passen Alltag, Umgebung und Sprache zur echten Käufergruppe deines Produkts?
               </li>
               <li>
-                <strong className="text-[#202124]">Klare Rechte und Hooks:</strong> Halte gewünschte Hook-Varianten und Nutzungsrechte direkt im Brief fest.
+                <strong className="text-[#202124]">Klare Rechte und Hooks:</strong> Halte gewünschte Hook-Varianten und Nutzungsrechte direkt im Briefing fest.
               </li>
             </ul>
           </div>

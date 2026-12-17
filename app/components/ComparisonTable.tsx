@@ -2,10 +2,10 @@ import { formatVerifiedAt } from '../lib/competitors';
 import type { Competitor, CompetitorFact } from '../lib/competitors';
 
 const ROWS: { key: keyof Pick<Competitor, 'pricing' | 'creatorCount' | 'directContact' | 'commission' | 'markets'>; label: string }[] = [
-  { key: 'pricing', label: 'Kosten für Brands' },
+  { key: 'pricing', label: 'Kosten für Marken' },
   { key: 'commission', label: 'Provision / Gebühr' },
   { key: 'directContact', label: 'Direkter Creator-Kontakt' },
-  { key: 'creatorCount', label: 'Creator im Pool' },
+  { key: 'creatorCount', label: 'Creator im Verzeichnis' },
   { key: 'markets', label: 'Märkte' },
 ];
 
@@ -17,7 +17,7 @@ function Cell({ fact, label, name }: { fact: CompetitorFact; label: string; name
         href={fact.source}
         target="_blank"
         rel="noopener noreferrer nofollow"
-        title={`${fact.source} — geprüft am ${formatVerifiedAt(fact.verifiedAt)}`}
+        title={`${fact.source}, geprüft am ${formatVerifiedAt(fact.verifiedAt)}`}
         aria-label={`Quelle für ${label} bei ${name}, geprüft am ${formatVerifiedAt(fact.verifiedAt)}`}
         className="align-super text-[10px] font-normal text-ink-soft/70 underline decoration-dotted hover:text-geo-violet"
       >
@@ -69,7 +69,7 @@ export default function ComparisonTable({ rows, highlightSlug }: { rows: Competi
       <p className="text-xs text-ink-soft/70 mt-3">
         Stand: {formatVerifiedAt(verifiedAt)}. Alle Angaben stammen von den Websites der Anbieter. Der Link &bdquo;Quelle&quot; hinter jedem
         Wert führt auf die Anbieterseite, auf der dieser Wert steht; das Prüfdatum steht im Titel des Links. &bdquo;nicht öffentlich&quot;
-        heißt, dass der Anbieter dazu keine Angabe veröffentlicht — wir schätzen keine Werte.
+        heißt, dass der Anbieter dazu keine Angabe veröffentlicht. Wir schätzen keine Werte.
       </p>
     </div>
   );

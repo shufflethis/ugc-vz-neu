@@ -5,7 +5,7 @@
 const COMPENSATION: Record<string, string> = {
   paid: 'Bezahlt',
   barter: 'Ware gegen Content (Barter)',
-  both: 'Bezahlt oder Ware – verhandelbar',
+  both: 'Bezahlt oder Ware, verhandelbar',
 };
 
 const clean = (value: unknown, max: number) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);

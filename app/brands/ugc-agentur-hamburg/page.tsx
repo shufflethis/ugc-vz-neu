@@ -12,7 +12,7 @@ export default function UGCAgenturHamburgPage() {
   return (
     <div className="min-h-screen bg-white text-ink px-4 sm:px-8 md:px-16 lg:px-24 py-16">
       <div className="max-w-5xl mx-auto">
-        <Link href="/brands" className="text-sm text-ink-soft hover:text-ink">UGC VZ für Brands</Link>
+        <Link href="/brands" className="text-sm text-ink-soft hover:text-ink">UGC VZ für Marken</Link>
         <section className="py-14">
           <h1 className="text-4xl sm:text-5xl font-bold mb-6 text-ink">UGC Agentur Hamburg oder Creator direkt finden?</h1>
           <p className="text-xl text-ink-soft max-w-3xl leading-relaxed mb-8">

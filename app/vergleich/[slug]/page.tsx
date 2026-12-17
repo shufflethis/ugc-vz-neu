@@ -25,7 +25,7 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
   if (!c) return { title: 'Vergleich nicht gefunden', robots: { index: false, follow: false } };
   const url = `https://ugc-vz.de/vergleich/${params.slug}`;
   const title = `${c.name} Alternative: UGC Creator direkt finden`;
-  const description = `${c.name}: ${c.model}, Creator-Pool: ${c.creatorCount.value}. Vergleich mit UGC VZ (Pay-per-View mit Budget-Deckel oder Direktkontakt, ohne Abo). Alle Angaben mit Quelle, Stand ${VERIFIED_AT_LABEL}.`;
+  const description = `${c.name}: ${c.model}, Creator-Verzeichnis: ${c.creatorCount.value}. Vergleich mit UGC VZ (View-Kampagnen mit Budget-Deckel oder Direktkontakt, ohne Abo). Alle Angaben mit Quelle, Stand ${VERIFIED_AT_LABEL}.`;
   return {
     title,
     description,
@@ -100,7 +100,7 @@ export default function VergleichDetailPage({ params }: { params: { slug: string
           </ul>
           <p className="text-sm text-ink-soft/80 mt-4">
             {c.creatorCount.isPublic
-              ? `Fairerweise: Der internationale Creator-Pool von ${c.name} ist größer als unser kuratierter DACH-Pool. Wenn du hohe Stückzahlen über viele Länder oder fest betreuten Full-Service suchst, ist ${c.name} die passendere Wahl.`
+              ? `Fairerweise: Der internationale Creator-Bestand von ${c.name} ist größer als unser kuratiertes DACH-Verzeichnis. Wenn du hohe Stückzahlen über viele Länder oder fest betreuten Full-Service suchst, ist ${c.name} die passendere Wahl.`
               : `Fairerweise: Wenn du eine standardisierte Rundum-Abwicklung inklusive festem Video-Stückpreis oder Full-Service-Betreuung bevorzugst, kann ${c.name} je nach Setup besser zu deinem Team passen.`}
           </p>
         </section>

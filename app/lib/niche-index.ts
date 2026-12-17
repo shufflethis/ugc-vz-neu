@@ -10,7 +10,7 @@ export const NICHE_INDEX: NicheIndexEntry[] = [
   { slug: 'home-interior', chip: 'Home & Interior', query: 'Ich suche Creator zwischen 18 und 35 für Unboxing- und Anwendungsvideos zu Lampen und Wohn-Deko in gemütlicher Wohnumgebung.' },
   { slug: 'mama-familie', chip: 'Mama & Familie', query: 'Ich suche Mamas zwischen 30 und 45 mit Kindern (2 bis 8 Jahre) für authentische Alltagsvideos zu einem Familienprodukt.' },
   { slug: 'finanzen-talking-head', chip: 'Finanzen & Talking-Head', query: 'Ich suche glaubwürdige deutschsprachige Creator zwischen 20 und 35 für kurze Talking-Head-Videos (hochkant, Skript wird gestellt) für Meta- und TikTok-Anzeigen.' },
-  { slug: 'fitness-wellness', chip: 'Fitness & Wellness', query: 'Ich suche Fitness-Creatorinnen für ein TikTok-Produktvideo zu einer Wellness-Marke.' },
+  { slug: 'fitness-wellness', chip: 'Fitness & Wellness', query: 'Ich suche Fitness-Creator für ein TikTok-Produktvideo zu einer Wellness-Marke.' },
   { slug: 'maenner-grooming', chip: 'Männer & Grooming', query: 'Ich suche männliche Creator zwischen 28 und 45 für Produktvideos zu Pflege- und Rasierprodukten.' },
   { slug: 'reisen-outdoor', chip: 'Reisen & Outdoor', query: 'Ich suche Creator aus den Bereichen Camping, Outdoor und Reisen für ehrliche Alltagsvideos zu einem Outdoor-Produkt.' },
   { slug: 'hunde-haustiere', chip: 'Hunde & Haustiere', query: 'Ich suche Creator mit Hund oder Katze für authentische Alltagsvideos zu einem Haustier-Produkt (z. B. Futter, Spielzeug oder Zubehör).' },

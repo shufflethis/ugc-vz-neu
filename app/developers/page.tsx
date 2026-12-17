@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Developer & KI-Agenten – API, MCP und A2A | UGC VZ',
+  title: 'Developer & KI-Agenten: API, MCP und A2A | UGC VZ',
   description:
-    'Öffentliche Schnittstellen des UGC-VZ-Creator-Verzeichnisses: REST-API mit OpenAPI 3.1, MCP-Server für Claude & ChatGPT, A2A Agent Card. Kein API-Key nötig.',
+    'Öffentliche Schnittstellen des UGC VZ Creator-Verzeichnisses: REST-API mit OpenAPI 3.1, MCP-Server für Claude & ChatGPT, A2A Agent Card. Kein API-Key nötig.',
   alternates: { canonical: 'https://ugc-vz.de/developers' },
   openGraph: {
     title: 'UGC VZ für Developer & KI-Agenten',
@@ -32,7 +32,7 @@ export default function DevelopersPage() {
         <p className="mt-4 max-w-2xl leading-7 text-ink-soft">
           Das komplette Creator-Verzeichnis ist maschinenlesbar: REST-API, MCP-Server und
           A2A-Endpunkt greifen auf dieselben Daten und dieselbe Logik zu.{' '}
-          <strong className="text-ink">Kein API-Key nötig</strong> – alle Endpunkte sind öffentlich,
+          <strong className="text-ink">Kein API-Key nötig</strong>: Alle Endpunkte sind öffentlich,
           Rate-Limits gelten pro IP (Web-Bot-Auth-signierte Agenten erhalten höhere Limits).
         </p>
 
@@ -40,24 +40,24 @@ export default function DevelopersPage() {
           <section className={card} id="rest">
             <h2 className={h2}>REST-API (OpenAPI 3.1)</h2>
             <p className="leading-7 text-ink-soft mb-4">
-              Spezifikation: <a className="font-semibold text-geo-violet underline" href="/openapi.json">/openapi.json</a> —
+              Spezifikation: <a className="font-semibold text-geo-violet underline" href="/openapi.json">/openapi.json</a> mit
               fünf Operationen: <code>searchCreators</code>, <code>getCreator</code>, <code>requestOutreach</code>,{' '}
               <code>getOutreachStatus</code>, <code>getVocab</code>. Fehler kommen als RFC 7807
               (<code>application/problem+json</code>) mit Fehlercode und Lösungshinweis.
             </p>
             <pre className={code}>{`curl -X POST https://ugc-vz.de/api/v1/creators/search \\
   -H "Content-Type: application/json" \\
-  -d '{"query":"Beauty-Creatorin in Berlin für TikTok-Produktvideo","max_results":5}'`}</pre>
+  -d '{"query":"Beauty-Creator in Berlin für TikTok-Produktvideo","max_results":5}'`}</pre>
             <p className="mt-4 text-sm leading-6 text-ink-soft">
               <strong className="text-ink">Wichtig:</strong> <code>POST /api/v1/outreach</code> löst eine{' '}
-              <strong className="text-ink">echte Kontaktanfrage mit E-Mail-Versand</strong> aus — kein Test-Endpunkt.
+              <strong className="text-ink">echte Kontaktanfrage mit E-Mail-Versand</strong> aus und ist kein Test-Endpunkt.
             </p>
           </section>
 
           <section className={card} id="mcp">
             <h2 className={h2}>MCP-Server (Claude, ChatGPT &amp; Co.)</h2>
             <p className="leading-7 text-ink-soft mb-4">
-              Streamable-HTTP-Endpunkt: <code>https://ugc-vz.de/api/mcp</code> — Manifest unter{' '}
+              Streamable-HTTP-Endpunkt: <code>https://ugc-vz.de/api/mcp</code>, Manifest unter{' '}
               <a className="font-semibold text-geo-violet underline" href="/.well-known/mcp.json">/.well-known/mcp.json</a>,
               Tool-Schemas unter <code>/api/agent-schemas/&lt;tool&gt;.json</code>.
             </p>
@@ -86,12 +86,12 @@ claude mcp add --transport http ugc-vz https://ugc-vz.de/api/mcp
             <p className="mt-3 text-sm leading-6 text-ink-soft">
               Für stdio-only-Clients (z. B. Claude Desktop) gibt es die Bridge auch als npm-Paket:{' '}
               <a className="font-semibold text-geo-violet underline" href="https://www.npmjs.com/package/ugc-vz-mcp" rel="noopener noreferrer" target="_blank">ugc-vz-mcp</a>{' '}
-              &mdash; <code>npx -y ugc-vz-mcp</code>.
+              (<code>npx -y ugc-vz-mcp</code>).
             </p>
           </section>
 
           <section className={card} id="webmcp">
-            <h2 className={h2}>WebMCP — Site-Tools direkt im Browser</h2>
+            <h2 className={h2}>WebMCP: Site-Tools direkt im Browser</h2>
             <p className="leading-7 text-ink-soft mb-4">
               Die Website selbst registriert 7 Tools über <code>document.modelContext</code>{' '}
               (ChatGPT Site-Tools) bzw. <code>navigator.modelContext</code> (W3C-Proposal,
@@ -99,7 +99,7 @@ claude mcp add --transport http ugc-vz https://ugc-vz.de/api/mcp
               <code>select_creators</code>, <code>get_last_outreach</code>, <code>get_human_selection</code>,{' '}
               <code>get_outreach_status</code>, <code>get_vocab</code>. Der Agent sucht und
               markiert Treffer direkt in der Seiten-UI, und er liest, welche Cards der Mensch
-              selbst angeklickt hat — Mensch und Agent arbeiten auf demselben Bildschirm in
+              selbst angeklickt hat. Mensch und Agent arbeiten auf demselben Bildschirm in
               beide Richtungen.
             </p>
             <p className="leading-7 text-ink-soft mb-4">
@@ -111,7 +111,7 @@ claude mcp add --transport http ugc-vz https://ugc-vz.de/api/mcp
             <p className="text-sm leading-6 text-ink-soft">
               Ausprobieren: <a className="font-semibold text-geo-violet underline" href="https://ugc-vz.de">ugc-vz.de</a>{' '}
               im Browser der ChatGPT-Desktop-App öffnen oder in Chrome 149+ mit{' '}
-              <code>chrome://flags/#enable-webmcp-testing</code> — die Adressleiste zeigt „Site tools&ldquo; an.
+              <code>chrome://flags/#enable-webmcp-testing</code>. Die Adressleiste zeigt dann „Site tools&ldquo; an.
               Namen, Beschreibungen und Schemas stammen aus derselben Registry wie MCP-Server, REST-API und A2A.
             </p>
           </section>
@@ -119,10 +119,10 @@ claude mcp add --transport http ugc-vz https://ugc-vz.de/api/mcp
           <section className={card} id="a2a">
             <h2 className={h2}>A2A &amp; weitere Discovery-Endpunkte</h2>
             <ul className="space-y-2 leading-7 text-ink-soft">
-              <li><a className="font-semibold text-geo-violet underline" href="/.well-known/agent-card.json">/.well-known/agent-card.json</a> — A2A v1.0 Agent Card (Endpunkt: <code>/a2a</code>)</li>
-              <li><a className="font-semibold text-geo-violet underline" href="/.well-known/ucp">/.well-known/ucp</a> — Universal-Commerce-Protocol-Manifest</li>
-              <li><a className="font-semibold text-geo-violet underline" href="/llms.txt">/llms.txt</a> — Inhaltsverzeichnis für Sprachmodelle inkl. „Wann UGC VZ nutzen“</li>
-              <li><a className="font-semibold text-geo-violet underline" href="/sitemap.xml">/sitemap.xml</a> — vollständige Seitenliste</li>
+              <li><a className="font-semibold text-geo-violet underline" href="/.well-known/agent-card.json">/.well-known/agent-card.json</a>: A2A v1.0 Agent Card (Endpunkt: <code>/a2a</code>)</li>
+              <li><a className="font-semibold text-geo-violet underline" href="/.well-known/ucp">/.well-known/ucp</a>: Universal-Commerce-Protocol-Manifest</li>
+              <li><a className="font-semibold text-geo-violet underline" href="/llms.txt">/llms.txt</a>: Inhaltsverzeichnis für Sprachmodelle inkl. „Wann UGC VZ nutzen“</li>
+              <li><a className="font-semibold text-geo-violet underline" href="/sitemap.xml">/sitemap.xml</a>: vollständige Seitenliste</li>
             </ul>
             <p className="mt-4 text-sm leading-6 text-ink-soft">
               Zentrale Seiten liefern auf <code>Accept: text/markdown</code> eine Markdown-Variante
@@ -135,9 +135,9 @@ claude mcp add --transport http ugc-vz https://ugc-vz.de/api/mcp
             <ul className="space-y-2 leading-7 text-ink-soft">
               <li><strong className="text-ink">Fehlerformat:</strong> RFC 7807 <code>application/problem+json</code> mit <code>code</code>, <code>detail</code> und <code>resolution</code>; unbekannte <code>/api/*</code>-Pfade antworten strukturiert mit 404.</li>
               <li><strong className="text-ink">Rate-Limits:</strong> IP-basiert; Suche zählt mehrfach. Bei 429 den <code>Retry-After</code>-Header beachten. Höhere Limits über <a className="underline" href="https://web-bot-auth.org" rel="noopener noreferrer" target="_blank">Web Bot Auth</a>-Signaturen.</li>
-              <li><strong className="text-ink">Datenschutz:</strong> Öffentliche Endpunkte geben niemals private Kontaktdaten zurück. Kontaktdaten erhält die Brand erst nach bewusster Anfrage per E-Mail.</li>
-              <li><strong className="text-ink">Kosten:</strong> Suche, Profilabruf und Direkt-Outreach ueber die API sind ohne Abo nutzbar. Bei Kampagnen-Abrechnung im Brand-Workspace sind 15 % Servicegebuehr im Marken-Budget enthalten (0 % fuer Creator, Details auf <Link className="underline" href="/preise">/preise</Link>).</li>
-              <li><strong className="text-ink">Versionierung &amp; Deprecation:</strong> URL-Versionierung (<code>/api/v1</code>). Abkündigungen kündigen wir mindestens 6 Monate vorher an — per <code>Deprecation</code>- und <code>Sunset</code>-Header auf den betroffenen Endpunkten und hier auf dieser Seite.</li>
+              <li><strong className="text-ink">Datenschutz:</strong> Öffentliche Endpunkte geben niemals private Kontaktdaten zurück. Kontaktdaten erhält die Marke erst nach bewusster Anfrage per E-Mail.</li>
+              <li><strong className="text-ink">Kosten:</strong> Suche, Profilabruf und Direkt-Outreach über die API sind ohne Abo nutzbar. Bei Kampagnen-Abrechnung im Marken-Konto sind 15 % Servicegebühr im Marken-Budget enthalten (0 % für Creator, Details auf <Link className="underline" href="/preise">/preise</Link>).</li>
+              <li><strong className="text-ink">Versionierung &amp; Deprecation:</strong> URL-Versionierung (<code>/api/v1</code>). Abkündigungen kündigen wir mindestens 6 Monate vorher an, per <code>Deprecation</code>- und <code>Sunset</code>-Header auf den betroffenen Endpunkten und hier auf dieser Seite.</li>
             </ul>
           </section>
         </div>

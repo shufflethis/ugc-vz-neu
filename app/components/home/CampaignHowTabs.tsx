@@ -15,12 +15,12 @@ interface StepItem {
 
 const BRAND_STEPS: StepItem[] = [
   {
-    title: '1. Brief anlegen',
-    description: 'Einzelvideo zum Festpreis (1-Off), View-Kampagne (TKP) oder Paket mit fester Budget-Obergrenze. Fertig.',
+    title: '1. Kampagne anlegen',
+    description: 'Einzelvideo zum Festpreis, View-Kampagne pro 1.000 Views oder Paket mit fester Budget-Obergrenze. Fertig.',
     screenBadge: 'Schritt 1 von 3',
-    screenTitle: 'Kampagnen-Brief',
+    screenTitle: 'Deine Kampagne',
     screenRows: [
-      { label: 'Modell', value: '1-Off Festpreis oder Views', highlight: 'lime' },
+      { label: 'Modell', value: 'Einzelvideo oder Views', highlight: 'lime' },
       { label: 'Format', value: 'TikTok, Reels oder Ad-Datei' },
       { label: 'Budget-Obergrenze', value: 'ab 1 Einzelvideo (fest)' },
     ],
@@ -31,8 +31,8 @@ const BRAND_STEPS: StepItem[] = [
     screenBadge: 'Schritt 2 von 3',
     screenTitle: 'Eingereichte Beiträge',
     screenRows: [
-      { label: '1-Off Produktvideo (9:16)', value: 'Brief erfüllt · Bereit', highlight: 'lime' },
-      { label: 'Instagram Reel #15', value: 'Brief erfüllt · Geprüft', highlight: 'lime' },
+      { label: 'Einzelvideo Produktclip (9:16)', value: 'Vorgaben erfüllt · Bereit', highlight: 'lime' },
+      { label: 'Instagram Reel #15', value: 'Vorgaben erfüllt · Geprüft', highlight: 'lime' },
       { label: 'TikTok Beitrag #16', value: 'Prüfung läuft', highlight: 'muted' },
     ],
   },
@@ -57,7 +57,7 @@ const CREATOR_STEPS: StepItem[] = [
     screenTitle: 'Dein Creator-Profil',
     screenRows: [
       { label: 'Anmeldung', value: 'Kostenlos, 0 % Gebühr', highlight: 'lime' },
-      { label: 'Angebote', value: '1-Off Videos & Kampagnen' },
+      { label: 'Angebote', value: 'Einzelvideos & Kampagnen' },
       { label: 'Kategorien', value: 'Bis zu 3 Themenbereiche' },
     ],
   },
@@ -67,9 +67,9 @@ const CREATOR_STEPS: StepItem[] = [
     screenBadge: 'Schritt 2 von 3',
     screenTitle: 'Offene Aufträge & Kampagnen',
     screenRows: [
-      { label: '1-Off Einzelvideo', value: 'z. B. 200 € Festpreis', highlight: 'lime' },
+      { label: 'Einzelvideo', value: 'z. B. 200 € Festpreis', highlight: 'lime' },
       { label: 'View-Kampagne', value: 'z. B. 2,00 € / 1.000 Views', highlight: 'lime' },
-      { label: 'Checkliste im Brief', value: 'Vor Dreh klar sichtbar' },
+      { label: 'Kampagnen-Checkliste', value: 'Vor Dreh klar sichtbar' },
     ],
   },
   {

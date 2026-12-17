@@ -14,7 +14,7 @@ export const revalidate = 600;
 export const metadata: Metadata = {
   title: 'Für Creator: Einzelvideos verkaufen & pro 1.000 Views verdienen',
   description:
-    'Verkaufe einzelne UGC-Videos (1-Off) zum eigenen Festpreis, verdiene bei View-Kampagnen auf TikTok, Instagram und YouTube oder sichere dir monatliche Retainer. Anmeldung kostenlos, 0 % Plattformgebühr.',
+    'Verkaufe einzelne UGC-Videos zum eigenen Festpreis, verdiene bei View-Kampagnen auf TikTok, Instagram und YouTube oder sichere dir monatliche Retainer. Anmeldung kostenlos, 0 % Plattformgebühr.',
   keywords:
     'UGC Creator werden, UGC Videos verkaufen, Geld verdienen mit Views, TikTok Creator Kampagnen, Instagram Reels Creator, UGC Creator Deutschland',
   alternates: {
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Verkaufe Einzelvideos. Verdiene pro 1.000 Views. | UGC VZ',
     description:
-      '1-Off UGC-Videos zum Festpreis (auch ohne eigenes Posting), View-Kampagnen und Retainer. 0 % Gebühr für Creator.',
+      'Einzelvideos zum Festpreis (auch ohne eigenes Posting), View-Kampagnen und Retainer. 0 % Gebühr für Creator.',
     url: 'https://ugc-vz.de/creator',
     siteName: 'UGC VZ',
     locale: 'de_DE',
@@ -37,12 +37,12 @@ const CREATOR_FAQS: Array<{ q: string; a: string }> = [
     a: 'Nein. Dein Creator-Konto ist kostenlos und für Creator fallen 0 % Plattformgebühren an. Dein Video-Honorar und dein Satz pro 1.000 Views gehören komplett dir.',
   },
   {
-    q: 'Kann ich auch einzelne UGC-Videos (1-Off) ohne eigenes Posting verkaufen?',
+    q: 'Kann ich auch einzelne UGC-Videos ohne eigenes Posting verkaufen?',
     a: 'Ja. Viele Marken buchen einzelne Produktvideos und Ad-Creatives zum festen Video-Honorar (z. B. 150 bis 400 €), ohne dass du auf deinem eigenen Profil posten musst.',
   },
   {
     q: 'Wie sehe ich, was ich verdienen kann?',
-    a: 'Jede Kampagne zeigt vorher den Festpreis pro Video oder den Satz pro 1.000 geprüfte Views, die Briefing-Checkliste und das Budget. Du entscheidest pro Auftrag frei.',
+    a: 'Jede Kampagne zeigt vorher den Festpreis pro Video oder den Satz pro 1.000 geprüfte Views, die Kampagnen-Checkliste und das Budget. Du entscheidest pro Auftrag frei.',
   },
   {
     q: 'Was ist ein Monats-Retainer?',
@@ -50,7 +50,7 @@ const CREATOR_FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: 'Brauche ich viele Follower?',
-    a: 'Nein. Bei 1-Off UGC-Videos und Retainern zählt die Videoqualität für Marken-Ads, und bei View-Kampagnen zählen echte Aufrufe deiner Clips, nicht deine Follower-Zahl.',
+    a: 'Nein. Bei Einzelvideos zum Festpreis und Retainern zählt die Videoqualität für Marken-Ads, und bei View-Kampagnen zählen echte Aufrufe deiner Clips, nicht deine Follower-Zahl.',
   },
 ];
 
@@ -110,7 +110,7 @@ export default async function CreatorPage() {
           </h1>
 
           <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-[#5C6470] sm:text-lg">
-            Nimm einzelne UGC-Aufträge (1-Off Videos zum Festpreis, auch ohne eigenes Posting) an, verdiene bei View-Kampagnen auf TikTok, Instagram und YouTube oder sichere dir monatliche Retainer.
+            Nimm einzelne UGC-Aufträge zum Festpreis an (auch ohne eigenes Posting), verdiene bei View-Kampagnen auf TikTok, Instagram und YouTube oder sichere dir monatliche Retainer.
           </p>
 
           {/* Grosse Zahl NUR aus Live-Kampagne, sonst ehrlicher Satz ohne Zahl */}
@@ -143,7 +143,7 @@ export default async function CreatorPage() {
           </div>
 
           <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[#5C6470] sm:text-sm">
-            {['1-Off Einzelvideos zum Festpreis', 'View-Kampagnen & Retainer', 'Konditionen vorher sichtbar', '0 % Plattformgebühr'].map(
+            {['Einzelvideos zum Festpreis', 'View-Kampagnen & Retainer', 'Konditionen vorher sichtbar', '0 % Plattformgebühr'].map(
               (item) => (
                 <li key={item} className="inline-flex items-center gap-1.5">
                   <Check size={14} className="text-[#1F9D55]" aria-hidden="true" />
@@ -191,7 +191,7 @@ export default async function CreatorPage() {
           <div className="mt-6 grid gap-5 md:grid-cols-3">
             {[
               [
-                'Einzelvideos (1-Off)',
+                'Einzelvideos',
                 'Festpreis pro Video',
                 'Verkaufe einzelne Produktvideos und Ad-Creatives zu deinem festen Honorar, auch komplett ohne Posting auf deinem eigenen Kanal.',
               ],

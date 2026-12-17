@@ -14,7 +14,7 @@ export default function ContactPopup({
   isOpen, 
   onClose, 
   title = "Kontakt aufnehmen",
-  subtitle = "Schreiben Sie uns eine Nachricht und wir melden uns schnellstmöglich bei Ihnen zurück."
+  subtitle = "Schreib uns eine Nachricht und wir melden uns schnellstmöglich bei dir zurück."
 }: ContactPopupProps) {
   const [formData, setFormData] = useState({
     name: '',
@@ -63,7 +63,7 @@ export default function ContactPopup({
       });
 
       if (response.ok) {
-        toast.success('Ihre Nachricht wurde gesendet. Eine Bestätigung ist per E-Mail unterwegs.');
+        toast.success('Deine Nachricht wurde gesendet. Eine Bestätigung ist per E-Mail unterwegs.');
         setFormData({
           name: '',
           email: '',
@@ -78,7 +78,7 @@ export default function ContactPopup({
         throw new Error('Fehler beim Senden');
       }
     } catch (error) {
-      toast.error('Fehler beim Senden der Nachricht. Bitte versuchen Sie es erneut.');
+      toast.error('Fehler beim Senden der Nachricht. Bitte versuche es erneut.');
     } finally {
       setIsSubmitting(false);
     }
@@ -135,7 +135,7 @@ export default function ContactPopup({
                 value={formData.name}
                 onChange={handleInputChange}
                 className="w-full px-4 py-3 bg-white border border-hairline rounded-lg text-ink placeholder-ink-soft focus:outline-none focus:ring-2 focus:ring-geo-violet focus:border-transparent"
-                placeholder="Ihr Name"
+                placeholder="Dein Name"
               />
             </div>
             <div>
@@ -150,7 +150,7 @@ export default function ContactPopup({
                 value={formData.email}
                 onChange={handleInputChange}
                 className="w-full px-4 py-3 bg-white border border-hairline rounded-lg text-ink placeholder-ink-soft focus:outline-none focus:ring-2 focus:ring-geo-violet focus:border-transparent"
-                placeholder="ihre@email.de"
+                placeholder="deine@email.de"
               />
             </div>
           </div>
@@ -166,7 +166,7 @@ export default function ContactPopup({
               value={formData.company}
               onChange={handleInputChange}
               className="w-full px-4 py-3 bg-white border border-hairline rounded-lg text-ink placeholder-ink-soft focus:outline-none focus:ring-2 focus:ring-geo-violet focus:border-transparent"
-              placeholder="Ihr Unternehmen (optional)"
+              placeholder="Dein Unternehmen (optional)"
             />
           </div>
 
@@ -204,7 +204,7 @@ export default function ContactPopup({
               value={formData.message}
               onChange={handleInputChange}
               className="w-full px-4 py-3 bg-white border border-hairline rounded-lg text-ink placeholder-ink-soft focus:outline-none focus:ring-2 focus:ring-geo-violet focus:border-transparent resize-none"
-              placeholder="Beschreiben Sie Ihr Anliegen..."
+              placeholder="Beschreibe dein Anliegen..."
             />
           </div>
 

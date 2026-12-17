@@ -28,7 +28,7 @@ UGC VZ ist eine Plattform für Creator-Kampagnen in Deutschland, Österreich und
 
 ## Für Marken
 
-1. Brief, Plattform, Preis pro 1.000 Views und Budget-Obergrenze festlegen (${BASE}/brands).
+1. Kampagne, Briefing, Plattform, Preis pro 1.000 Views und Budget-Obergrenze festlegen (${BASE}/brands).
 2. Creator posten auf ihren Profilen und reichen den Link ein.
 3. Gezählt werden nur geprüfte Beiträge. 15 % Servicegebühr sind im Budget enthalten, kein Abo (${BASE}/preise).
 
@@ -74,11 +74,11 @@ Buche B2B LinkedIn Creator, Founder und Branchen-Experten in Deutschland, Öster
 
 - Kein Abo, 15 % Servicegebühr im Budget enthalten, 0 % Gebühr für Creator
 - Entwurfs-Freigabe & Checkliste vor Veröffentlichung auf LinkedIn
-- Eigener /r/CODE Tracking-Link pro Creator für Klick-Attribution
-- Self-Serve im Brand-Workspace oder voll betreut durch das Team von famefact in Berlin
+- Eigener Tracking-Link pro Creator, damit du siehst, welche Klicks von welchem Beitrag kommen
+- Self-Serve im Marken-Konto oder voll betreut durch das Team von famefact in Berlin
 
 B2B-Übersicht & ROI-Rechner: ${BASE}/b2b
-Marken-Workspace: ${BASE}/brand
+Marken-Konto: ${BASE}/brand
 Creator-Anmeldung: ${BASE}/creator`,
 
   creator: () => `# UGC VZ für Creator

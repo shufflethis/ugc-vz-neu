@@ -8,13 +8,21 @@ import {
   Copy,
   ExternalLink,
   Hand,
+  Play,
   ShieldCheck,
   Video,
   X,
 } from 'lucide-react';
 import {
+  cleanCreatorCity,
+  cleanIndustriesField,
+  cleanSocialHandle,
+  cleanSpecialTraitsField,
+  dedupeSteckbriefGroups,
+  fixCreatorTypos,
   humanizeCreatorText,
-  humanizePriceText,
+  normalizeCreatorDisplayName,
+  normalizeCreatorPrice,
   safePortfolioUrl,
   type PublicCreatorProfile,
 } from '@/app/lib/creator-public';
@@ -35,22 +43,118 @@ function formatPlatformLabel(raw: string): string {
   return labels[key] || (raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : 'Social-Profil');
 }
 
-function describePortfolioSource(url: string): { host: string; badge: string; network: string } {
+function describePortfolioSource(url: string): {
+  host: string;
+  badge: string;
+  network: string;
+  previewImageUrl?: string;
+  isVideo?: boolean;
+} {
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.replace(/^www\./, '');
-    if (host.includes('tiktok')) return { host, badge: 'TikTok Video', network: 'tiktok' };
-    if (host.includes('instagram')) return { host, badge: 'Instagram Reel', network: 'instagram' };
-    if (host.includes('youtube') || host.includes('youtu.be')) return { host, badge: 'YouTube', network: 'youtube' };
-    if (host.includes('linkedin')) return { host, badge: 'LinkedIn', network: 'linkedin' };
-    if (host.includes('canva')) return { host, badge: 'Canva Portfolio', network: 'files_only' };
-    if (host.includes('drive.google')) return { host, badge: 'Google Drive', network: 'files_only' };
-    if (host.includes('notion')) return { host, badge: 'Notion Media-Kit', network: 'files_only' };
-    if (host.includes('vimeo')) return { host, badge: 'Vimeo', network: 'files_only' };
-    return { host, badge: 'Arbeitsprobe', network: 'files_only' };
+    const pathLower = parsed.pathname.toLowerCase();
+
+    // Direktes Bild als echte Vorschau
+    if (/\.(?:jpe?g|png|webp|gif|avif)$/i.test(pathLower)) {
+      return { host, badge: 'Bild-Arbeitsprobe', network: 'files_only', previewImageUrl: url, isVideo: false };
+    }
+
+    // YouTube Thumbnail automatisch aus Video-ID ableiten
+    if (host.includes('youtube.com') || host === 'youtu.be') {
+      let videoId = '';
+      if (host === 'youtu.be') {
+        videoId = parsed.pathname.split('/').filter(Boolean)[0] || '';
+      } else if (parsed.searchParams.get('v')) {
+        videoId = parsed.searchParams.get('v') || '';
+      } else {
+        const shortsMatch = parsed.pathname.match(/\/(?:shorts|embed)\/([A-Za-z0-9_-]{11})/);
+        if (shortsMatch) videoId = shortsMatch[1];
+      }
+      if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+        return {
+          host,
+          badge: parsed.pathname.includes('/shorts/') ? 'YouTube Short' : 'YouTube Video',
+          network: 'youtube',
+          previewImageUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          isVideo: true,
+        };
+      }
+      return { host, badge: 'YouTube', network: 'youtube', isVideo: true };
+    }
+
+    if (host.includes('tiktok')) return { host, badge: 'TikTok Video', network: 'tiktok', isVideo: true };
+    if (host.includes('instagram')) return { host, badge: 'Instagram Reel', network: 'instagram', isVideo: true };
+    if (host.includes('linkedin')) return { host, badge: 'LinkedIn', network: 'linkedin', isVideo: false };
+    if (host.includes('canva')) return { host, badge: 'Canva Portfolio', network: 'files_only', isVideo: false };
+    if (host.includes('drive.google')) return { host, badge: 'Google Drive', network: 'files_only', isVideo: true };
+    if (host.includes('notion')) return { host, badge: 'Notion Media-Kit', network: 'files_only', isVideo: false };
+    if (host.includes('vimeo')) return { host, badge: 'Vimeo Video', network: 'files_only', isVideo: true };
+    return { host, badge: 'Arbeitsprobe', network: 'files_only', isVideo: false };
   } catch {
-    return { host: 'Externer Link', badge: 'Arbeitsprobe', network: 'files_only' };
+    return { host: 'Externer Link', badge: 'Arbeitsprobe', network: 'files_only', isVideo: false };
   }
+}
+
+function PortfolioPreviewCard({ url, index }: { url: string; index: number }) {
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const meta = describePortfolioSource(url);
+  const showThumb = Boolean(meta.previewImageUrl && !thumbFailed);
+
+  return (
+    <li>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Arbeitsprobe ${index + 1} ansehen (${meta.badge}, ${meta.host})`}
+        className="group flex h-full flex-col overflow-hidden rounded-lg border border-[#DCE2EA] bg-[#F5F7FA] transition-colors hover:border-[#06458F] hover:bg-white"
+      >
+        {showThumb ? (
+          <div className="relative aspect-video w-full overflow-hidden bg-[#062A59]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={meta.previewImageUrl}
+              alt={`Vorschau Arbeitsprobe ${index + 1} (${meta.badge})`}
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+              onError={() => setThumbFailed(true)}
+            />
+            {meta.isVideo && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 flex items-center justify-center bg-[#062A59]/25 transition-colors group-hover:bg-[#062A59]/15"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#06458F] shadow-md">
+                  <Play size={16} className="ml-0.5 fill-current" />
+                </span>
+              </span>
+            )}
+          </div>
+        ) : null}
+        <div className="flex flex-1 items-center justify-between gap-2.5 px-3 py-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#DCE2EA] bg-white">
+              <NetworkLogo platform={meta.network} size={16} />
+            </span>
+            <div className="min-w-0">
+              <span className="block text-[11px] font-bold text-[#06458F]">
+                {meta.badge} #{index + 1}
+              </span>
+              <span className="block truncate text-xs text-[#5C6470] group-hover:text-[#202124]">
+                {meta.host}
+              </span>
+            </div>
+          </div>
+          <ExternalLink
+            size={13}
+            className="shrink-0 text-[#5C6470] group-hover:text-[#06458F]"
+            aria-hidden="true"
+          />
+        </div>
+      </a>
+    </li>
+  );
 }
 
 function getInitials(name: string): string {
@@ -154,16 +258,34 @@ export default function CreatorSteckbrief({
     .map(safePortfolioUrl)
     .filter((url): url is string => Boolean(url));
   const socials = (profile.socials || []).filter((social) => safePortfolioUrl(social.url));
+  const displayName = normalizeCreatorDisplayName({
+    displayName: profile.display_name,
+    stageName: profile.stage_name,
+    socials,
+  });
+  const displayCity = cleanCreatorCity(profile.city);
   const verifiedSocialCount = socials.filter((s) => s.verified).length;
-  const priceDisplay = humanizePriceText(profile.rate_text) || 'Auf Anfrage';
-  const groups = (profile.steckbrief_groups || []).filter(Boolean);
+  const priceDisplay = normalizeCreatorPrice(profile.rate_text);
+  const groups = dedupeSteckbriefGroups(profile.steckbrief_groups);
   const categories = (profile.categories || []).filter(Boolean);
   const avatarSrc = profile.avatar_url || `/api/avatar/${encodeURIComponent(profile.public_id)}`;
 
+  const cleanedIndustries = cleanIndustriesField(profile.industries);
+  const cleanedSpecialTraits = cleanSpecialTraitsField(profile.special_traits);
+  const cleanedTopics = profile.topics ? fixCreatorTypos(humanizeCreatorText(profile.topics)) : '';
+  const cleanedPreferredContent = profile.preferred_content
+    ? fixCreatorTypos(humanizeCreatorText(profile.preferred_content))
+    : '';
+  const cleanedEquipment = profile.equipment ? fixCreatorTypos(humanizeCreatorText(profile.equipment)) : '';
+  const cleanedPetContext = profile.pet_context ? fixCreatorTypos(humanizeCreatorText(profile.pet_context)) : '';
+  const cleanedChildrenContext = profile.children_context
+    ? fixCreatorTypos(humanizeCreatorText(profile.children_context))
+    : '';
+
   const castingContextParts = [
-    profile.special_traits ? humanizeCreatorText(profile.special_traits) : '',
-    profile.pet_context ? `Tiere: ${humanizeCreatorText(profile.pet_context)}` : '',
-    profile.children_context ? `Familie: ${humanizeCreatorText(profile.children_context)}` : '',
+    cleanedSpecialTraits,
+    cleanedPetContext ? `Tiere: ${cleanedPetContext}` : '',
+    cleanedChildrenContext ? `Familie: ${cleanedChildrenContext}` : '',
   ].filter(Boolean);
 
   const styleExtras = [
@@ -171,66 +293,64 @@ export default function CreatorSteckbrief({
     profile.content_style?.setting ? `Setting: ${profile.content_style.setting}` : '',
   ].filter(Boolean);
 
-  // Klassische VZ-Untergruppen wie im historischen Steckbrief (Account / Allgemeines / Content / B2B)
+  // Klassische VZ-Untergruppen (ohne interne IDs oder Selbstangabe-Status)
   const profilRows: VzInfoRow[] = [
-    { label: 'Name', value: profile.display_name },
-    { label: 'Profil-ID', value: profile.public_id },
+    { label: 'Name', value: displayName },
     ...(profile.experience_since
-      ? [{ label: 'Aktiv seit', value: humanizeCreatorText(profile.experience_since) }]
+      ? [{ label: 'Aktiv seit', value: fixCreatorTypos(humanizeCreatorText(profile.experience_since)) }]
       : []),
-    {
-      label: 'Status',
-      value: [
-        verifiedSocialCount > 0 ? `${verifiedSocialCount} Kanal verifiziert` : 'Verzeichnisprofil',
-        profile.is_b2b_creator ? 'B2B LinkedIn Creator' : '',
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      accent: verifiedSocialCount > 0 || profile.is_b2b_creator ? 'blue' : undefined,
-    },
+    ...(verifiedSocialCount > 0 || profile.is_b2b_creator
+      ? [
+          {
+            label: 'Auszeichnung',
+            value: [
+              verifiedSocialCount > 0 ? `${verifiedSocialCount} Kanal verifiziert` : '',
+              profile.is_b2b_creator ? 'B2B LinkedIn Creator' : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            accent: 'blue' as const,
+          },
+        ]
+      : []),
   ];
 
   const allgemeinesRows: VzInfoRow[] = [
     {
       label: 'Wohnort / Region',
-      value: profile.city ? humanizeCreatorText(profile.city) : 'Remote im DACH-Raum',
+      value: displayCity,
       accent: 'blue',
     },
     ...(categories.length > 0
       ? [{ label: 'Kategorien', value: categories.join(', '), accent: 'blue' as const }]
       : []),
-    ...(profile.topics
-      ? [{ label: 'Themen & Nischen', value: humanizeCreatorText(profile.topics) }]
+    ...(cleanedTopics
+      ? [{ label: 'Themen & Nischen', value: cleanedTopics }]
       : []),
     {
-      label: 'Richtpreis',
+      label: 'Preisvorstellung',
       value: priceDisplay,
       accent: 'pill',
     },
   ];
 
   const contentRows: VzInfoRow[] = [
-    ...(profile.preferred_content || styleExtras.length > 0
+    ...(cleanedPreferredContent || styleExtras.length > 0
       ? [
           {
             label: 'Content-Formate',
-            value: [
-              profile.preferred_content ? humanizeCreatorText(profile.preferred_content) : '',
-              ...styleExtras,
-            ]
-              .filter(Boolean)
-              .join('\n'),
+            value: [cleanedPreferredContent, ...styleExtras].filter(Boolean).join('\n'),
           },
         ]
       : []),
     ...(profile.reach_text
-      ? [{ label: 'Reichweite', value: humanizeCreatorText(profile.reach_text) }]
+      ? [{ label: 'Reichweite', value: fixCreatorTypos(humanizeCreatorText(profile.reach_text)) }]
       : []),
-    ...(profile.equipment
-      ? [{ label: 'Equipment & Setup', value: humanizeCreatorText(profile.equipment) }]
+    ...(cleanedEquipment
+      ? [{ label: 'Equipment & Setup', value: cleanedEquipment }]
       : []),
-    ...(profile.industries
-      ? [{ label: 'Branchen', value: humanizeCreatorText(profile.industries) }]
+    ...(cleanedIndustries
+      ? [{ label: 'Branchen', value: cleanedIndustries }]
       : []),
     ...(castingContextParts.length > 0
       ? [{ label: 'Alltag & Besonderes', value: castingContextParts.join('\n') }]
@@ -275,11 +395,13 @@ export default function CreatorSteckbrief({
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const regionTag = profile.city
-    ? humanizeCreatorText(profile.city)
+  const regionTag = displayCity !== 'DACH / Remote'
+    ? displayCity
     : profile.is_b2b_creator
       ? 'B2B LinkedIn · DACH'
-      : 'DACH-Verzeichnis';
+      : 'DACH / Remote';
+
+  const hasVerifiedHighlights = verifiedSocialCount > 0 || (profile.completed_jobs_count ?? 0) > 0;
 
   return (
     <div className="overflow-hidden rounded-[12px] border border-[#06458F]/30 bg-white text-[#202124] shadow-[0_14px_44px_rgba(6,42,89,0.22)]">
@@ -299,7 +421,7 @@ export default function CreatorSteckbrief({
           </div>
 
           <div className="flex items-center gap-3 text-xs font-semibold">
-            {profile.public_steckbrief_enabled && mode !== 'preview' && (
+            {mode !== 'preview' && (
               <button
                 type="button"
                 onClick={handleCopyPublicLink}
@@ -323,10 +445,10 @@ export default function CreatorSteckbrief({
           </div>
         </div>
 
-        {/* Zweite Leiste: sattes ugcVZ Blau — „{Name}s Seite“ links & Region/B2B rechts */}
+        {/* Zweite Leiste: sattes ugcVZ Blau mit "{Name}s Seite" links & Region/B2B rechts */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#053673] bg-[#06458F] px-4 py-2 text-white sm:px-5">
           <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
-            {formatVzPageTitle(profile.display_name)}
+            {formatVzPageTitle(displayName)}
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-white/90">
             {profile.is_b2b_creator && (
@@ -357,14 +479,14 @@ export default function CreatorSteckbrief({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={avatarSrc}
-                  alt={`Profilfoto von ${profile.display_name}`}
+                  alt={`Profilfoto von ${displayName}`}
                   className="h-full w-full object-cover object-top"
                   onError={() => setAvatarFailed(true)}
                 />
               ) : (
                 <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#062A59] to-[#06458F] text-white">
                   <span className="font-display text-4xl font-extrabold tracking-tight">
-                    {getInitials(profile.display_name)}
+                    {getInitials(displayName)}
                   </span>
                   <span className="mt-1 text-xs text-white/75">UGC VZ Creator</span>
                 </div>
@@ -399,12 +521,12 @@ export default function CreatorSteckbrief({
                     {selected ? (
                       <>
                         <Check size={14} aria-hidden="true" />
-                        <span>Angestupst · In Auswahl</span>
+                        <span>Angestupst</span>
                       </>
                     ) : (
                       <>
                         <Hand size={14} aria-hidden="true" />
-                        <span>{mode === 'page' ? 'Für Projekt anstupsen' : 'Anstupsen (ins Projekt einladen)'}</span>
+                        <span>Anstupsen</span>
                       </>
                     )}
                   </button>
@@ -412,29 +534,31 @@ export default function CreatorSteckbrief({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={scrollToPortfolio}
-              className="flex w-full items-center justify-between py-2 text-left font-semibold text-[#C90522] hover:underline"
-            >
-              <span>Arbeitsproben ansehen</span>
-              <span className="font-mono text-[11px] text-[#5C6470]">({portfolio.length})</span>
-            </button>
+            {portfolio.length > 0 && (
+              <button
+                type="button"
+                onClick={scrollToPortfolio}
+                className="flex w-full items-center justify-between py-2 text-left font-semibold text-[#C90522] hover:underline"
+              >
+                <span>Arbeitsproben ansehen</span>
+                <span className="font-mono text-[11px] text-[#5C6470]">({portfolio.length})</span>
+              </button>
+            )}
 
-            {profile.public_steckbrief_enabled && mode !== 'preview' && (
+            {mode !== 'preview' && (
               <button
                 type="button"
                 onClick={handleCopyPublicLink}
                 className="flex w-full items-center justify-between py-2 text-left font-semibold text-[#06458F] hover:underline"
               >
-                <span>{copiedLink ? 'Steckbrief-Link kopiert!' : 'Öffentlichen Steckbrief teilen'}</span>
+                <span>{copiedLink ? 'Steckbrief-Link kopiert!' : 'Steckbrief-Link teilen'}</span>
                 <Copy size={12} aria-hidden="true" />
               </button>
             )}
 
             {mode !== 'preview' && (
               <div className="py-2 text-[11px] text-[#5C6470]">
-                Richtpreis: <strong className="text-[#202124]">{priceDisplay}</strong>
+                Preisvorstellung: <strong className="text-[#202124]">{priceDisplay}</strong>
               </div>
             )}
           </div>
@@ -448,6 +572,7 @@ export default function CreatorSteckbrief({
                   {socials.map((social, index) => {
                     const href = safePortfolioUrl(social.url);
                     if (!href) return null;
+                    const cleanHandle = cleanSocialHandle(social.platform, social.handle, social.url);
                     return (
                       <li key={`${href}-${index}`}>
                         <a
@@ -460,7 +585,7 @@ export default function CreatorSteckbrief({
                             <NetworkLogo platform={social.platform} size={14} />
                             <span className="truncate">
                               {formatPlatformLabel(social.platform)}
-                              {social.handle ? ` · @${social.handle.replace(/^@/, '')}` : ''}
+                              {cleanHandle ? ` · ${cleanHandle}` : ''}
                             </span>
                           </span>
                           <span className="flex shrink-0 items-center gap-1">
@@ -480,39 +605,37 @@ export default function CreatorSteckbrief({
             </div>
           </div>
 
-          {/* Linke VZ-Box 2: Steckbrief-Check */}
-          <div>
-            <VzSectionBar title="Steckbrief-Check" accent="red" />
-            <ul className="space-y-1.5 border-x border-b border-[#DCE2EA] bg-white p-2.5 text-xs text-[#5C6470]">
-              <li className="flex items-center justify-between gap-2">
-                <span>Arbeitsproben</span>
-                <strong className="text-[#202124]">{portfolio.length} hinterlegt</strong>
-              </li>
-              <li className="flex items-center justify-between gap-2">
-                <span>Kanal-Nachweis</span>
-                <strong className={verifiedSocialCount > 0 ? 'text-emerald-700' : 'text-[#202124]'}>
-                  {verifiedSocialCount > 0 ? `${verifiedSocialCount} verifiziert` : 'Selbstangabe'}
-                </strong>
-              </li>
-              {(profile.completed_jobs_count ?? 0) > 0 && (
-                <li className="flex items-center justify-between gap-2">
-                  <span>Freigegebene Clips</span>
-                  <strong className="text-[#06458F]">{profile.completed_jobs_count} über UGC VZ</strong>
-                </li>
-              )}
-            </ul>
-          </div>
+          {/* Linke VZ-Box 2: Nur anzeigen, wenn echte Verifizierungen oder freigegebene Clips vorliegen */}
+          {hasVerifiedHighlights && (
+            <div>
+              <VzSectionBar title="Nachweise" accent="red" />
+              <ul className="space-y-1.5 border-x border-b border-[#DCE2EA] bg-white p-2.5 text-xs text-[#5C6470]">
+                {verifiedSocialCount > 0 && (
+                  <li className="flex items-center justify-between gap-2">
+                    <span>Verifizierte Kanäle</span>
+                    <strong className="text-emerald-700">{verifiedSocialCount} bestätigt</strong>
+                  </li>
+                )}
+                {(profile.completed_jobs_count ?? 0) > 0 && (
+                  <li className="flex items-center justify-between gap-2">
+                    <span>Freigegebene Clips</span>
+                    <strong className="text-[#06458F]">{profile.completed_jobs_count} über UGC VZ</strong>
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
         </aside>
 
         {/* RECHTE HAUPTSPALTE: Klassische VZ-Balken-Sektionen */}
         <div className="min-w-0 space-y-5 lg:col-span-8">
           {/* Sektion 1: Information (mit Motto-Zeile + roten VZ-Unterkategorien) */}
           <section aria-labelledby={`steckbrief-data-${profile.public_id}`}>
-            <VzSectionBar id={`steckbrief-data-${profile.public_id}`} title="Information" meta={profile.public_id} />
+            <VzSectionBar id={`steckbrief-data-${profile.public_id}`} title="Information" />
             <div className="border-x border-b border-[#DCE2EA] bg-white px-4 pb-4 pt-2 divide-y divide-[#DCE2EA]/70">
               {profile.steckbrief_motto && (
                 <p className="py-2.5 text-center text-sm font-medium italic text-[#202124]">
-                  „{profile.steckbrief_motto}“
+                  „{fixCreatorTypos(profile.steckbrief_motto)}“
                 </p>
               )}
               <VzSubGroup title="Profil" rows={profilRows} />
@@ -527,64 +650,37 @@ export default function CreatorSteckbrief({
             <section aria-labelledby={`steckbrief-bio-${profile.public_id}`}>
               <VzSectionBar id={`steckbrief-bio-${profile.public_id}`} title="Über mich" />
               <p className="border-x border-b border-[#DCE2EA] bg-white px-4 py-3 text-[13px] leading-6 text-[#202124]">
-                {profile.approved_summary}
+                {fixCreatorTypos(profile.approved_summary)}
               </p>
             </section>
           )}
 
-          {/* Sektion 3: Arbeitsproben & Portfolio */}
-          <section aria-labelledby={`steckbrief-portfolio-${profile.public_id}`}>
-            <VzSectionBar
-              id={`steckbrief-portfolio-${profile.public_id}`}
-              title={`Arbeitsproben & Portfolio (${portfolio.length})`}
-              accent="red"
-            />
-            <div className="border-x border-b border-[#DCE2EA] bg-white p-3.5">
-              {portfolio.length > 0 ? (
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {portfolio.map((url, index) => {
-                    const meta = describePortfolioSource(url);
-                    return (
-                      <li key={`${url}-${index}`}>
-                        <a
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="group flex h-full items-center justify-between gap-2.5 rounded border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-2.5 transition-colors hover:border-[#06458F] hover:bg-white"
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#DCE2EA] bg-white">
-                              <NetworkLogo platform={meta.network} size={16} />
-                            </span>
-                            <div className="min-w-0">
-                              <span className="block text-[11px] font-bold text-[#06458F]">
-                                {meta.badge} #{index + 1}
-                              </span>
-                              <span className="block truncate text-xs text-[#5C6470] group-hover:text-[#202124]">
-                                {meta.host}
-                              </span>
-                            </div>
-                          </div>
-                          <ExternalLink
-                            size={13}
-                            className="shrink-0 text-[#5C6470] group-hover:text-[#06458F]"
-                            aria-hidden="true"
-                          />
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="flex items-center gap-2 text-xs text-[#5C6470]">
-                  <Video size={14} aria-hidden="true" />
-                  <span>Noch keine öffentlichen Arbeitsproben hinterlegt.</span>
-                </p>
-              )}
-            </div>
-          </section>
+          {/* Sektion 3: Arbeitsproben & Portfolio (nur anzeigen, wenn Proben vorhanden oder Live-Vorschau im Konto) */}
+          {(portfolio.length > 0 || mode === 'preview') && (
+            <section aria-labelledby={`steckbrief-portfolio-${profile.public_id}`}>
+              <VzSectionBar
+                id={`steckbrief-portfolio-${profile.public_id}`}
+                title={`Arbeitsproben & Portfolio (${portfolio.length})`}
+                accent="red"
+              />
+              <div className="border-x border-b border-[#DCE2EA] bg-white p-3.5">
+                {portfolio.length > 0 ? (
+                  <ul className="grid gap-2.5 sm:grid-cols-2">
+                    {portfolio.map((url, index) => (
+                      <PortfolioPreviewCard key={`${url}-${index}`} url={url} index={index} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="flex items-center gap-2 text-xs text-[#5C6470]">
+                    <Video size={14} aria-hidden="true" />
+                    <span>Noch keine öffentlichen Arbeitsproben hinterlegt.</span>
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
 
-          {/* Sektion 4: Gruppen — klassische VZ-Bullet-Liste mit rotem Punkt */}
+          {/* Sektion 4: Gruppen als klassische VZ-Bullet-Liste mit rotem Punkt */}
           {groups.length > 0 && (
             <section aria-labelledby={`steckbrief-groups-${profile.public_id}`}>
               <VzSectionBar id={`steckbrief-groups-${profile.public_id}`} title={`Gruppen (${groups.length})`} />
@@ -626,10 +722,10 @@ export default function CreatorSteckbrief({
         </div>
       </div>
 
-      {/* 3. Klassischer schmaler VZ-Abschlussbalken */}
+      {/* 3. Klassischer schmaler VZ-Abschlussbalken (interne ID unauffaellig unten) */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-t-[#D10523] bg-[#F5F7FA] px-4 py-2 text-[11px] text-[#5C6470] sm:px-5">
-        <span>UGC VZ Creator-Steckbrief · {profile.public_id}</span>
-        <span>0 % Gebühr für Creator · Privatsphäre geschützt</span>
+        <span>UGC VZ Creator-Steckbrief</span>
+        <span className="font-mono text-[10px] text-[#8B93A1]">Ref: {profile.public_id}</span>
       </div>
     </div>
   );

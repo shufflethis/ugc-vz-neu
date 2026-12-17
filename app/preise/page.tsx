@@ -89,7 +89,7 @@ export default function PreisePage() {
                   v: 'Kostenlos, kein Abo',
                 },
                 {
-                  t: 'Einzelvideo (1-Off)',
+                  t: 'Einzelvideo',
                   v: '1 oder mehrere fertige UGC-Videos zum Festpreis (auch ohne Posting als reine Ad-Datei), Auszahlung erst nach Abnahme',
                 },
                 {
@@ -135,7 +135,7 @@ export default function PreisePage() {
             <p className="mt-3 font-mono text-5xl font-bold tabular-nums text-[#F2072A]">0 %</p>
             <h2 className="mt-2 text-2xl font-bold text-white">Der Satz gehört dir. Wir ziehen nichts ab.</h2>
             <p className="mt-3 text-sm leading-6 text-[#F5F7FA]/80">
-              Anmeldung und Teilnahme sind für Creator kostenlos. Ob 1-Off Einzelvideo (z. B. 250 €), View-Satz pro 1.000 Views oder dauerhafter Monats-Retainer wie ein externer Dienstleister: 100 % deines Honorars kommen bei dir an.
+              Anmeldung und Teilnahme sind für Creator kostenlos. Ob Einzelvideo zum Festpreis (z. B. 250 €), View-Satz pro 1.000 Views oder dauerhafter Monats-Retainer wie ein externer Dienstleister: 100 % deines Honorars kommen bei dir an.
             </p>
             <div className="mt-6">
               <Link

@@ -127,7 +127,7 @@ export default function QuickBriefCard() {
                 id="quick-brief-title"
                 className="mt-1 font-display text-[30px] font-bold leading-[34px] tracking-[-0.02em] text-[#202124] sm:text-[44px] sm:leading-[48px]"
               >
-                Dein Brief in 60 Sekunden
+                Deine Kampagne in 60 Sekunden
               </h2>
             </div>
             <div className="inline-grid grid-cols-2 rounded-[10px] border border-[#DCE2EA] bg-[#F5F7FA] p-1">
@@ -145,7 +145,7 @@ export default function QuickBriefCard() {
                     : 'text-[#5C6470] hover:text-[#202124]'
                 }`}
               >
-                Nach Views (TKP)
+                Pro 1.000 Views
               </button>
               <button
                 type="button"
@@ -168,13 +168,13 @@ export default function QuickBriefCard() {
 
           <form
             onSubmit={handleSubmit}
-            aria-label="Kampagnen-Schnell-Brief erstellen"
+            aria-label="Kampagne im Schnellstart erstellen"
             aria-describedby="qb-form-error"
             className="mt-8"
             {...({
               toolname: 'create_quick_campaign_brief',
               tooldescription:
-                'Erstellt einen 60-Sekunden-Kampagnen-Brief (Pay-per-View TKP oder Fixpreis pro Video, optional mit 10 % Affiliate-Kickback) und speichert ihn für das Marken-Konto.',
+                'Erstellt einen 60-Sekunden-Kampagnen-Schnellstart (Preis pro 1.000 Views oder Fixpreis pro Video, optional mit 10 % Affiliate-Kickback) und speichert ihn für das Marken-Konto.',
               toolautosubmit: 'false',
             } as Record<string, string>)}
           >
@@ -246,7 +246,7 @@ export default function QuickBriefCard() {
                 </div>
                 <p className="mt-1.5 text-xs text-[#5C6470]">
                   {model === 'fixed'
-                    ? 'Für 1-Off Ad-Creatives einfach „Nur Videodatei (Ads)“ wählen.'
+                    ? 'Für Einzelvideos als Ad-Creatives einfach „Nur Videodatei (Ads)“ wählen.'
                     : 'Pflichtfeld: mindestens eine Plattform wählen.'}
                 </p>
                 <div className="mt-3.5 grid grid-cols-2 gap-2" role="group" aria-label="Plattformen wählen">
@@ -373,7 +373,7 @@ export default function QuickBriefCard() {
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {model === 'fixed' ? (
                     [
-                      { count: 1, label: '1 Video (1-Off)' },
+                      { count: 1, label: '1 Einzelvideo' },
                       { count: 3, label: '3 Videos' },
                       { count: 5, label: '5 Videos' },
                     ].map((preset) => {
@@ -444,7 +444,7 @@ export default function QuickBriefCard() {
                     {model === 'tkp'
                       ? `Bis zu ${headlineViews.toLocaleString('de-DE')} bezahlte Views.`
                       : headlineVideos === 1
-                        ? `1 Einzelvideo (1-Off) à ${Math.round(parsedVideoPrice)} €.`
+                        ? `1 Einzelvideo à ${Math.round(parsedVideoPrice)} €.`
                         : `Ca. ${headlineVideos} freigegebene Videos à ${Math.round(parsedVideoPrice)} €.`}
                   </span>{' '}
                   <span>
@@ -470,7 +470,7 @@ export default function QuickBriefCard() {
                   type="submit"
                   className="btn-press inline-flex min-h-[52px] items-center justify-center gap-2 whitespace-nowrap rounded-[8px] bg-[#06458F] px-6 text-sm font-semibold text-white shadow-[0_6px_18px_rgba(6,69,143,0.22)] hover:-translate-y-[1px] hover:bg-[#053673] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2"
                 >
-                  <span>Brief speichern und Konto anlegen</span>
+                  <span>Kampagne speichern und Konto anlegen</span>
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
                 <p className="text-center text-xs text-[#5C6470] lg:text-right">

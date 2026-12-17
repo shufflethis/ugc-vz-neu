@@ -4,14 +4,20 @@ import Link from 'next/link';
 import SearchBox from './SearchBox';
 import FAQSchema from './FAQSchema';
 import BreadcrumbSchema from './BreadcrumbSchema';
-import { humanizePriceText } from '@/app/lib/creator-public';
+import {
+  cleanCreatorCity,
+  extractCardTags,
+  extractPlatformReaches,
+  normalizeCreatorDisplayName,
+  normalizeCreatorPrice,
+} from '@/app/lib/creator-public';
+import { classifyCreatorProfileCategories } from '@/app/lib/creator-taxonomy';
 import { NICHES, nichePath, nicheBySlug, type Niche } from '@/app/lib/niches';
 import { NICHE_EXTRAS } from '@/app/lib/niche-extras';
 import { loadNicheRows, matchesNiche, nicheStats, topCreators, type NicheRow } from '@/app/lib/niche-data';
 
 const euro = (value: number) => `${value.toLocaleString('de-DE')} €`;
 const monthYear = () => new Date().toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
-const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max).trimEnd()}…` : value);
 
 /** Aufgerufen von der Route (Metadata) und vom Template: eine DB-Abfrage pro Stunde. */
 export async function loadNicheData(niche: Niche) {
@@ -20,29 +26,83 @@ export async function loadNicheData(niche: Niche) {
 }
 
 function CreatorCard({ row }: { row: NicheRow }) {
-  const firstName = (row.display_name || 'Creator').split(' ')[0];
-  const topics = clip((row.topics || '').replace(/\s+/g, ' '), 90);
-  const price = clip(humanizePriceText(row.rate_text).replace(/\s+/g, ' '), 110);
+  const displayName = normalizeCreatorDisplayName({
+    displayName: row.display_name,
+    stageName: row.stage_name,
+    networks: row.networks || [],
+  });
+  const displayCity = cleanCreatorCity(row.city);
+  const classified = classifyCreatorProfileCategories({
+    topics: row.topics,
+    industries: row.industries,
+    specialTraits: row.special_traits,
+    preferredContent: row.preferred_content,
+  });
+  const tags = extractCardTags({
+    categories: classified.categories.map((c) => c.label),
+    topics: row.topics,
+    max: 3,
+  });
+  const reachSummary = extractPlatformReaches({
+    reachText: row.reach_text,
+    totalReach: row.total_reach,
+    networks: row.networks,
+  });
+  const price = normalizeCreatorPrice(row.rate_text);
+
   return (
-    <li className="surface-card rounded-lg p-5">
+    <li className="surface-card rounded-2xl p-5 flex flex-col">
       <div className="flex items-center gap-3">
         {row.has_social_avatar ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/api/avatar/${row.public_id}`} alt={`Profilbild von ${firstName}`} width={56} height={56} loading="lazy" className="h-14 w-14 rounded-full object-cover" />
+          <img src={`/api/avatar/${row.public_id}`} alt={`Profilbild von ${displayName}`} width={56} height={56} loading="lazy" className="h-14 w-14 shrink-0 rounded-full object-cover" />
         ) : (
-          <div aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-full bg-geo-violet/10 text-lg font-bold text-geo-violet">{firstName.charAt(0).toUpperCase()}</div>
+          <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-geo-violet/10 text-lg font-bold text-geo-violet">{displayName.charAt(0).toUpperCase()}</div>
         )}
         <div className="min-w-0">
-          <h3 className="font-bold text-ink">{firstName}</h3>
-          <p className="text-xs text-ink-soft">{[row.city, (row.networks || []).join(', ')].filter(Boolean).join(' · ')}</p>
+          <h3 className="font-bold text-ink break-words">{displayName}</h3>
+          <p className="text-xs text-ink-soft truncate">{displayCity}</p>
         </div>
       </div>
-      {topics && <p className="mt-3 text-sm text-ink-soft">{topics}</p>}
-      {price && <p className="mt-2 text-sm"><span className="font-semibold">Preisvorstellung:</span> {price}</p>}
-      <p className="mt-3 flex items-center justify-between text-xs">
-        <span className="text-ink-soft">{row.contact_reachable ? '✉ Per E-Mail erreichbar' : 'Kontakt über Social Media'}</span>
-        <Link href={`/auswahl?ids=${row.public_id}`} rel="nofollow" className="font-semibold text-geo-violet underline">Profil ansehen</Link>
+
+      {tags.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {tags.map((tag) => (
+            <span key={tag} className="rounded-full bg-[#F5F7FA] px-2.5 py-0.5 text-[11px] font-semibold text-[#202124]">
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {reachSummary.items.length > 0 && (
+        <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#202124]">
+          {reachSummary.items.map((item) => (
+            <span key={item.platform} className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5">
+              {item.label}{item.reachLabel ? ` ${item.reachLabel}` : ''}
+            </span>
+          ))}
+          {reachSummary.totalReachLabel && (
+            <span className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5">
+              {reachSummary.totalReachLabel} gesamt
+            </span>
+          )}
+        </div>
+      )}
+
+      <p className="mt-3 text-sm text-[#202124]">
+        <span className="font-semibold text-[#5C6470]">Preisvorstellung: </span>
+        <span className="font-semibold">{price}</span>
       </p>
+
+      <div className="mt-auto pt-4">
+        <Link
+          href={`/c/${row.public_id}`}
+          className="block w-full rounded-xl border border-hairline bg-white px-3 py-2.5 text-center text-sm font-semibold text-ink transition hover:border-geo-violet hover:text-geo-violet"
+        >
+          Steckbrief ansehen
+        </Link>
+      </div>
     </li>
   );
 }
@@ -65,7 +125,7 @@ export default async function NichePage({ niche }: { niche: Niche }) {
   const extras = NICHE_EXTRAS[niche.slug];
   const faq = [
     { question: `Was kostet UGC für ${niche.chip}?`, answer: priceAnswer },
-    { question: 'Wie funktioniert die Abrechnung über UGC VZ?', answer: 'Kein Monatsabo: Für View-Kampagnen im Brand-Workspace setzt du ein festes Budget-Limit (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator). Alternativ kannst du Creator für individuelle Produktvideos direkt anfragen und das Honorar frei vereinbaren.' },
+    { question: 'Wie funktioniert die Abrechnung über UGC VZ?', answer: 'Kein Monatsabo: Für Kampagnen in deinem Marken-Konto setzt du ein festes Budget-Limit (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator). Unternehmen zahlen zentral an UGC VZ, und UGC VZ zahlt die Creator nach bestandener Prüfung aus.' },
     ...niche.faq,
     ...(extras?.faq || []),
   ];
@@ -76,12 +136,12 @@ export default async function NichePage({ niche }: { niche: Niche }) {
     <div className="min-h-screen text-ink px-4 sm:px-8 md:px-16 lg:px-24 pt-10 pb-16 sm:pt-14">
       <BreadcrumbSchema items={[
         { name: 'UGC VZ', url: 'https://ugc-vz.de' },
-        { name: 'Für Brands', url: 'https://ugc-vz.de/brands' },
+        { name: 'Für Marken', url: 'https://ugc-vz.de/brands' },
         { name: niche.chip, url: `https://ugc-vz.de${path}` },
       ]} />
       <FAQSchema faqItems={faq} />
       <div className="max-w-5xl mx-auto">
-        <div className="text-center"><Link href="/brands" className="inline-flex items-center gap-2 rounded-full border border-hairline bg-white/80 px-3 py-1.5 text-xs font-semibold text-ink-soft backdrop-blur hover:text-ink sm:text-sm"><span className="h-1.5 w-1.5 rounded-full bg-geo-violet" aria-hidden="true" />UGC VZ für Brands</Link></div>
+        <div className="text-center"><Link href="/brands" className="inline-flex items-center gap-2 rounded-full border border-hairline bg-white/80 px-3 py-1.5 text-xs font-semibold text-ink-soft backdrop-blur hover:text-ink sm:text-sm"><span className="h-1.5 w-1.5 rounded-full bg-geo-violet" aria-hidden="true" />UGC VZ für Marken</Link></div>
 
         <section className="pb-12 pt-6 text-center">
           <h1 className="mx-auto mb-6 max-w-4xl text-4xl font-bold leading-[1.05] text-ink sm:text-6xl">{highlight(niche.h1, niche.chip)}</h1>
@@ -110,7 +170,7 @@ export default async function NichePage({ niche }: { niche: Niche }) {
         {creators.length > 0 && (
           <section className="py-10" aria-labelledby="creator-heading">
             <h2 id="creator-heading" className="text-2xl sm:text-3xl font-bold mb-2">Ausgewählte Creator: {niche.chip}</h2>
-            <p className="text-ink-soft mb-6">Profile mit Portfolio, die per E-Mail erreichbar sind, stehen zuerst. Die Suche oben findet weitere passende Creator zu Ihrem Briefing.</p>
+            <p className="text-ink-soft mb-6">Profile mit Portfolio stehen zuerst. Die Suche oben findet weitere passende Creator zu deinem Briefing.</p>
             <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{creators.map((row) => <CreatorCard key={row.public_id} row={row} />)}</ul>
             <p className="mt-6 text-center">
               <Link href={`/auswahl?ids=${creators.map((row) => row.public_id).join(',')}`} rel="nofollow" className="font-semibold text-geo-violet underline">
@@ -186,7 +246,7 @@ export default async function NichePage({ niche }: { niche: Niche }) {
           <ol className="list-decimal space-y-2 pl-6 text-ink-soft leading-7">
             <li><strong className="text-ink">Creator auswählen:</strong> Oben das Briefing beschreiben oder einen Beispiel-Chip anklicken, Profile vergleichen und passende Creator markieren.</li>
             <li><strong className="text-ink">Anfrage senden:</strong> Name, E-Mail und Projektbeschreibung eintragen, optional Vergütung, Budget, Frist und Nutzungsrechte. Du erhältst die verfügbaren Kontaktdaten direkt per E-Mail; bei regulären bezahlten Anfragen können erreichbare Creator zusätzlich über dein Interesse informiert werden.</li>
-            <li><strong className="text-ink">Umsetzen &amp; abrechnen:</strong> Vereinbare Umfang und Rechte direkt mit dem Creator oder starte im Brand-Workspace eine View-Kampagne mit fester Budget-Obergrenze (<Link href="/preise" className="underline text-geo-violet">Konditionen</Link>).</li>
+            <li><strong className="text-ink">Umsetzen &amp; abrechnen:</strong> Starte in deinem Marken-Konto eine View-Kampagne mit fester Budget-Obergrenze oder buche Einzelvideos zum Festpreis (<Link href="/preise" className="underline text-geo-violet">Konditionen</Link>).</li>
           </ol>
         </section>
 

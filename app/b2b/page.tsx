@@ -24,7 +24,7 @@ export const metadata: Metadata = pageMetadata({
   path: '/b2b',
   title: 'B2B LinkedIn Creator in DACH: Fachposts zum Festpreis buchen',
   description:
-    'Buche echte B2B LinkedIn Creator, Founder und Branchen-Experten in DACH zum transparenten Festpreis. Entwurfs-Freigabe vor Posting, /r/CODE Klick-Tracking, kein Abo, 0 % Gebühr für Creator.',
+    'Buche echte B2B LinkedIn Creator, Founder und Branchen-Experten in DACH zum transparenten Festpreis. Entwurfs-Freigabe vor Posting, eigenes Klick-Tracking pro Creator, kein Abo, 0 % Gebühr für Creator.',
 });
 
 const B2B_STEPS = [
@@ -40,21 +40,21 @@ const B2B_STEPS = [
     icon: FileCheck2,
     title: 'Entwurf vor Posting freigeben',
     description:
-      'Creator schreiben den Fachbeitrag in ihrer eigenen, glaubwürdigen Stimme. Du prüfst und gibst den Entwurf im Portal frei, bevor etwas live geht.',
+      'Creator schreiben den Fachbeitrag in ihrer eigenen, glaubwürdigen Stimme. Du prüfst und gibst den Entwurf in deinem Marken-Konto frei, bevor etwas live geht.',
   },
   {
     step: '03',
     icon: Link2,
-    title: 'Posting + /r/CODE Tracking',
+    title: 'Posting & eigener Tracking-Link',
     description:
-      'Der Beitrag erscheint direkt auf dem persönlichen LinkedIn-Profil des Creators. Jeder Creator erhält einen eigenen Tracking-Link für transparente Klick-Attribution.',
+      'Der Beitrag erscheint direkt auf dem persönlichen LinkedIn-Profil des Creators. Jeder Creator erhält einen eigenen Tracking-Link, damit du siehst, welche Klicks von welchem Beitrag kommen.',
   },
   {
     step: '04',
     icon: ShieldCheck,
     title: 'Abgesicherte Auszahlung',
     description:
-      'Dein Budget liegt geschützt im Brand-Wallet. Die Auszahlung erfolgt nach geprüfter Veröffentlichung. Creator zahlen 0 % Plattformgebühr.',
+      'Dein Budget liegt geschützt in deinem Marken-Konto. Die Auszahlung erfolgt nach geprüfter Veröffentlichung. Creator zahlen 0 % Plattformgebühr.',
   },
 ] as const;
 
@@ -87,12 +87,12 @@ const B2B_FAQS = [
   {
     question: 'Kann ich LinkedIn-Beiträge vor der Veröffentlichung prüfen?',
     answer:
-      'Ja. Jede B2B-Kampagne arbeitet mit einer klaren Checkliste und Entwurfs-Freigabe im Portal, bevor der Beitrag auf LinkedIn live geht.',
+      'Ja. Jede B2B-Kampagne arbeitet mit einer klaren Checkliste und Entwurfs-Freigabe im Marken-Konto, bevor der Beitrag auf LinkedIn live geht.',
   },
   {
     question: 'Wie werden Klicks und Leads pro Creator gemessen?',
     answer:
-      'Jeder ausgewählte Creator erhält im Portal automatisch seinen eigenen Tracking-Link (ugc-vz.de/r/CODE). So siehst du live im Kampagnen-Dashboard, welcher Beitrag echte Klicks und Anfragen liefert.',
+      'Jeder ausgewählte Creator erhält im Marken-Konto automatisch seinen eigenen Tracking-Link. So siehst du live im Kampagnen-Dashboard, welcher Beitrag echte Klicks und Anfragen liefert.',
   },
 ];
 
@@ -134,15 +134,15 @@ export default function B2bLinkedinCreatorsPage() {
               B2B LinkedIn Creator statt kalter Ads<span className="text-[#F2072A]">.</span>
             </h1>
             <p className="mt-5 text-base leading-7 text-[#5C6470] sm:text-lg">
-              Erreiche echte B2B-Entscheider über die persönlichen LinkedIn-Profile von Foundern, Beratern und Branchen-Experten. Feste Preise pro Post, Entwurfs-Freigabe vor Livegang und direktes Klick-Tracking im Portal.
+              Erreiche echte B2B-Entscheider über die persönlichen LinkedIn-Profile von Foundern, Beratern und Branchen-Experten. Feste Preise pro Post, Entwurfs-Freigabe vor Livegang und direktes Klick-Tracking im Marken-Konto.
             </p>
 
             <ul className="mt-6 space-y-2.5 text-sm font-medium text-[#202124]">
               {[
                 'Transparente Festpreise pro LinkedIn-Post, kein Abo',
                 'Entwurfs-Freigabe & klare Checkliste vor Veröffentlichung',
-                'Eigener /r/CODE Tracking-Link pro Creator für echte Klick-Attribution',
-                'Self-Serve im Portal oder komplett betreut mit unserem Team in Berlin',
+                'Eigener Tracking-Link pro Creator, damit du siehst, welche Klicks von welchem Beitrag kommen',
+                'Self-Serve im Marken-Konto oder komplett betreut mit unserem Team in Berlin',
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EBF2FA] text-[#06458F]">
@@ -184,7 +184,7 @@ export default function B2bLinkedinCreatorsPage() {
       <section aria-labelledby="b2b-how-title" className="bg-white px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-[1200px]">
           <div className="max-w-2xl">
-            <p className="text-sm font-semibold text-[#06458F]">Klarer Ablauf ohne Agentur-Pingpong</p>
+            <p className="text-sm font-semibold text-[#06458F]">So läuft eine B2B-Kampagne</p>
             <h2
               id="b2b-how-title"
               className="mt-1 font-display text-3xl font-bold tracking-[-0.02em] text-[#202124] sm:text-4xl"
@@ -236,15 +236,15 @@ export default function B2bLinkedinCreatorsPage() {
                   Self-Serve · 0 € / Monat
                 </span>
                 <h3 className="mt-4 font-display text-2xl font-bold text-[#202124]">
-                  Direkt im Brand-Workspace buchen
+                  Direkt im Marken-Konto buchen
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-[#5C6470]">
-                  Ideal für SaaS- und Marketing-Teams, die schnell erste LinkedIn-Creator testen wollen. Du lädst Budget ins Wallet, wählst das B2B-LinkedIn-Preset im Wizard und gibst Beiträge direkt frei.
+                  Ideal für SaaS- und Marketing-Teams, die schnell erste LinkedIn-Creator testen wollen. Du lädst Budget ins Marken-Konto, wählst die B2B-LinkedIn-Vorlage und gibst Beiträge direkt frei.
                 </p>
                 <ul className="mt-5 space-y-2 text-sm text-[#202124]">
                   <li className="flex items-center gap-2"><Check size={15} className="text-[#06458F]" /> Kein Monatsabo, kein Mindestbudget</li>
                   <li className="flex items-center gap-2"><Check size={15} className="text-[#06458F]" /> 15 % Servicegebühr transparent im Budget enthalten</li>
-                  <li className="flex items-center gap-2"><Check size={15} className="text-[#06458F]" /> Persönliche /r/CODE Tracking-Links &amp; Live-Report</li>
+                  <li className="flex items-center gap-2"><Check size={15} className="text-[#06458F]" /> Persönliche Tracking-Links pro Creator &amp; Live-Report</li>
                 </ul>
               </div>
               <Link
@@ -298,7 +298,7 @@ export default function B2bLinkedinCreatorsPage() {
       <section id="b2b-search" aria-labelledby="b2b-search-title" className="scroll-mt-20 bg-white px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-[1200px]">
           <div className="mb-6 max-w-2xl">
-            <p className="text-sm font-semibold text-[#06458F]">B2B &amp; Business Pool testen</p>
+            <p className="text-sm font-semibold text-[#06458F]">B2B &amp; Business im Verzeichnis testen</p>
             <h2
               id="b2b-search-title"
               className="mt-1 font-display text-3xl font-bold tracking-[-0.02em] text-[#202124] sm:text-4xl"
