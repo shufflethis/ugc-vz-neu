@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, Globe2, Menu, X } from 'lucide-react';
+import { ChevronDown, Globe2, LogOut, Menu, UserCheck, X } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import {
   INTL_COPY,
@@ -38,6 +38,11 @@ export default function SiteHeader() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sessionState, setSessionState] = useState<{ creator: boolean; brand: boolean }>({
+    creator: false,
+    brand: false,
+  });
+  const [loggingOut, setLoggingOut] = useState(false);
   const loginRef = useRef<HTMLDivElement>(null);
   const langRef = useRef<HTMLDivElement>(null);
   const mobileRef = useRef<HTMLDivElement>(null);
@@ -47,6 +52,9 @@ export default function SiteHeader() {
     pathname.startsWith('/creator/') ||
     pathname === '/en/creator' ||
     pathname === '/zh/creator';
+  const isBrandWorkspacePath = pathname === '/brand' || pathname.startsWith('/brand/');
+  const isCreatorLoggedIn = sessionState.creator && !(isBrandWorkspacePath && sessionState.brand);
+  const isBrandLoggedIn = sessionState.brand && !isCreatorLoggedIn;
 
   const navItems = intl ? intl.nav : NAV_ITEMS;
   const homeHref = locale === 'de' ? '/' : `/${locale}`;
@@ -66,6 +74,34 @@ export default function SiteHeader() {
       document.documentElement.lang = locale === 'en' ? 'en' : locale === 'zh' ? 'zh-Hans' : 'de';
     }
   }, [pathname, locale]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/session', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data || typeof data !== 'object') return;
+        setSessionState({
+          creator: Boolean(data.creator),
+          brand: Boolean(data.brand),
+        });
+      })
+      .catch(() => {
+        // Ignore network errors; keep logged-out fallback UI
+      });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
+  const handleLogout = async (role: 'creator' | 'brand') => {
+    setLoggingOut(true);
+    try {
+      await fetch(role === 'creator' ? '/api/creator/logout' : '/api/brand/logout', { method: 'POST' });
+    } finally {
+      window.location.href = role === 'creator' ? '/konto' : '/brand/login';
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -200,89 +236,137 @@ export default function SiteHeader() {
             labelDark={intl ? intl.themeDark : 'Dunklen Modus aktivieren'}
           />
 
-          {!isCreatorPath && (
-            <Link
-              href="/creator#creator-form"
-              className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#F2072A]/35 bg-[#FFF5F6] px-3 text-sm font-semibold text-[#C90522] transition-colors hover:border-[#F2072A] hover:bg-[#FDECEF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 xl:inline-flex"
-            >
-              {intl ? intl.creatorSignupLabel : 'Creator anmelden'}
-            </Link>
-          )}
-
-          {/* Desktop Anmelden Dropdown */}
-          <div ref={loginRef} className="relative hidden md:block">
-            <button
-              type="button"
-              onClick={() => setLoginOpen((open) => !open)}
-              aria-expanded={loginOpen}
-              aria-haspopup="menu"
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-[8px] border border-[#DCE2EA] bg-white px-3 text-sm font-semibold text-[#06458F] transition-colors hover:border-[#06458F] hover:bg-[#F5F7FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2"
-            >
-              <span>{intl ? intl.loginLabel : 'Anmelden'}</span>
-              <ChevronDown
-                size={15}
-                aria-hidden="true"
-                className={`transition-transform duration-150 ${loginOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {loginOpen && (
-              <div
-                role="menu"
-                aria-label="Anmeldebereich wählen"
-                className="absolute right-0 top-12 w-64 rounded-[12px] border border-[#DCE2EA] bg-white p-1.5 shadow-[0_1px_2px_rgba(6,69,143,.06),0_10px_28px_rgba(32,33,36,.12)]"
+          {isCreatorLoggedIn ? (
+            <>
+              <Link
+                href="/konto"
+                className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#1F9D55]/35 bg-[#EAF7EF] px-3 text-xs font-semibold text-[#157347] transition-colors hover:border-[#1F9D55] hover:bg-[#DCF3E5] sm:text-sm"
               >
+                <UserCheck size={15} aria-hidden="true" />
+                <span>Mein Konto</span>
+              </Link>
+              <Link
+                href="/konto/kampagnen"
+                className="hidden min-h-[40px] items-center whitespace-nowrap rounded-[8px] bg-[#06458F] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#053673] sm:inline-flex sm:text-sm"
+              >
+                Kampagnen
+              </Link>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => handleLogout('creator')}
+                className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#DCE2EA] bg-white px-3 text-sm font-semibold text-[#5C6470] transition-colors hover:border-[#06458F] hover:text-[#06458F] disabled:opacity-50 md:inline-flex"
+              >
+                <LogOut size={14} aria-hidden="true" />
+                <span>{loggingOut ? 'Melde ab …' : 'Abmelden'}</span>
+              </button>
+            </>
+          ) : isBrandLoggedIn ? (
+            <>
+              <Link
+                href="/brand"
+                className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-[#06458F] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#053673] sm:text-sm"
+              >
+                <UserCheck size={15} aria-hidden="true" />
+                <span>Marken-Konto</span>
+              </Link>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => handleLogout('brand')}
+                className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#DCE2EA] bg-white px-3 text-sm font-semibold text-[#5C6470] transition-colors hover:border-[#06458F] hover:text-[#06458F] disabled:opacity-50 md:inline-flex"
+              >
+                <LogOut size={14} aria-hidden="true" />
+                <span>{loggingOut ? 'Melde ab …' : 'Abmelden'}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              {!isCreatorPath && (
                 <Link
-                  role="menuitem"
-                  href={locale === 'de' ? '/brand/login' : `/brand/login?lang=${locale}`}
-                  onClick={() => setLoginOpen(false)}
-                  className="flex flex-col rounded-[8px] px-3.5 py-2.5 text-left transition-colors hover:bg-[#F5F7FA]"
-                >
-                  <span className="text-sm font-semibold text-[#06458F]">
-                    {intl ? intl.loginBrandTitle : 'Als Marke'}
-                  </span>
-                  <span className="text-xs text-[#5C6470]">
-                    {intl ? intl.loginBrandSub : 'Kampagnen und Reports'}
-                  </span>
-                </Link>
-                <Link
-                  role="menuitem"
-                  href="/konto"
-                  onClick={() => setLoginOpen(false)}
-                  className="flex flex-col rounded-[8px] px-3.5 py-2.5 text-left transition-colors hover:bg-[#F5F7FA]"
-                >
-                  <span className="text-sm font-semibold text-[#06458F]">
-                    {intl ? intl.loginCreatorTitle : 'Als Creator'}
-                  </span>
-                  <span className="text-xs text-[#5C6470]">
-                    {intl ? intl.loginCreatorSub : 'Bestehendes Profil öffnen'}
-                  </span>
-                </Link>
-                <div className="my-1.5 border-t border-[#DCE2EA]" />
-                <Link
-                  role="menuitem"
                   href="/creator#creator-form"
-                  onClick={() => setLoginOpen(false)}
-                  className="flex flex-col rounded-[8px] bg-[#FFF5F6] px-3.5 py-2.5 text-left transition-colors hover:bg-[#FDECEF]"
+                  className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#F2072A]/35 bg-[#FFF5F6] px-3 text-sm font-semibold text-[#C90522] transition-colors hover:border-[#F2072A] hover:bg-[#FDECEF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 xl:inline-flex"
                 >
-                  <span className="text-sm font-semibold text-[#C90522]">
-                    {intl ? intl.loginNewCreatorTitle : 'Neu als Creator? Profil anlegen'}
-                  </span>
-                  <span className="text-xs text-[#5C6470]">
-                    {intl ? intl.loginNewCreatorSub : 'Kostenlos registrieren · 0 % Gebühr'}
-                  </span>
+                  {intl ? intl.creatorSignupLabel : 'Creator anmelden'}
                 </Link>
-              </div>
-            )}
-          </div>
+              )}
 
-          {/* Primary Button: Directory Blue (#06458F) mit weisser Schrift */}
-          <Link
-            href={primaryCta.href}
-            className="btn-press inline-flex min-h-[40px] items-center whitespace-nowrap rounded-[8px] bg-[#06458F] px-3.5 text-xs font-semibold text-white shadow-[0_2px_10px_rgba(6,69,143,0.22)] hover:-translate-y-[0.5px] hover:bg-[#053673] hover:shadow-[0_6px_18px_rgba(6,69,143,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 sm:min-h-[42px] sm:px-4 sm:text-sm"
-          >
-            {primaryCta.label}
-          </Link>
+              {/* Desktop Anmelden Dropdown */}
+              <div ref={loginRef} className="relative hidden md:block">
+                <button
+                  type="button"
+                  onClick={() => setLoginOpen((open) => !open)}
+                  aria-expanded={loginOpen}
+                  aria-haspopup="menu"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-[8px] border border-[#DCE2EA] bg-white px-3 text-sm font-semibold text-[#06458F] transition-colors hover:border-[#06458F] hover:bg-[#F5F7FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2"
+                >
+                  <span>{intl ? intl.loginLabel : 'Anmelden'}</span>
+                  <ChevronDown
+                    size={15}
+                    aria-hidden="true"
+                    className={`transition-transform duration-150 ${loginOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                {loginOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Anmeldebereich wählen"
+                    className="absolute right-0 top-12 w-64 rounded-[12px] border border-[#DCE2EA] bg-white p-1.5 shadow-[0_1px_2px_rgba(6,69,143,.06),0_10px_28px_rgba(32,33,36,.12)]"
+                  >
+                    <Link
+                      role="menuitem"
+                      href={locale === 'de' ? '/brand/login' : `/brand/login?lang=${locale}`}
+                      onClick={() => setLoginOpen(false)}
+                      className="flex flex-col rounded-[8px] px-3.5 py-2.5 text-left transition-colors hover:bg-[#F5F7FA]"
+                    >
+                      <span className="text-sm font-semibold text-[#06458F]">
+                        {intl ? intl.loginBrandTitle : 'Als Marke'}
+                      </span>
+                      <span className="text-xs text-[#5C6470]">
+                        {intl ? intl.loginBrandSub : 'Kampagnen und Reports'}
+                      </span>
+                    </Link>
+                    <Link
+                      role="menuitem"
+                      href="/konto"
+                      onClick={() => setLoginOpen(false)}
+                      className="flex flex-col rounded-[8px] px-3.5 py-2.5 text-left transition-colors hover:bg-[#F5F7FA]"
+                    >
+                      <span className="text-sm font-semibold text-[#06458F]">
+                        {intl ? intl.loginCreatorTitle : 'Als Creator'}
+                      </span>
+                      <span className="text-xs text-[#5C6470]">
+                        {intl ? intl.loginCreatorSub : 'Bestehendes Profil öffnen'}
+                      </span>
+                    </Link>
+                    <div className="my-1.5 border-t border-[#DCE2EA]" />
+                    <Link
+                      role="menuitem"
+                      href="/creator#creator-form"
+                      onClick={() => setLoginOpen(false)}
+                      className="flex flex-col rounded-[8px] bg-[#FFF5F6] px-3.5 py-2.5 text-left transition-colors hover:bg-[#FDECEF]"
+                    >
+                      <span className="text-sm font-semibold text-[#C90522]">
+                        {intl ? intl.loginNewCreatorTitle : 'Neu als Creator? Profil anlegen'}
+                      </span>
+                      <span className="text-xs text-[#5C6470]">
+                        {intl ? intl.loginNewCreatorSub : 'Kostenlos registrieren · 0 % Gebühr'}
+                      </span>
+                    </Link>
+                  </div>
+                )}
+              </div>
+
+              {/* Primary Button: Directory Blue (#06458F) mit weisser Schrift */}
+              <Link
+                href={primaryCta.href}
+                className="btn-press inline-flex min-h-[40px] items-center whitespace-nowrap rounded-[8px] bg-[#06458F] px-3.5 text-xs font-semibold text-white shadow-[0_2px_10px_rgba(6,69,143,0.22)] hover:-translate-y-[0.5px] hover:bg-[#053673] hover:shadow-[0_6px_18px_rgba(6,69,143,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 sm:min-h-[42px] sm:px-4 sm:text-sm"
+              >
+                {primaryCta.label}
+              </Link>
+            </>
+          )}
 
           {/* Mobile Burger Menu */}
           <div ref={mobileRef} className="relative md:hidden">
@@ -314,30 +398,91 @@ export default function SiteHeader() {
                   ))}
                 </div>
                 <div className="my-2 border-t border-[#DCE2EA]" />
-                <p className="px-3.5 pb-1 pt-1 text-xs font-semibold text-[#5C6470]">Creator &amp; Login</p>
-                <div className="space-y-0.5">
-                  <Link
-                    href="/creator#creator-form"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex min-h-[44px] items-center rounded-[8px] bg-[#FFF5F6] px-3.5 text-sm font-semibold text-[#C90522] hover:bg-[#FDECEF]"
-                  >
-                    {intl ? intl.loginNewCreatorTitle : 'Als Creator anmelden (kostenlos)'}
-                  </Link>
-                  <Link
-                    href={locale === 'de' ? '/brand/login' : `/brand/login?lang=${locale}`}
-                    onClick={() => setMobileOpen(false)}
-                    className="flex min-h-[44px] items-center rounded-[8px] px-3.5 text-sm font-semibold text-[#06458F] hover:bg-[#F5F7FA]"
-                  >
-                    {intl ? intl.loginBrandTitle : 'Als Marke anmelden'}
-                  </Link>
-                  <Link
-                    href="/konto"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex min-h-[44px] items-center rounded-[8px] px-3.5 text-sm font-semibold text-[#06458F] hover:bg-[#F5F7FA]"
-                  >
-                    {intl ? intl.loginCreatorTitle : 'Creator-Konto Login'}
-                  </Link>
-                </div>
+                {isCreatorLoggedIn ? (
+                  <>
+                    <p className="px-3.5 pb-1 pt-1 text-xs font-semibold text-[#157347]">Angemeldet als Creator</p>
+                    <div className="space-y-0.5">
+                      <Link
+                        href="/konto"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex min-h-[44px] items-center rounded-[8px] px-3.5 text-sm font-semibold text-[#06458F] hover:bg-[#F5F7FA]"
+                      >
+                        Mein Konto
+                      </Link>
+                      <Link
+                        href="/konto/kampagnen"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex min-h-[44px] items-center rounded-[8px] px-3.5 text-sm font-semibold text-[#06458F] hover:bg-[#F5F7FA]"
+                      >
+                        Meine Kampagnen
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={loggingOut}
+                        onClick={() => {
+                          setMobileOpen(false);
+                          void handleLogout('creator');
+                        }}
+                        className="flex min-h-[44px] w-full items-center gap-2 rounded-[8px] px-3.5 text-left text-sm font-semibold text-[#5C6470] hover:bg-[#F5F7FA] hover:text-[#D10523]"
+                      >
+                        <LogOut size={15} aria-hidden="true" />
+                        <span>Abmelden</span>
+                      </button>
+                    </div>
+                  </>
+                ) : isBrandLoggedIn ? (
+                  <>
+                    <p className="px-3.5 pb-1 pt-1 text-xs font-semibold text-[#06458F]">Angemeldet als Marke</p>
+                    <div className="space-y-0.5">
+                      <Link
+                        href="/brand"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex min-h-[44px] items-center rounded-[8px] px-3.5 text-sm font-semibold text-[#06458F] hover:bg-[#F5F7FA]"
+                      >
+                        Marken-Konto
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={loggingOut}
+                        onClick={() => {
+                          setMobileOpen(false);
+                          void handleLogout('brand');
+                        }}
+                        className="flex min-h-[44px] w-full items-center gap-2 rounded-[8px] px-3.5 text-left text-sm font-semibold text-[#5C6470] hover:bg-[#F5F7FA] hover:text-[#D10523]"
+                      >
+                        <LogOut size={15} aria-hidden="true" />
+                        <span>Abmelden</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="px-3.5 pb-1 pt-1 text-xs font-semibold text-[#5C6470]">Creator &amp; Login</p>
+                    <div className="space-y-0.5">
+                      <Link
+                        href="/creator#creator-form"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex min-h-[44px] items-center rounded-[8px] bg-[#FFF5F6] px-3.5 text-sm font-semibold text-[#C90522] hover:bg-[#FDECEF]"
+                      >
+                        {intl ? intl.loginNewCreatorTitle : 'Als Creator anmelden (kostenlos)'}
+                      </Link>
+                      <Link
+                        href={locale === 'de' ? '/brand/login' : `/brand/login?lang=${locale}`}
+                        onClick={() => setMobileOpen(false)}
+                        className="flex min-h-[44px] items-center rounded-[8px] px-3.5 text-sm font-semibold text-[#06458F] hover:bg-[#F5F7FA]"
+                      >
+                        {intl ? intl.loginBrandTitle : 'Als Marke anmelden'}
+                      </Link>
+                      <Link
+                        href="/konto"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex min-h-[44px] items-center rounded-[8px] px-3.5 text-sm font-semibold text-[#06458F] hover:bg-[#F5F7FA]"
+                      >
+                        {intl ? intl.loginCreatorTitle : 'Creator-Konto Login'}
+                      </Link>
+                    </div>
+                  </>
+                )}
               </nav>
             )}
           </div>
