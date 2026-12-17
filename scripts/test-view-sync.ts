@@ -131,17 +131,29 @@ async function main() {
 
   // 2b. Meta Unified Login (Facebook Login for Business) Authorize URL
   process.env.INSTAGRAM_APP_ID = '30375935252007802';
-  process.env.INSTAGRAM_LOGIN_CONFIG_ID = '1015225364970318';
+  delete process.env.INSTAGRAM_LOGIN_CONFIG_ID;
+  assert.throws(
+    () =>
+      buildInstagramAuthorizeUrl({
+        redirectUri: 'https://ugc-vz.de/api/auth/instagram/callback',
+        stateNonce: 'nonce-123',
+      }),
+    /INSTAGRAM_LOGIN_CONFIG_ID/,
+    'Unified Login muss ohne INSTAGRAM_LOGIN_CONFIG_ID fehlschlagen',
+  );
+  process.env.INSTAGRAM_LOGIN_CONFIG_ID = '1982096702968030';
   const fbAuthUrl = new URL(buildInstagramAuthorizeUrl({
     redirectUri: 'https://ugc-vz.de/api/auth/instagram/callback',
     stateNonce: 'nonce-123',
   }));
   assert.equal(fbAuthUrl.origin, 'https://www.facebook.com');
-  assert.equal(fbAuthUrl.pathname, '/v22.0/dialog/oauth');
+  assert.equal(fbAuthUrl.pathname, '/dialog/oauth');
   assert.equal(fbAuthUrl.searchParams.get('client_id'), '30375935252007802');
-  assert.equal(fbAuthUrl.searchParams.get('config_id'), '1015225364970318');
+  assert.equal(fbAuthUrl.searchParams.get('config_id'), '1982096702968030');
+  assert.equal(fbAuthUrl.searchParams.get('redirect_uri'), 'https://ugc-vz.de/api/auth/instagram/callback');
   assert.equal(fbAuthUrl.searchParams.get('response_type'), 'code');
   assert.equal(fbAuthUrl.searchParams.get('override_default_response_type'), 'true');
+  assert.equal(fbAuthUrl.searchParams.get('state'), 'nonce-123');
   assert.equal(fbAuthUrl.searchParams.get('prompt'), 'login');
   assert.equal(fbAuthUrl.searchParams.get('scope'), null, 'Bei config_id darf kein scope-Parameter mitgesendet werden');
 
@@ -222,6 +234,8 @@ async function main() {
     refreshToken: 'tiktok-refresh-xyz',
     expiresInSeconds: 7200,
   });
+  // First seed an expiring token, then overwrite with a non-expiring System User Token (expiresInSeconds: null)
+  // to verify oauth_token_expires_at is explicitly cleared to NULL.
   await upsertVerifiedOAuthSocialAccount(sql, {
     creatorId,
     platform: 'instagram',
@@ -229,9 +243,20 @@ async function main() {
     url: 'https://www.instagram.com/leatest/',
     providerAccountId: '17841400000000001',
     followers: 22000,
-    scope: 'facebook_business:instagram_basic,instagram_manage_insights,pages_show_list',
-    accessToken: 'fb-long-lived-user-token-abc',
-    expiresInSeconds: 5184000,
+    scope: 'unified:instagram_basic,instagram_manage_insights',
+    accessToken: 'old-expiring-token-123',
+    expiresInSeconds: 3600,
+  });
+  await upsertVerifiedOAuthSocialAccount(sql, {
+    creatorId,
+    platform: 'instagram',
+    handle: '@leatest',
+    url: 'https://www.instagram.com/leatest/',
+    providerAccountId: '17841400000000001',
+    followers: 22000,
+    scope: 'unified:instagram_basic,instagram_manage_insights',
+    accessToken: 'ig-unified-system-user-token-abc',
+    expiresInSeconds: null,
   });
   await sql.query(
     `INSERT INTO creator_social_accounts (
@@ -240,15 +265,20 @@ async function main() {
     [creatorId],
   );
 
-  // Verify DB stores ciphertext, not plaintext
+  // Verify DB stores ciphertext, not plaintext, and non-expiring System User Token has NULL expiry
   const storedAccounts = (await sql.query(
-    `SELECT platform, oauth_access_token_enc FROM creator_social_accounts WHERE creator_id = $1 AND oauth_access_token_enc IS NOT NULL`,
+    `SELECT platform, oauth_access_token_enc, oauth_token_expires_at
+     FROM creator_social_accounts
+     WHERE creator_id = $1 AND oauth_access_token_enc IS NOT NULL`,
     [creatorId],
-  )) as Array<{ platform: string; oauth_access_token_enc: string }>;
+  )) as Array<{ platform: string; oauth_access_token_enc: string; oauth_token_expires_at: string | null }>;
   assert.equal(storedAccounts.length, 2);
   for (const acc of storedAccounts) {
     assert.ok(acc.oauth_access_token_enc.startsWith('v1.'), 'Token muss verschluesselt als v1.* gespeichert sein');
     assert.ok(!acc.oauth_access_token_enc.includes('token-'), 'Klartext darf nicht in der DB stehen');
+    if (acc.platform === 'instagram') {
+      assert.equal(acc.oauth_token_expires_at, null, 'Systemnutzer-Token darf kein Ablaufdatum behalten');
+    }
   }
 
   // Insert 6 submissions:
@@ -374,9 +404,9 @@ async function main() {
       }), { status: 200 });
     }
 
-    // Meta Graph API v22.0 (Unified Login / Facebook Login for Business) /{ig-user-id}/media
-    if (url.startsWith('https://graph.facebook.com/v22.0/17841400000000001/media')) {
-      assert.ok(url.includes('access_token=fb-long-lived-user-token-abc'));
+    // Meta Graph API v27.0 (Unified Login) /{ig-user-id}/media
+    if (url.startsWith('https://graph.facebook.com/v27.0/17841400000000001/media')) {
+      assert.ok(url.includes('access_token=ig-unified-system-user-token-abc'));
       return new Response(JSON.stringify({
         data: [{
           id: '17999999999999999',
@@ -387,8 +417,10 @@ async function main() {
       }), { status: 200 });
     }
 
-    // Meta Graph API v22.0 /{media-id}/insights
-    if (url.startsWith('https://graph.facebook.com/v22.0/17999999999999999/insights')) {
+    // Meta Graph API v27.0 /{media-id}/insights?metric=views,shares
+    if (url.startsWith('https://graph.facebook.com/v27.0/17999999999999999/insights')) {
+      const parsed = new URL(url);
+      assert.equal(parsed.searchParams.get('metric'), 'views,shares');
       return new Response(JSON.stringify({
         data: [
           { name: 'views', values: [{ value: 4500 }] },
@@ -846,16 +878,16 @@ async function main() {
   assert.equal(reviewSubRow.metrics_source, 'api');
   console.log('OK: Interne TikTok-Review-Testkampagne (exklusiv sichtbar, echtes View-Tracking, 0 EUR Auszahlung)');
 
-  // 8. Meta Unified Login (/me/assigned_instagram_accounts + /me/accounts fallback + Instagram Showcase + View Sync)
+  // 8. Meta Unified Login (v27.0 /me/assigned_instagram_accounts + /{ig-user-id} + /{ig-user-id}/media + /{media-id}/insights)
   const unifiedMetaFetch: FetchLike = async (input) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-    if (url.includes('/v22.0/me?') && url.includes('fields=client_business_id')) {
+    if (url.includes('/v27.0/me?') && url.includes('fields=client_business_id')) {
       return new Response(JSON.stringify({ id: 'sys-user-1', client_business_id: 'biz-99887766' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
     }
-    if (url.includes('/v22.0/me/assigned_instagram_accounts')) {
+    if (url.includes('/v27.0/me/assigned_instagram_accounts')) {
       // Simulate minimal id+username response on edge so hydration via /{ig-user-id} is verified too
       return new Response(
         JSON.stringify({
@@ -864,7 +896,7 @@ async function main() {
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
-    if (url.includes('/v22.0/17841499999999999?')) {
+    if (url.includes('/v27.0/17841499999999999?')) {
       return new Response(
         JSON.stringify({
           id: '17841499999999999',
@@ -878,7 +910,7 @@ async function main() {
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
-    if (url.includes('/v22.0/17841499999999999/media')) {
+    if (url.includes('/v27.0/17841499999999999/media')) {
       return new Response(
         JSON.stringify({
           data: [
@@ -898,7 +930,9 @@ async function main() {
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
-    if (url.includes('/v22.0/18000000000000001/insights')) {
+    if (url.includes('/v27.0/18000000000000001/insights')) {
+      const parsed = new URL(url);
+      assert.equal(parsed.searchParams.get('metric'), 'views,shares');
       return new Response(
         JSON.stringify({
           data: [
@@ -909,11 +943,11 @@ async function main() {
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
-    return new Response('unexpected', { status: 404 });
+    return new Response(`unexpected: ${url}`, { status: 404 });
   };
 
+  // Omit graphVersion to prove default is v27.0
   const unifiedResolved = await resolveUnifiedInstagramAccounts('ig-unified-sys-token', {
-    graphVersion: 'v22.0',
     fetchFn: unifiedMetaFetch,
   });
   assert.equal(unifiedResolved.ok, true);
@@ -927,35 +961,26 @@ async function main() {
     assert.equal(unifiedResolved.account.bio, 'UGC Reels & Creator DACH');
   }
 
-  // Fallback to legacy /me/accounts when /me/assigned_instagram_accounts is empty
-  const legacyFallbackResolved = await resolveUnifiedInstagramAccounts('ig-legacy-token', {
-    graphVersion: 'v22.0',
+  // Empty /me/assigned_instagram_accounts returns no_business_account cleanly (no legacy page endpoint calls)
+  const emptyAssignedUrls: string[] = [];
+  const emptyAssignedResolved = await resolveUnifiedInstagramAccounts('ig-empty-token', {
     fetchFn: async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes('/me/assigned_instagram_accounts')) {
+      emptyAssignedUrls.push(url);
+      if (url.includes('/v27.0/me/assigned_instagram_accounts')) {
         return new Response(JSON.stringify({ data: [] }), { status: 200 });
       }
-      if (url.includes('/me/accounts')) {
-        return new Response(
-          JSON.stringify({
-            data: [{ id: 'page-1', instagram_business_account: { id: '17841488888888888', username: 'legacy_ig', followers_count: 1500 } }],
-          }),
-          { status: 200 },
-        );
+      if (url.includes('/v27.0/me?')) {
+        return new Response(JSON.stringify({ id: 'sys-user-empty' }), { status: 200 });
       }
-      return new Response(JSON.stringify({}), { status: 200 });
+      throw new Error(`Unexpected legacy endpoint called: ${url}`);
     },
   });
-  assert.equal(legacyFallbackResolved.ok, true);
-  if (legacyFallbackResolved.ok) {
-    assert.equal(legacyFallbackResolved.mode, 'facebook_business');
-    assert.equal(legacyFallbackResolved.account.igUserId, '17841488888888888');
-  }
+  assert.deepEqual(emptyAssignedResolved, { ok: false, reason: 'no_business_account' });
+  assert.equal(emptyAssignedUrls.some((u) => u.includes('/v27.0/me/assigned_instagram_accounts')), true);
 
   const igMediaRes = await fetchInstagramRecentMedia('17841499999999999', 'ig-unified-sys-token', {
     maxCount: 5,
-    mode: 'unified',
-    graphVersion: 'v22.0',
     fetchFn: unifiedMetaFetch,
   });
   assert.equal(igMediaRes.ok, true);
@@ -983,7 +1008,6 @@ async function main() {
   });
 
   const liveIgShowcase = await loadCreatorInstagramShowcase(sql, showcaseCreatorId, {
-    graphVersion: 'v22.0',
     fetchFn: unifiedMetaFetch,
   });
   assert.ok(liveIgShowcase);
@@ -993,7 +1017,6 @@ async function main() {
   assert.equal(liveIgShowcase.media[0].views, 19450);
 
   const cachedIgShowcase = await loadCreatorInstagramShowcase(sql, showcaseCreatorId, {
-    graphVersion: 'v22.0',
     fetchFn: async () => new Response('meta down', { status: 503 }),
   });
   assert.ok(cachedIgShowcase);
@@ -1030,7 +1053,7 @@ async function main() {
   assert.equal(Number(reviewIgSubRow.shares), 87);
   assert.equal(Number(reviewIgSubRow.spend_eur_cents), 0, 'Interne Review-Testkampagne bleibt bei 0 EUR Auszahlung');
   assert.equal(reviewIgSubRow.metrics_source, 'api');
-  console.log('OK: Meta Unified Login (/me/assigned_instagram_accounts, Fallback, Showcase, Insights-Views)');
+  console.log('OK: Meta Unified Login v27.0 (/me/assigned_instagram_accounts, Showcase, Insights-Views)');
 
   await db.close();
   console.log('OK: Alle View-Sync, TikTok-Review & Meta-Unified-Login Tests bestanden.');

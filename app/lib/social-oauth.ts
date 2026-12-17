@@ -23,7 +23,11 @@ export const isTikTokOAuthPublic = () =>
   isTikTokOAuthConfigured() && process.env.TIKTOK_OAUTH_PUBLIC?.trim().toLowerCase() === 'true';
 
 export const isInstagramOAuthConfigured = () =>
-  Boolean(process.env.INSTAGRAM_APP_ID?.trim() && process.env.INSTAGRAM_APP_SECRET?.trim());
+  Boolean(
+    process.env.INSTAGRAM_APP_ID?.trim()
+    && process.env.INSTAGRAM_APP_SECRET?.trim()
+    && process.env.INSTAGRAM_LOGIN_CONFIG_ID?.trim(),
+  );
 
 export const isInstagramOAuthPublic = () =>
   isInstagramOAuthConfigured() && process.env.INSTAGRAM_OAUTH_PUBLIC?.trim().toLowerCase() === 'true';
@@ -93,19 +97,16 @@ export async function loadCreatorEmailById(
 }
 
 export const getMetaGraphApiVersion = (): string =>
-  (process.env.META_GRAPH_API_VERSION || 'v22.0').trim();
+  (process.env.META_GRAPH_API_VERSION || 'v27.0').trim();
 
 export const getInstagramLoginConfigId = (): string =>
   (process.env.INSTAGRAM_LOGIN_CONFIG_ID || '').trim();
-
-export const isInstagramFacebookBusinessLogin = (): boolean =>
-  Boolean(getInstagramLoginConfigId()) || process.env.INSTAGRAM_AUTH_MODE === 'facebook_business';
 
 export const getTikTokOAuthScopes = (): string =>
   (process.env.TIKTOK_OAUTH_SCOPES || 'user.info.basic,user.info.profile,user.info.stats,video.list').trim();
 
 export const getInstagramOAuthScopes = (): string =>
-  (process.env.INSTAGRAM_OAUTH_SCOPES || 'instagram_business_basic,instagram_business_manage_insights').trim();
+  (process.env.INSTAGRAM_OAUTH_SCOPES || 'instagram_basic,instagram_manage_insights').trim();
 
 export const getInstagramFacebookBusinessScopes = (): string =>
   (process.env.INSTAGRAM_FB_SCOPES || 'instagram_basic,instagram_manage_insights').trim();
@@ -115,32 +116,19 @@ export function buildInstagramAuthorizeUrl(input: {
   stateNonce: string;
 }): string {
   const appId = process.env.INSTAGRAM_APP_ID!.trim();
-
-  if (isInstagramFacebookBusinessLogin()) {
-    const version = getMetaGraphApiVersion();
-    const configId = getInstagramLoginConfigId();
-    const authorizeUrl = new URL(`https://www.facebook.com/${version}/dialog/oauth`);
-    authorizeUrl.searchParams.set('client_id', appId);
-    authorizeUrl.searchParams.set('redirect_uri', input.redirectUri);
-    authorizeUrl.searchParams.set('response_type', 'code');
-    authorizeUrl.searchParams.set('state', input.stateNonce);
-    if (configId) {
-      authorizeUrl.searchParams.set('config_id', configId);
-      authorizeUrl.searchParams.set('override_default_response_type', 'true');
-      // Always display both Instagram and Facebook login options in Meta Unified Login
-      authorizeUrl.searchParams.set('prompt', 'login');
-    } else {
-      authorizeUrl.searchParams.set('scope', getInstagramFacebookBusinessScopes());
-    }
-    return authorizeUrl.toString();
+  const configId = getInstagramLoginConfigId();
+  if (!configId) {
+    throw new Error('INSTAGRAM_LOGIN_CONFIG_ID must be configured for Meta Unified Login.');
   }
 
-  const authorizeUrl = new URL('https://www.instagram.com/oauth/authorize');
+  const authorizeUrl = new URL('https://www.facebook.com/dialog/oauth');
   authorizeUrl.searchParams.set('client_id', appId);
+  authorizeUrl.searchParams.set('config_id', configId);
   authorizeUrl.searchParams.set('redirect_uri', input.redirectUri);
   authorizeUrl.searchParams.set('response_type', 'code');
-  authorizeUrl.searchParams.set('scope', getInstagramOAuthScopes());
+  authorizeUrl.searchParams.set('override_default_response_type', 'true');
   authorizeUrl.searchParams.set('state', input.stateNonce);
+  authorizeUrl.searchParams.set('prompt', 'login');
   return authorizeUrl.toString();
 }
 
@@ -781,7 +769,7 @@ export async function loadCreatorTikTokShowcase(
   };
 }
 
-export type InstagramLoginMode = 'unified' | 'facebook_business' | 'instagram_direct';
+export type InstagramLoginMode = 'unified';
 
 export interface InstagramProfileDetails {
   igUserId: string;
@@ -819,7 +807,6 @@ export interface InstagramShowcaseData {
 
 interface RawMetaInstagramAccount {
   id?: string;
-  user_id?: string;
   username?: string;
   name?: string;
   followers_count?: number;
@@ -832,12 +819,12 @@ function buildInstagramProfileFromRaw(
   raw: RawMetaInstagramAccount,
   options: {
     fallbackId?: string;
+    fallbackUsername?: string;
     clientBusinessId?: string | null;
-    loginMode: InstagramLoginMode;
-  },
+  } = {},
 ): InstagramProfileDetails {
-  const igUserId = String(raw.id || raw.user_id || options.fallbackId || '').trim();
-  const username = String(raw.username || '').trim().replace(/^@+/, '');
+  const igUserId = String(raw.id || options.fallbackId || '').trim();
+  const username = String(raw.username || options.fallbackUsername || '').trim().replace(/^@+/, '');
   const name = String(raw.name || '').trim() || (username ? `@${username}` : 'Instagram Creator');
   const profileUrl = username ? `https://www.instagram.com/${username}/` : 'https://www.instagram.com/';
   return {
@@ -850,7 +837,7 @@ function buildInstagramProfileFromRaw(
     profileUrl,
     followerCount: toOptionalCount(raw.followers_count),
     mediaCount: toOptionalCount(raw.media_count),
-    loginMode: options.loginMode,
+    loginMode: 'unified',
     syncedAt: new Date().toISOString(),
   };
 }
@@ -859,25 +846,19 @@ export async function fetchInstagramProfile(
   igUserId: string,
   accessToken: string,
   options: {
-    mode?: InstagramLoginMode;
     clientBusinessId?: string | null;
+    fallbackUsername?: string;
     graphVersion?: string;
     fetchFn?: FetchFn;
   } = {},
 ): Promise<InstagramProfileDetails | null> {
   const token = accessToken.trim();
   const id = igUserId.trim();
-  if (!token) return null;
+  if (!token || !id) return null;
 
-  const mode = options.mode || 'unified';
   const fetchFn = options.fetchFn || fetch;
   const version = options.graphVersion || getMetaGraphApiVersion();
-  const baseUrl =
-    mode === 'instagram_direct'
-      ? 'https://graph.instagram.com/me'
-      : `https://graph.facebook.com/${version}/${encodeURIComponent(id)}`;
-
-  if (mode !== 'instagram_direct' && !id) return null;
+  const baseUrl = `https://graph.facebook.com/${version}/${encodeURIComponent(id)}`;
 
   const queryProfile = async (fields: string) => {
     const url = new URL(baseUrl);
@@ -891,29 +872,23 @@ export async function fetchInstagramProfile(
     return json;
   };
 
-  let raw = await queryProfile(
-    mode === 'instagram_direct'
-      ? 'user_id,username,name,followers_count,media_count,profile_picture_url,biography'
-      : 'id,username,name,followers_count,media_count,profile_picture_url,biography',
-  );
+  let raw = await queryProfile('id,username,name,followers_count,media_count,profile_picture_url,biography');
   if (!raw) {
-    raw = await queryProfile(
-      mode === 'instagram_direct' ? 'user_id,username,followers_count' : 'id,username,name,followers_count',
-    );
+    raw = await queryProfile('id,username,followers_count');
   }
   if (!raw) return null;
 
   return buildInstagramProfileFromRaw(raw, {
     fallbackId: id,
+    fallbackUsername: options.fallbackUsername,
     clientBusinessId: options.clientBusinessId ?? null,
-    loginMode: mode,
   });
 }
 
 /**
  * Resolves the authorized Instagram professional account(s) for Meta Unified Login
- * via GET /me/assigned_instagram_accounts (no Facebook Page required) and falls back
- * gracefully to legacy Facebook Login for Business via GET /me/accounts.
+ * via GET https://graph.facebook.com/v27.0/me/assigned_instagram_accounts (no Facebook Page required)
+ * and reads username, followers_count, and profile fields via GET /{ig-user-id}.
  */
 export async function resolveUnifiedInstagramAccounts(
   accessToken: string,
@@ -921,7 +896,7 @@ export async function resolveUnifiedInstagramAccounts(
 ): Promise<
   | {
       ok: true;
-      mode: 'unified' | 'facebook_business';
+      mode: 'unified';
       clientBusinessId: string | null;
       account: InstagramProfileDetails;
     }
@@ -933,7 +908,7 @@ export async function resolveUnifiedInstagramAccounts(
   const version = options.graphVersion || getMetaGraphApiVersion();
   const fetchFn = options.fetchFn || fetch;
 
-  // Step 1: Best-effort capture of client_business_id (required by Meta for Unified Login token management)
+  // Step 1: Best-effort capture of client_business_id (for Unified Login token management)
   let clientBusinessId: string | null = null;
   try {
     const meUrl = new URL(`https://graph.facebook.com/${version}/me`);
@@ -950,7 +925,7 @@ export async function resolveUnifiedInstagramAccounts(
     // non-fatal
   }
 
-  // Step 2: Meta Unified Login — GET /me/assigned_instagram_accounts
+  // Step 2: Meta Unified Login — GET graph.facebook.com/v27.0/me/assigned_instagram_accounts
   const queryAssigned = async (fields: string) => {
     const url = new URL(`https://graph.facebook.com/${version}/me/assigned_instagram_accounts`);
     url.searchParams.set('fields', fields);
@@ -967,83 +942,47 @@ export async function resolveUnifiedInstagramAccounts(
     return { ok: true as const, data: Array.isArray(json.data) ? json.data : [] };
   };
 
-  let assigned = await queryAssigned('id,username,name,followers_count,media_count,profile_picture_url,biography');
-  if (!assigned.ok) {
-    assigned = await queryAssigned('id,username');
-  }
-
-  if (assigned.ok && assigned.data.length > 0) {
-    const valid = assigned.data.filter((item) => Boolean(item?.id));
-    if (valid.length > 0) {
-      valid.sort((a, b) => (b.followers_count || 0) - (a.followers_count || 0));
-      const picked = valid[0];
-      const needsHydration =
-        picked.followers_count === undefined
-        || picked.profile_picture_url === undefined
-        || picked.media_count === undefined;
-      const hydrated = needsHydration
-        ? await fetchInstagramProfile(String(picked.id), token, {
-            mode: 'unified',
-            clientBusinessId,
-            graphVersion: version,
-            fetchFn,
-          })
-        : null;
-      const account =
-        hydrated
-        || buildInstagramProfileFromRaw(picked, {
-          clientBusinessId,
-          loginMode: 'unified',
-        });
-      return { ok: true, mode: 'unified', clientBusinessId, account };
-    }
-  }
-
-  // Step 3: Graceful fallback for legacy Facebook Login for Business (Page-linked IG accounts)
   try {
-    const accountsUrl = new URL(`https://graph.facebook.com/${version}/me/accounts`);
-    accountsUrl.searchParams.set(
-      'fields',
-      'id,name,instagram_business_account{id,username,name,followers_count,media_count,profile_picture_url,biography}',
-    );
-    accountsUrl.searchParams.set('limit', '50');
-    accountsUrl.searchParams.set('access_token', token);
-    const accountsRes = await fetchFn(accountsUrl.toString(), { signal: AbortSignal.timeout(8_000) });
-    const accountsJson = (await accountsRes.json().catch(() => null)) as {
-      data?: Array<{ instagram_business_account?: RawMetaInstagramAccount }>;
-      error?: { message?: string };
-    } | null;
+    let assigned = await queryAssigned('id,username,name,followers_count,media_count,profile_picture_url,biography');
+    if (!assigned.ok) {
+      assigned = await queryAssigned('id,username');
+    }
+    if (!assigned.ok) {
+      assigned = await queryAssigned('id');
+    }
 
-    if (accountsRes.ok && accountsJson && !accountsJson.error) {
-      const igAccounts = (Array.isArray(accountsJson.data) ? accountsJson.data : [])
-        .map((page) => page.instagram_business_account)
-        .filter((ig): ig is RawMetaInstagramAccount => Boolean(ig?.id));
+    if (!assigned.ok) {
+      return { ok: false, reason: 'api_error', error: assigned.error };
+    }
 
-      if (igAccounts.length > 0) {
-        igAccounts.sort((a, b) => (b.followers_count || 0) - (a.followers_count || 0));
-        return {
-          ok: true,
-          mode: 'facebook_business',
+    const valid = assigned.data.filter((item) => Boolean(item?.id));
+    if (valid.length === 0) {
+      return { ok: false, reason: 'no_business_account' };
+    }
+
+    valid.sort((a, b) => (b.followers_count || 0) - (a.followers_count || 0));
+    const picked = valid[0];
+    const needsHydration =
+      !picked.username
+      || picked.followers_count === undefined
+      || picked.profile_picture_url === undefined
+      || picked.media_count === undefined;
+    const hydrated = needsHydration
+      ? await fetchInstagramProfile(String(picked.id), token, {
           clientBusinessId,
-          account: buildInstagramProfileFromRaw(igAccounts[0], {
-            clientBusinessId,
-            loginMode: 'facebook_business',
-          }),
-        };
-      }
-      return { ok: false, reason: 'no_business_account' };
-    }
+          fallbackUsername: picked.username,
+          graphVersion: version,
+          fetchFn,
+        })
+      : null;
+    const account =
+      hydrated
+      || buildInstagramProfileFromRaw(picked, {
+        clientBusinessId,
+      });
 
-    if (assigned.ok) {
-      return { ok: false, reason: 'no_business_account' };
-    }
-    return {
-      ok: false,
-      reason: 'api_error',
-      error: accountsJson?.error?.message || assigned.error || `http_${accountsRes.status}`,
-    };
+    return { ok: true, mode: 'unified', clientBusinessId, account };
   } catch (err) {
-    if (assigned.ok) return { ok: false, reason: 'no_business_account' };
     return {
       ok: false,
       reason: 'api_error',
@@ -1057,7 +996,6 @@ export async function fetchInstagramRecentMedia(
   accessToken: string,
   options: {
     maxCount?: number;
-    mode?: InstagramLoginMode;
     graphVersion?: string;
     fetchFn?: FetchFn;
   } = {},
@@ -1065,26 +1003,15 @@ export async function fetchInstagramRecentMedia(
   const token = accessToken.trim();
   const id = igUserId.trim();
   if (!token) return { ok: false, error: 'instagram_token_missing' };
+  if (!id) return { ok: false, error: 'instagram_account_id_missing' };
 
-  const mode = options.mode || 'unified';
   const maxCount = Math.min(Math.max(Math.round(options.maxCount ?? 5), 1), 12);
   const version = options.graphVersion || getMetaGraphApiVersion();
   const fetchFn = options.fetchFn || fetch;
-  const apiBase =
-    mode === 'instagram_direct'
-      ? 'https://graph.instagram.com'
-      : `https://graph.facebook.com/${version}`;
-
-  if (mode !== 'instagram_direct' && !id) {
-    return { ok: false, error: 'instagram_account_id_missing' };
-  }
+  const apiBase = `https://graph.facebook.com/${version}`;
 
   try {
-    const mediaPath =
-      mode === 'instagram_direct'
-        ? `${apiBase}/me/media`
-        : `${apiBase}/${encodeURIComponent(id)}/media`;
-    const listUrl = new URL(mediaPath);
+    const listUrl = new URL(`${apiBase}/${encodeURIComponent(id)}/media`);
     listUrl.searchParams.set(
       'fields',
       'id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count',
@@ -1191,21 +1118,6 @@ export async function fetchInstagramRecentMedia(
   }
 }
 
-function detectInstagramLoginModeFromRow(row: {
-  oauth_scope?: string | null;
-  provider_account_id?: string | null;
-}): InstagramLoginMode {
-  const scope = (row.oauth_scope || '').toLowerCase();
-  if (scope.startsWith('unified:')) return 'unified';
-  if (scope.startsWith('facebook_business:') || scope.includes('instagram_manage_insights')) {
-    return 'facebook_business';
-  }
-  if (isInstagramFacebookBusinessLogin() && row.provider_account_id) {
-    return 'unified';
-  }
-  return 'instagram_direct';
-}
-
 function parseCachedInstagramShowcase(row: {
   handle?: string | null;
   canonical_handle?: string | null;
@@ -1223,7 +1135,6 @@ function parseCachedInstagramShowcase(row: {
     ? meta.profile
     : meta) as Record<string, unknown>;
 
-  const loginMode = detectInstagramLoginModeFromRow(row);
   const username = String(rawProfile.username || row.canonical_handle || row.handle || '')
     .trim()
     .replace(/^@+/, '');
@@ -1264,7 +1175,7 @@ function parseCachedInstagramShowcase(row: {
       profileUrl: safeHttpsUrl(rawProfile.profileUrl) || fallbackUrl,
       followerCount: toOptionalCount(rawProfile.followerCount) ?? toOptionalCount(row.followers),
       mediaCount: toOptionalCount(rawProfile.mediaCount),
-      loginMode,
+      loginMode: 'unified',
       syncedAt:
         typeof rawProfile.syncedAt === 'string' && rawProfile.syncedAt
           ? rawProfile.syncedAt
@@ -1279,8 +1190,8 @@ function parseCachedInstagramShowcase(row: {
 
 /**
  * Loads the logged-in creator's connected Instagram profile (instagram_basic)
- * and latest 5 posts/Reels with live insights views & shares (instagram_manage_insights),
- * supporting Meta Unified Login, Facebook Login for Business, and Direct Instagram Login.
+ * and latest 5 posts/Reels with live insights views & shares (instagram_manage_insights)
+ * via Meta Unified Login on graph.facebook.com/v27.0.
  */
 export async function loadCreatorInstagramShowcase(
   sql: DatabaseClient,
@@ -1345,19 +1256,17 @@ export async function loadCreatorInstagramShowcase(
   const accessToken = decryptSocialToken(row.oauth_access_token_enc);
   if (!accessToken) return cached;
 
-  const mode = cached.profile.loginMode;
   const igUserId = cached.profile.igUserId;
 
   const [liveProfile, liveMediaRes] = await Promise.all([
     fetchInstagramProfile(igUserId, accessToken, {
-      mode,
       clientBusinessId: cached.profile.clientBusinessId,
+      fallbackUsername: cached.profile.username,
       graphVersion: options.graphVersion,
       fetchFn,
     }),
     fetchInstagramRecentMedia(igUserId, accessToken, {
       maxCount: 5,
-      mode,
       graphVersion: options.graphVersion,
       fetchFn,
     }),
@@ -1438,6 +1347,7 @@ export async function upsertVerifiedOAuthSocialAccount(
     : null;
   const accessTokenEnc = input.accessToken?.trim() ? encryptSocialToken(input.accessToken) : null;
   const refreshTokenEnc = input.refreshToken?.trim() ? encryptSocialToken(input.refreshToken) : null;
+  const clearTokenExpiry = input.expiresInSeconds === null;
   const tokenExpiresAt =
     typeof input.expiresInSeconds === 'number' && Number.isFinite(input.expiresInSeconds) && input.expiresInSeconds > 0
       ? new Date(Date.now() + Math.round(input.expiresInSeconds) * 1000).toISOString()
@@ -1470,7 +1380,10 @@ export async function upsertVerifiedOAuthSocialAccount(
              oauth_scope = $7,
              oauth_access_token_enc = COALESCE($8, oauth_access_token_enc),
              oauth_refresh_token_enc = COALESCE($9, oauth_refresh_token_enc),
-             oauth_token_expires_at = COALESCE($10::timestamptz, oauth_token_expires_at),
+             oauth_token_expires_at = CASE
+               WHEN $11::boolean THEN NULL
+               ELSE COALESCE($10::timestamptz, oauth_token_expires_at)
+             END,
              oauth_last_error = '',
              verification_code = NULL,
              verification_method = 'oauth',
@@ -1488,6 +1401,7 @@ export async function upsertVerifiedOAuthSocialAccount(
           accessTokenEnc,
           refreshTokenEnc,
           tokenExpiresAt,
+          clearTokenExpiry,
         ],
       );
     } catch (err) {

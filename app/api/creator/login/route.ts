@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { buildCreatorLoginEmail, CREATOR_LOGIN_TTL_MINUTES, hashCreatorOtp } from '@/app/lib/creator-login-email';
-import { isAppReviewTestEmail } from '@/app/lib/app-review-auth';
+import { getAppReviewOtpLockStatus, isAppReviewTestEmail } from '@/app/lib/app-review-auth';
 import {
   AUTH_ERROR_PROVIDER_UNAVAILABLE,
   checkAuthRateLimit,
@@ -93,6 +93,27 @@ export async function POST(request: NextRequest) {
     }
 
     if (isAppReviewTestEmail(email)) {
+      const lockStatus = await getAppReviewOtpLockStatus(sql, creator.id, email);
+      if (lockStatus.locked) {
+        logAuthEvent({
+          flow: 'creator',
+          email,
+          profileFound: true,
+          profileStatus: creator.status,
+          emailSent: false,
+          providerStatus: 429,
+          errorCode: 'app_review_otp_locked',
+        });
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Zu viele fehlgeschlagene Anmeldeversuche. Der Test-Zugang ist vorübergehend gesperrt.',
+            retryAfterSec: lockStatus.retryAfterSec,
+          },
+          { status: 429, headers: { 'Retry-After': String(lockStatus.retryAfterSec) } },
+        );
+      }
+
       logAuthEvent({
         flow: 'creator',
         email,

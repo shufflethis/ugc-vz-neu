@@ -7,6 +7,8 @@ import { getDatabase } from '../app/lib/database';
 import { CREATOR_SESSION_COOKIE, signSession } from '../app/lib/creator-session';
 import { POST as editProfile } from '../app/api/creator/profile/route';
 import { POST as socialVerify } from '../app/api/creator/social-verify/route';
+import { POST as creatorLogin } from '../app/api/creator/login/route';
+import { POST as creatorLoginVerify } from '../app/api/creator/login/verify/route';
 import { verifyPublicBioCode } from '../app/lib/social-bio-verify';
 import {
   canCreatorUseInstagramOAuth,
@@ -20,9 +22,12 @@ import {
   upsertVerifiedOAuthSocialAccount,
 } from '../app/lib/social-oauth';
 import {
+  APP_REVIEW_LOCKOUT_MS,
+  clearAppReviewMemoryLockouts,
   getAppReviewTestCredentials,
   isAppReviewTestEmail,
   matchesAppReviewTestOtp,
+  verifyAppReviewOtpWithLockout,
 } from '../app/lib/app-review-auth';
 
 process.env.DATABASE_URL = 'postgres://test:test@social-verify.invalid/test';
@@ -307,6 +312,7 @@ async function main() {
     // 4. getSocialOAuthAvailability public flag & preview-email allowlist tests
     const prevAppId = process.env.INSTAGRAM_APP_ID;
     const prevAppSecret = process.env.INSTAGRAM_APP_SECRET;
+    const prevConfigId = process.env.INSTAGRAM_LOGIN_CONFIG_ID;
     const prevPublic = process.env.INSTAGRAM_OAUTH_PUBLIC;
     const prevTikTokKey = process.env.TIKTOK_CLIENT_KEY;
     const prevTikTokSecret = process.env.TIKTOK_CLIENT_SECRET;
@@ -315,9 +321,16 @@ async function main() {
     const prevOAuthPreviewEmails = process.env.OAUTH_PREVIEW_EMAILS;
     const prevInternalEmail = process.env.UGC_INTERNAL_EMAIL;
     try {
-      process.env.INSTAGRAM_APP_ID = '123456';
+      process.env.INSTAGRAM_APP_ID = '30375935252007802';
       process.env.INSTAGRAM_APP_SECRET = 'secret-value';
+      delete process.env.INSTAGRAM_LOGIN_CONFIG_ID;
       delete process.env.INSTAGRAM_OAUTH_PUBLIC;
+      assert.equal(
+        isInstagramOAuthConfigured(),
+        false,
+        'Meta Unified Login darf ohne INSTAGRAM_LOGIN_CONFIG_ID nicht als konfiguriert gelten',
+      );
+      process.env.INSTAGRAM_LOGIN_CONFIG_ID = '1982096702968030';
       process.env.TIKTOK_CLIENT_KEY = 'tt-key';
       process.env.TIKTOK_CLIENT_SECRET = 'tt-secret';
       process.env.TIKTOK_OAUTH_PUBLIC = 'false';
@@ -344,7 +357,7 @@ async function main() {
       assert.equal(canCreatorUseTikTokOAuth({ creatorEmail: 'reviewer@example.com' }), true);
       assert.equal(getSocialOAuthAvailability({ preview: true }).tiktok, true);
 
-      // Optional App Review fixed OTP credentials (disabled when unset, timing-safe when set, auto-preview)
+      // Optional App Review fixed OTP credentials (disabled when unset, timing-safe when set, auto-preview, strict lockout)
       delete process.env.APP_REVIEW_TEST_EMAIL;
       delete process.env.APP_REVIEW_TEST_OTP;
       assert.equal(getAppReviewTestCredentials(), null);
@@ -362,6 +375,85 @@ async function main() {
       assert.equal(canCreatorUseInstagramOAuth({ creatorEmail: 'meta-review@ugc-vz.de' }), true);
       assert.equal(canCreatorUseTikTokOAuth({ creatorEmail: 'meta-review@ugc-vz.de' }), true);
 
+      // Seed dedicated review creator and verify APP_REVIEW_TEST_OTP works ONLY for APP_REVIEW_TEST_EMAIL + enforces lockout
+      const { rows: [reviewCreator] } = await db.query<{ id: string }>(
+        `INSERT INTO creator_profiles (id, public_id, display_name, legal_name, status)
+         VALUES (gen_random_uuid(), 'UGC-REVW0001', 'Meta Reviewer', 'Meta Reviewer', 'active')
+         RETURNING id`,
+      );
+      await db.query(
+        `INSERT INTO creator_private_contacts (creator_id, email) VALUES ($1, 'meta-review@ugc-vz.de')`,
+        [reviewCreator.id],
+      );
+      clearAppReviewMemoryLockouts();
+
+      // Another creator MUST NEVER authenticate with APP_REVIEW_TEST_OTP
+      const otherVerifyRes = await creatorLoginVerify(new NextRequest('https://ugc-vz.de/api/creator/login/verify', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de' },
+        body: JSON.stringify({ email: 'kay@example.test', code: '482910' }),
+      }));
+      assert.equal(otherVerifyRes.status, 400, 'APP_REVIEW_TEST_OTP darf fuer andere E-Mails niemals akzeptiert werden');
+
+      // 4 failed attempts return 400 with remainingAttempts 4..1
+      for (let attempt = 1; attempt <= 4; attempt += 1) {
+        const wrongRes = await creatorLoginVerify(new NextRequest('https://ugc-vz.de/api/creator/login/verify', {
+          method: 'POST',
+          headers: { origin: 'https://ugc-vz.de' },
+          body: JSON.stringify({ email: 'meta-review@ugc-vz.de', code: `00000${attempt}` }),
+        }));
+        assert.equal(wrongRes.status, 400);
+        const body = (await wrongRes.json()) as { remainingAttempts?: number };
+        assert.equal(body.remainingAttempts, 5 - attempt);
+      }
+
+      // 5th failed attempt triggers HTTP 429 lockout
+      const fifthWrongRes = await creatorLoginVerify(new NextRequest('https://ugc-vz.de/api/creator/login/verify', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de' },
+        body: JSON.stringify({ email: 'meta-review@ugc-vz.de', code: '999999' }),
+      }));
+      assert.equal(fifthWrongRes.status, 429, 'Nach 5 Fehlversuchen muss der Test-Login gesperrt werden');
+      assert.ok(Number(fifthWrongRes.headers.get('Retry-After')) > 0);
+
+      // Simulate serverless cold start (clear in-memory cache): even the CORRECT OTP must stay locked via PostgreSQL!
+      clearAppReviewMemoryLockouts();
+      const lockedCorrectRes = await creatorLoginVerify(new NextRequest('https://ugc-vz.de/api/creator/login/verify', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de' },
+        body: JSON.stringify({ email: 'meta-review@ugc-vz.de', code: '482910' }),
+      }));
+      assert.equal(lockedCorrectRes.status, 429, 'Sperre muss ueber PostgreSQL auch nach Cold Start aktiv bleiben');
+
+      // Login initiation endpoint also rejects locked review account with 429
+      const lockedLoginStartRes = await creatorLogin(new NextRequest('https://ugc-vz.de/api/creator/login', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', 'x-forwarded-for': '203.0.113.55' },
+        body: JSON.stringify({ email: 'meta-review@ugc-vz.de' }),
+      }));
+      assert.equal(lockedLoginStartRes.status, 429);
+
+      // After lockout window expires, correct OTP succeeds and resets the lock row
+      const afterWindow = await verifyAppReviewOtpWithLockout(client, {
+        creatorId: reviewCreator.id,
+        email: 'meta-review@ugc-vz.de',
+        code: '482910',
+        nowMs: Date.now() + APP_REVIEW_LOCKOUT_MS + 1_000,
+      });
+      assert.deepEqual(afterWindow, { status: 'ok' });
+
+      // Subsequent HTTP verify with correct OTP succeeds and sets creator session cookie
+      const okVerifyRes = await creatorLoginVerify(new NextRequest('https://ugc-vz.de/api/creator/login/verify', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de' },
+        body: JSON.stringify({ email: 'meta-review@ugc-vz.de', code: '482910' }),
+      }));
+      assert.equal(okVerifyRes.status, 200);
+      assert.ok(
+        (okVerifyRes.headers.get('set-cookie') || '').includes(`${CREATOR_SESSION_COOKIE}=`),
+        'Erfolgreicher Review-Login muss Creator-Session-Cookie setzen',
+      );
+
       // Malformed OTP disables fixed test credentials completely
       process.env.APP_REVIEW_TEST_OTP = 'abc';
       assert.equal(getAppReviewTestCredentials(), null);
@@ -378,10 +470,13 @@ async function main() {
       assert.equal(isInstagramOAuthPublic(), true);
       assert.equal(getSocialOAuthAvailability().instagram, true);
     } finally {
+      clearAppReviewMemoryLockouts();
       if (prevAppId === undefined) delete process.env.INSTAGRAM_APP_ID;
       else process.env.INSTAGRAM_APP_ID = prevAppId;
       if (prevAppSecret === undefined) delete process.env.INSTAGRAM_APP_SECRET;
       else process.env.INSTAGRAM_APP_SECRET = prevAppSecret;
+      if (prevConfigId === undefined) delete process.env.INSTAGRAM_LOGIN_CONFIG_ID;
+      else process.env.INSTAGRAM_LOGIN_CONFIG_ID = prevConfigId;
       if (prevPublic === undefined) delete process.env.INSTAGRAM_OAUTH_PUBLIC;
       else process.env.INSTAGRAM_OAUTH_PUBLIC = prevPublic;
       if (prevTikTokKey === undefined) delete process.env.TIKTOK_CLIENT_KEY;
@@ -400,7 +495,7 @@ async function main() {
       delete process.env.APP_REVIEW_TEST_OTP;
     }
 
-    console.log('OK: Social verification, profile edit preservation, bio-code Geonode fallback, OAuth visibility flags & App Review OTP');
+    console.log('OK: Social verification, profile edit preservation, bio-code Geonode fallback, OAuth visibility flags & App Review OTP lockout');
   } finally {
     await db.close();
   }

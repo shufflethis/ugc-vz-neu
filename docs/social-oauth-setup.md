@@ -10,7 +10,7 @@ Die kompletten OAuth-2.0-Endpunkte (`app/api/auth/tiktok/*`, `app/api/auth/insta
 | --- | --- | --- | --- | --- |
 | **YouTube Data API v3** | Offizielle Video-Views, Likes, Kommentare & **Channel-Ownership-Check** (`snippet.channelId` gegen verifizierten Kanal) | *kein OAuth nötig* | `YOUTUBE_API_KEY` | **Sofort (0 Tage, kein Review)** |
 | **TikTok Login Kit + Display API v2** | Account-Verifizierung, Profil- & Video-Vorschau (`/v2/user/info/`, `/v2/video/list/`) + automatischer View-Sync (`/v2/video/query/`) | `https://ugc-vz.de/api/auth/tiktok/callback` | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_OAUTH_PUBLIC=false` *(erst nach Review auf `true`!)*, `TIKTOK_OAUTH_PREVIEW_EMAILS=<deine-creator-email>` | **Sandbox sofort (bis 10 Test-Creator)** · Live ca. **1–2 Wochen** |
-| **Instagram / Meta Graph API (v22+)** | Account-Verifizierung + automatischer Reel/Post-View-Sync via `/{media-id}/insights` (`views,shares`) | `https://ugc-vz.de/api/auth/instagram/callback` | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_OAUTH_PUBLIC=true` *(erst nach Review!)*, optional `INSTAGRAM_LOGIN_CONFIG_ID` | **App-Tester sofort** · Live nach Business Verification + Review ca. **1–3 Wochen** |
+| **Instagram / Meta Unified Login (v27.0)** | Account-Verifizierung (`/me/assigned_instagram_accounts`) + automatischer Reel/Post-View-Sync via `/{ig-user-id}/media` & `/{media-id}/insights` (`views,shares`) | `https://ugc-vz.de/api/auth/instagram/callback` | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_LOGIN_CONFIG_ID` *(Pflicht)*, `INSTAGRAM_OAUTH_PUBLIC=false` *(erst nach Review auf `true`!)* | **App-Tester sofort** · Live nach Business Verification + Review ca. **1–3 Wochen** |
 
 ### Pflicht-Basis-Variablen in Vercel (Production)
 Ohne diese Variablen läuft der automatische stündliche Sync (`/api/cron/sync-views`) nicht produktiv:
@@ -118,22 +118,23 @@ We request video.list exclusively to call POST /v2/video/query/ for specific Tik
 
 ---
 
-## Teil 3: Instagram / Meta Developer App (Meta Unified Login · Graph API v22+)
+## Teil 3: Instagram / Meta Developer App (Meta Unified Login · Graph API v27.0)
 
-### 3.1 Empfohlener Login-Weg ab Ende 2026: Meta Unified Login
-Meta hat den älteren „Instagram Login“ für neue Apps eingestellt und durch **Instagram API with Unified Login** ersetzt (auf Basis von *Facebook Login for Business* mit **System-User-Token**). Unser Backend in `app/lib/social-oauth.ts` & `app/api/auth/instagram/callback/route.ts` unterstützt **Unified Login** nativ (und fällt automatisch auf klassisches `/me/accounts` zurück, falls ein altes User-Token vorliegt):
+### 3.1 Meta Unified Login (Facebook Login for Business mit `config_id`)
+Meta hat den älteren „Instagram Login“ für neue Apps eingestellt und durch **Instagram API with Unified Login** ersetzt (auf Basis von *Facebook Login for Business* mit **System-User-Token** ohne Ablauf). Unser Backend in `app/lib/social-oauth.ts`, `app/api/auth/instagram/callback/route.ts` & `app/lib/social-view-sync.ts` nutzt ausschließlich **Unified Login** auf `graph.facebook.com/v27.0`:
 
-| Kriterium | **Unified Login (Empfohlen & Standard)** | **Klassisches Facebook Login (Fallback)** |
-| --- | --- | --- |
-| **Facebook-Seite für Creator nötig?** | **Nein!** Creator loggt sich direkt mit Instagram (oder Facebook) ein | **Ja**, verknüpfte Facebook-Seite nötig |
-| **Vercel Env-Vars** | `INSTAGRAM_APP_ID` *(Meta App ID)*, `INSTAGRAM_APP_SECRET`, **`INSTAGRAM_LOGIN_CONFIG_ID=<config-id>`**, `INSTAGRAM_OAUTH_PUBLIC=false`, `INSTAGRAM_OAUTH_PREVIEW_EMAILS=<email>` | identisch, mit User-Token-Konfiguration |
-| **Benötigte Meta-Permissions** | **`instagram_basic`**, **`instagram_manage_insights`** *(kein `pages_show_list` nötig!)* | `instagram_basic`, `instagram_manage_insights`, `pages_show_list` |
-| **Account-Abruf (Graph API)** | `GET graph.facebook.com/{ver}/me/assigned_instagram_accounts` + `GET /me?fields=client_business_id` | `GET graph.facebook.com/{ver}/me/accounts` |
-| **View-Metrik (Graph API v22+)** | `GET graph.facebook.com/{ver}/{media-id}/insights?metric=views,shares` | identisch |
+| Kriterium | **Meta Unified Login (Standard)** |
+| --- | --- |
+| **Facebook-Seite für Creator nötig?** | **Nein!** Creator loggt sich direkt mit Instagram ein |
+| **Login-URL** | `https://www.facebook.com/dialog/oauth` mit `client_id`, `config_id`, `response_type=code`, `override_default_response_type=true`, `state` (CSRF), `redirect_uri=https://ugc-vz.de/api/auth/instagram/callback` |
+| **Vercel Env-Vars** | `INSTAGRAM_APP_ID` *(Meta App ID)*, `INSTAGRAM_APP_SECRET`, **`INSTAGRAM_LOGIN_CONFIG_ID`** *(Pflicht)*, `INSTAGRAM_OAUTH_PUBLIC=false`, `INSTAGRAM_OAUTH_PREVIEW_EMAILS=<email>` |
+| **Benötigte Meta-Permissions** | Ausschließlich **`instagram_basic`** und **`instagram_manage_insights`** |
+| **Account-Abruf (Graph API v27.0)** | `GET graph.facebook.com/v27.0/me/assigned_instagram_accounts`, danach `GET /{ig-user-id}` (`username`, `followers_count`, Profilfelder) |
+| **Reels & View-Metriken (Graph API v27.0)** | `GET graph.facebook.com/v27.0/{ig-user-id}/media` und `GET graph.facebook.com/v27.0/{media-id}/insights?metric=views,shares` |
 
 > **Sichtbarkeits-Schutz (`INSTAGRAM_OAUTH_PUBLIC`):** Solange das Meta App Review läuft, lasst `INSTAGRAM_OAUTH_PUBLIC=false` in Vercel. Normale Creator sehen den Instagram-Button nicht und werden auch serverseitig auf `/api/auth/instagram/start` abgewiesen. Für euch selbst und Reviewer ist der Button über `INSTAGRAM_OAUTH_PREVIEW_EMAILS` / `APP_REVIEW_TEST_EMAIL` oder über `https://ugc-vz.de/konto?oauth_preview=1#social-verify` sichtbar.
 >
-> **Reviewer-Login ohne Postfach-Zugriff:** Über die temporären Vercel-Variablen `APP_REVIEW_TEST_EMAIL` und `APP_REVIEW_TEST_OTP` (6 Ziffern) kann sich genau dieses eine Test-Creator-Konto unter `/konto` ohne E-Mail-Postfach-Zugriff anmelden. **Beide Variablen nach Abschluss der Reviews direkt wieder aus Vercel löschen!**
+> **Reviewer-Login ohne Postfach-Zugriff:** Über die temporären Vercel-Variablen `APP_REVIEW_TEST_EMAIL` und `APP_REVIEW_TEST_OTP` (6 Ziffern) kann sich ausschließlich dieses eine Test-Creator-Konto unter `/konto` ohne E-Mail-Postfach-Zugriff anmelden (inkl. Brute-Force-Sperre nach 5 Fehlversuchen für 30 Minuten, persistent in PostgreSQL). **Beide Variablen nach Abschluss der Reviews direkt wieder aus Vercel löschen!**
 >
 > **Meta Domain Verification (`ugc-vz.de`):** Den Verification-Code aus dem Meta Business Manager einfach als `FACEBOOK_DOMAIN_VERIFICATION=<code-ohne-html>` in Vercel setzen und neu deployen (`app/layout.tsx` rendert `<meta name="facebook-domain-verification" ... />` automatisch).
 
