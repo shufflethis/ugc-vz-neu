@@ -40,7 +40,11 @@ export default async function PublicCampaignReportPage({ params }: { params: { t
           <p className="mt-1 text-sm text-ink-soft">
             Brand: <strong className="text-ink">{data.brandDisplayName}</strong>
             {data.tkpEurCents ? ` · ${(data.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views` : ''}
+            {data.maxPayoutPerCreatorCents ? ` · Max. ${(data.maxPayoutPerCreatorCents / 100).toLocaleString('de-DE')} € / Creator` : ''}
             {data.totalBudgetEur ? ` · Budget-Limit ${data.totalBudgetEur.toLocaleString('de-DE')} €` : ''}
+            {data.countingEndsAt
+              ? ` · Zählende ${new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium' }).format(new Date(data.countingEndsAt))}`
+              : ''}
           </p>
         </div>
 

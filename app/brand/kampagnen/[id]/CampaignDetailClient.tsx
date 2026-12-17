@@ -318,9 +318,15 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                     ? `${campaign.retainerMonthlyEur.toLocaleString('de-DE')} € / Monat${campaign.retainerVideosPerMonth ? ` (${campaign.retainerVideosPerMonth} Videos/Monat)` : ''}${campaign.retainerMinMonths ? ` · Mindestlaufzeit ${campaign.retainerMinMonths} ${campaign.retainerMinMonths === 1 ? 'Monat' : 'Monate'}` : ''}`
                     : '',
                   campaign.tkpEurCents ? `${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views` : '',
+                  campaign.maxPayoutPerCreatorCents
+                    ? `Max. ${(campaign.maxPayoutPerCreatorCents / 100).toLocaleString('de-DE')} € / Creator`
+                    : '',
                   campaign.budgetPerVideoEur ? `${campaign.budgetPerVideoEur} € / Video` : '',
                   affiliateRateLabel,
                   campaign.totalBudgetEur ? `Budget-Limit ${campaign.totalBudgetEur.toLocaleString('de-DE')} €` : '',
+                  campaign.countingEndsAt
+                    ? `Zählende ${new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium' }).format(new Date(campaign.countingEndsAt))}`
+                    : '',
                   campaign.usageRights,
                   campaign.deadline,
                 ]

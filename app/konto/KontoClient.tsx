@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Check, LogOut, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import type { CreatorProfileView } from '../lib/creator-profile';
 import type { CreatorSocialConnection } from '../lib/brand-workspace';
-import type { SocialOAuthAvailability } from '../lib/social-oauth';
+import type { SocialOAuthAvailability, TikTokShowcaseData } from '../lib/social-oauth';
 import type { CreatorAiProfileRecord } from '../lib/creator-social-analyzer';
 import SocialVerifySection from './SocialVerifySection';
 import AiProfileReviewCard from './AiProfileReviewCard';
@@ -29,8 +29,12 @@ export default function KontoClient({
   profile,
   aiProfile = null,
   socialConnections = [],
+  tiktokShowcase = null,
   oauthEnabled = { tiktok: false, instagram: false },
+  oauthPreviewMode = false,
   oauthStatus,
+  canManageTikTokReviewCampaign = false,
+  internalReviewCampaignPublicId = null,
   loginInvalid = false,
   loginError = false,
   loginNoSession = false,
@@ -38,8 +42,12 @@ export default function KontoClient({
   profile: CreatorProfileView | null;
   aiProfile?: CreatorAiProfileRecord | null;
   socialConnections?: CreatorSocialConnection[];
+  tiktokShowcase?: TikTokShowcaseData | null;
   oauthEnabled?: SocialOAuthAvailability;
+  oauthPreviewMode?: boolean;
   oauthStatus?: string;
+  canManageTikTokReviewCampaign?: boolean;
+  internalReviewCampaignPublicId?: string | null;
   loginInvalid?: boolean;
   loginError?: boolean;
   loginNoSession?: boolean;
@@ -47,7 +55,17 @@ export default function KontoClient({
   return (
     <div className="min-h-screen text-ink">
       {profile ? (
-        <EditView profile={profile} aiProfile={aiProfile} socialConnections={socialConnections} oauthEnabled={oauthEnabled} oauthStatus={oauthStatus} />
+        <EditView
+          profile={profile}
+          aiProfile={aiProfile}
+          socialConnections={socialConnections}
+          tiktokShowcase={tiktokShowcase}
+          oauthEnabled={oauthEnabled}
+          oauthPreviewMode={oauthPreviewMode}
+          oauthStatus={oauthStatus}
+          canManageTikTokReviewCampaign={canManageTikTokReviewCampaign}
+          internalReviewCampaignPublicId={internalReviewCampaignPublicId}
+        />
       ) : (
         <LoginView invalid={loginInvalid} error={loginError} noSession={loginNoSession} />
       )}
@@ -370,14 +388,22 @@ function EditView({
   profile,
   aiProfile,
   socialConnections,
+  tiktokShowcase,
   oauthEnabled,
+  oauthPreviewMode,
   oauthStatus,
+  canManageTikTokReviewCampaign,
+  internalReviewCampaignPublicId,
 }: {
   profile: CreatorProfileView;
   aiProfile: CreatorAiProfileRecord | null;
   socialConnections: CreatorSocialConnection[];
+  tiktokShowcase: TikTokShowcaseData | null;
   oauthEnabled: SocialOAuthAvailability;
+  oauthPreviewMode: boolean;
   oauthStatus?: string;
+  canManageTikTokReviewCampaign: boolean;
+  internalReviewCampaignPublicId: string | null;
 }) {
   const [form, setForm] = useState({
     name: profile.name,
@@ -500,7 +526,15 @@ function EditView({
           currentPortfolioLinks={splitLinks(form.portfolioLinks)}
           onApplyAutofill={applyAutofillPatch}
         />
-        <SocialVerifySection initialAccounts={socialConnections} oauthEnabled={oauthEnabled} oauthStatus={oauthStatus} />
+        <SocialVerifySection
+          initialAccounts={socialConnections}
+          initialTikTokShowcase={tiktokShowcase}
+          oauthEnabled={oauthEnabled}
+          oauthPreviewMode={oauthPreviewMode}
+          oauthStatus={oauthStatus}
+          canManageTikTokReviewCampaign={canManageTikTokReviewCampaign}
+          initialInternalReviewCampaignPublicId={internalReviewCampaignPublicId}
+        />
         <AiProfileReviewCard initialAiProfile={aiProfile} />
         <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div>

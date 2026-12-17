@@ -20,6 +20,7 @@ export interface SocialMetricSuccess {
   likes: number;
   comments: number;
   shares: number;
+  channelId?: string | null;
 }
 
 export interface SocialMetricFailure {
@@ -31,6 +32,7 @@ export interface SocialMetricFailure {
 export type SocialMetricResult = SocialMetricSuccess | SocialMetricFailure;
 
 const DELETED_REVIEW_NOTE = 'Beitrag nicht mehr öffentlich abrufbar (gelöscht oder privat).';
+const YOUTUBE_CHANNEL_ID_RE = /^UC[A-Za-z0-9_-]{10,40}$/;
 
 function safeParseUrl(raw: string): URL | null {
   try {
@@ -61,6 +63,55 @@ export function extractYouTubeVideoId(rawUrl: string): string | null {
     return null;
   }
   return /^[A-Za-z0-9_-]{6,20}$/.test(candidate) ? candidate : null;
+}
+
+export function extractYouTubeChannelIdFromUrl(rawUrl: string): string | null {
+  const url = safeParseUrl(rawUrl);
+  if (!url) return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (!host.endsWith('youtube.com')) return null;
+  const parts = url.pathname.split('/').filter(Boolean);
+  if (parts[0] === 'channel' && parts[1] && YOUTUBE_CHANNEL_ID_RE.test(parts[1])) {
+    return parts[1];
+  }
+  return null;
+}
+
+export function extractYouTubeHandleFromUrl(rawUrl: string): string | null {
+  const url = safeParseUrl(rawUrl);
+  if (!url) return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (!host.endsWith('youtube.com')) return null;
+  const parts = url.pathname.split('/').filter(Boolean);
+  if (parts[0]?.startsWith('@')) {
+    const handle = parts[0].slice(1).toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    return handle.length >= 2 ? handle : null;
+  }
+  return null;
+}
+
+export async function resolveYouTubeChannelIdByHandle(
+  rawHandle: string,
+  apiKey: string,
+  fetchFn: FetchLike = fetch,
+): Promise<string | null> {
+  const handle = rawHandle.trim().replace(/^@+/, '').replace(/[^A-Za-z0-9._-]/g, '');
+  if (!handle || !apiKey.trim()) return null;
+
+  const endpoint = new URL('https://www.googleapis.com/youtube/v3/channels');
+  endpoint.searchParams.set('part', 'id');
+  endpoint.searchParams.set('forHandle', handle);
+  endpoint.searchParams.set('key', apiKey.trim());
+
+  try {
+    const res = await fetchFn(endpoint.toString(), { signal: AbortSignal.timeout(8_000) });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { items?: Array<{ id?: string }> };
+    const id = Array.isArray(json.items) ? String(json.items[0]?.id || '').trim() : '';
+    return YOUTUBE_CHANNEL_ID_RE.test(id) ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 export function extractTikTokVideoId(rawUrl: string): string | null {
@@ -113,7 +164,7 @@ export async function fetchYouTubeVideoMetrics(
     return { ok: false, skippedUnconfigured: true, error: 'youtube_api_key_missing' };
   }
   const endpoint = new URL('https://www.googleapis.com/youtube/v3/videos');
-  endpoint.searchParams.set('part', 'statistics,status');
+  endpoint.searchParams.set('part', 'snippet,statistics,status');
   endpoint.searchParams.set('id', videoId);
   endpoint.searchParams.set('key', apiKey.trim());
 
@@ -125,6 +176,7 @@ export async function fetchYouTubeVideoMetrics(
     const json = (await res.json()) as {
       items?: Array<{
         id?: string;
+        snippet?: { channelId?: string; publishedAt?: string };
         statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
         status?: { privacyStatus?: string };
       }>;
@@ -139,8 +191,12 @@ export async function fetchYouTubeVideoMetrics(
         likes: 0,
         comments: 0,
         shares: 0,
+        channelId: null,
       };
     }
+    const channelId = typeof item.snippet?.channelId === 'string' && item.snippet.channelId.trim()
+      ? item.snippet.channelId.trim()
+      : null;
     return {
       ok: true,
       deleted: false,
@@ -149,6 +205,7 @@ export async function fetchYouTubeVideoMetrics(
       likes: toNonNegativeInt(item.statistics?.likeCount),
       comments: toNonNegativeInt(item.statistics?.commentCount),
       shares: 0,
+      channelId,
     };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message.slice(0, 120) : 'youtube_fetch_failed' };
@@ -403,6 +460,7 @@ export interface ViewSyncSummary {
   updated: number;
   deletedMarked: number;
   skippedUnconfigured: number;
+  skippedCutoff: number;
   errors: Array<{ submissionId: string; platform: string; error: string }>;
   migrationPending?: boolean;
 }
@@ -414,8 +472,11 @@ interface SubmissionSyncRow {
   platform: 'tiktok' | 'instagram' | 'youtube' | 'other';
   content_url: string;
   external_post_id: string | null;
-  tkp_eur_cents: number | null;
-  total_budget_eur: number | null;
+  tkp_eur_cents: number | string | null;
+  total_budget_eur: number | string | null;
+  max_payout_per_creator_cents?: number | string | null;
+  counting_ends_at?: string | null;
+  creator_pool_cap_cents?: number | string | null;
   compensation_model: string;
   social_account_id: string | null;
   provider_account_id: string | null;
@@ -433,6 +494,22 @@ function isUndefinedColumnError(err: unknown): boolean {
   return message.includes('oauth_access_token_enc') || message.includes('external_post_id') || message.includes('post_deleted_at');
 }
 
+function isOptionalSchemaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: string }).code;
+  const message = (err as { message?: string }).message || '';
+  if (code === '42P01' || message.includes('campaign_reservations')) return true;
+  if (
+    code === '42703'
+    && (message.includes('max_payout_per_creator_cents')
+      || message.includes('counting_ends_at')
+      || message.includes('creator_pool_cap_cents'))
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export async function syncActiveCampaignSubmissionViews(
   sql: DatabaseClient,
   options: {
@@ -440,27 +517,42 @@ export async function syncActiveCampaignSubmissionViews(
     campaignId?: string;
     fetchFn?: FetchLike;
     youtubeApiKey?: string;
+    now?: Date;
+    requireVerifiedYouTubeChannel?: boolean;
   } = {},
 ): Promise<ViewSyncSummary> {
   const limit = Math.min(Math.max(Math.round(options.limit ?? 30), 1), 100);
   const fetchFn = options.fetchFn || fetch;
   const youtubeApiKey = (options.youtubeApiKey ?? process.env.YOUTUBE_API_KEY ?? '').trim();
+  const nowIso = (options.now || new Date()).toISOString();
+  const requireVerifiedYouTubeChannel = options.requireVerifiedYouTubeChannel ?? true;
 
   const summary: ViewSyncSummary = {
     checked: 0,
     updated: 0,
     deletedMarked: 0,
     skippedUnconfigured: 0,
+    skippedCutoff: 0,
     errors: [],
   };
 
   let rows: SubmissionSyncRow[] = [];
-  try {
-    const params: unknown[] = [limit];
-    const campaignFilter = options.campaignId ? 'AND c.id = $2' : '';
-    if (options.campaignId) params.push(options.campaignId);
+  let hasCutoffColumn = true;
 
-    rows = (await sql.query(
+  const runQueueQuery = async (withCapCutoff: boolean, withReservations: boolean) => {
+    const params: unknown[] = [limit];
+    let cutoffClause = '';
+    if (withCapCutoff) {
+      params.push(nowIso);
+      cutoffClause = `AND (c.counting_ends_at IS NULL OR c.counting_ends_at >= $${params.length}::timestamptz)`;
+    }
+    let campaignFilter = '';
+    if (options.campaignId) {
+      params.push(options.campaignId);
+      campaignFilter = `AND c.id = $${params.length}`;
+    }
+
+    return (await sql.query(
       `SELECT
          s.id AS submission_id,
          s.campaign_id,
@@ -470,6 +562,8 @@ export async function syncActiveCampaignSubmissionViews(
          s.external_post_id,
          c.tkp_eur_cents,
          c.total_budget_eur,
+         ${withCapCutoff ? 'c.max_payout_per_creator_cents, c.counting_ends_at,' : 'NULL::integer AS max_payout_per_creator_cents, NULL::timestamptz AS counting_ends_at,'}
+         ${withReservations ? 'r.creator_pool_cap_cents,' : 'NULL::bigint AS creator_pool_cap_cents,'}
          c.compensation_model,
          sa.id AS social_account_id,
          sa.provider_account_id,
@@ -479,6 +573,7 @@ export async function syncActiveCampaignSubmissionViews(
          sa.oauth_token_expires_at
        FROM brand_campaign_submissions s
        JOIN brand_campaigns c ON c.id = s.campaign_id
+       ${withReservations ? "LEFT JOIN campaign_reservations r ON r.campaign_id = c.id AND r.status = 'active'" : ''}
        LEFT JOIN LATERAL (
          SELECT id, provider_account_id, oauth_scope, oauth_access_token_enc, oauth_refresh_token_enc, oauth_token_expires_at
          FROM creator_social_accounts
@@ -492,16 +587,55 @@ export async function syncActiveCampaignSubmissionViews(
        WHERE c.status = 'active'
          AND s.status IN ('submitted', 'approved')
          AND s.platform IN ('tiktok', 'instagram', 'youtube')
+         ${cutoffClause}
          ${campaignFilter}
        ORDER BY s.last_tracked_at ASC NULLS FIRST, s.created_at ASC
        LIMIT $1`,
       params,
     )) as unknown as SubmissionSyncRow[];
+  };
+
+  try {
+    try {
+      rows = await runQueueQuery(true, true);
+    } catch (err) {
+      if (!isOptionalSchemaError(err)) throw err;
+      try {
+        rows = await runQueueQuery(true, false);
+      } catch (err2) {
+        if (!isOptionalSchemaError(err2)) throw err2;
+        hasCutoffColumn = false;
+        rows = await runQueueQuery(false, false);
+      }
+    }
   } catch (err) {
     if (isUndefinedColumnError(err)) {
       return { ...summary, migrationPending: true };
     }
     throw err;
+  }
+
+  if (hasCutoffColumn) {
+    try {
+      const cutoffParams: unknown[] = [nowIso];
+      const cutoffCampFilter = options.campaignId ? 'AND c.id = $2' : '';
+      if (options.campaignId) cutoffParams.push(options.campaignId);
+      const [cutoffRow] = (await sql.query(
+        `SELECT COUNT(*)::int AS cnt
+         FROM brand_campaign_submissions s
+         JOIN brand_campaigns c ON c.id = s.campaign_id
+         WHERE c.status = 'active'
+           AND s.status IN ('submitted', 'approved')
+           AND s.platform IN ('tiktok', 'instagram', 'youtube')
+           AND c.counting_ends_at IS NOT NULL
+           AND c.counting_ends_at < $1::timestamptz
+           ${cutoffCampFilter}`,
+        cutoffParams,
+      )) as unknown as Array<{ cnt: number }>;
+      summary.skippedCutoff = Number(cutoffRow?.cnt || 0);
+    } catch {
+      // non-fatal observability metric
+    }
   }
 
   for (const row of rows) {
@@ -515,7 +649,72 @@ export async function syncActiveCampaignSubmissionViews(
       } else if (!youtubeApiKey && !isYouTubeApiConfigured()) {
         result = { ok: false, skippedUnconfigured: true, error: 'youtube_api_key_missing' };
       } else {
-        result = await fetchYouTubeVideoMetrics(videoId, youtubeApiKey, fetchFn);
+        const ytAccounts = (await sql.query(
+          `SELECT id, handle, canonical_handle, url, provider_account_id
+           FROM creator_social_accounts
+           WHERE creator_id = $1
+             AND lower(platform) = 'youtube'
+             AND verified_at IS NOT NULL`,
+          [row.creator_id],
+        )) as unknown as Array<{
+          id: string;
+          handle: string | null;
+          canonical_handle: string | null;
+          url: string | null;
+          provider_account_id: string | null;
+        }>;
+
+        if (requireVerifiedYouTubeChannel && ytAccounts.length === 0) {
+          result = { ok: false, skippedUnconfigured: true, error: 'youtube_channel_not_verified' };
+        } else {
+          result = await fetchYouTubeVideoMetrics(videoId, youtubeApiKey, fetchFn);
+          if (result.ok && !result.deleted && ytAccounts.length > 0) {
+            const expectedChannelIds = new Set<string>();
+            for (const acc of ytAccounts) {
+              const storedId = String(acc.provider_account_id || '').trim();
+              if (YOUTUBE_CHANNEL_ID_RE.test(storedId)) {
+                expectedChannelIds.add(storedId);
+                continue;
+              }
+              const fromUrl = extractYouTubeChannelIdFromUrl(String(acc.url || ''));
+              if (fromUrl) {
+                expectedChannelIds.add(fromUrl);
+                await sql.query(
+                  `UPDATE creator_social_accounts SET provider_account_id = $2 WHERE id = $1`,
+                  [acc.id, fromUrl],
+                );
+                continue;
+              }
+              const handleCandidate =
+                String(acc.canonical_handle || '').trim()
+                || String(acc.handle || '').trim()
+                || extractYouTubeHandleFromUrl(String(acc.url || ''))
+                || '';
+              if (handleCandidate) {
+                const resolvedId = await resolveYouTubeChannelIdByHandle(handleCandidate, youtubeApiKey, fetchFn);
+                if (resolvedId) {
+                  expectedChannelIds.add(resolvedId);
+                  await sql.query(
+                    `UPDATE creator_social_accounts SET provider_account_id = $2 WHERE id = $1`,
+                    [acc.id, resolvedId],
+                  );
+                }
+              }
+            }
+
+            if (!result.channelId) {
+              if (requireVerifiedYouTubeChannel) {
+                result = { ok: false, error: 'youtube_channel_metadata_missing' };
+              }
+            } else if (expectedChannelIds.size === 0) {
+              if (requireVerifiedYouTubeChannel) {
+                result = { ok: false, error: 'youtube_channel_unresolved' };
+              }
+            } else if (!expectedChannelIds.has(result.channelId)) {
+              result = { ok: false, error: 'youtube_channel_mismatch' };
+            }
+          }
+        }
       }
     } else if (row.platform === 'tiktok') {
       const videoId = row.external_post_id || extractTikTokVideoId(row.content_url);
@@ -618,13 +817,31 @@ export async function syncActiveCampaignSubmissionViews(
       continue;
     }
 
-    // Calculate TKP spend bounded strictly by campaign total_budget_eur (hard cap).
+    // Calculate TKP spend bounded strictly by:
+    // 1) campaign creator_pool_cap_cents (when funded via reservation) or total_budget_eur (hard campaign cap)
+    // 2) max_payout_per_creator_cents (hard per-creator cap across all submissions in the campaign)
     let spendCents = 0;
-    const tkpCents = typeof row.tkp_eur_cents === 'number' && row.tkp_eur_cents > 0 ? row.tkp_eur_cents : 0;
+    const tkpCents = row.tkp_eur_cents != null && Number(row.tkp_eur_cents) > 0 ? Number(row.tkp_eur_cents) : 0;
     if (tkpCents > 0 && (row.compensation_model === 'tkp' || row.compensation_model === 'hybrid')) {
       const rawSpend = Math.floor((result.views * tkpCents) / 1000);
-      if (typeof row.total_budget_eur === 'number' && row.total_budget_eur >= 0) {
-        const capCents = Math.round(row.total_budget_eur * 100);
+      spendCents = rawSpend;
+
+      const totalBudgetCap =
+        row.total_budget_eur != null && Number.isFinite(Number(row.total_budget_eur)) && Number(row.total_budget_eur) >= 0
+          ? Math.round(Number(row.total_budget_eur) * 100)
+          : null;
+      const reservationCreatorPoolCap =
+        row.creator_pool_cap_cents != null
+        && Number.isFinite(Number(row.creator_pool_cap_cents))
+        && Number(row.creator_pool_cap_cents) >= 0
+          ? Math.round(Number(row.creator_pool_cap_cents))
+          : null;
+      const campaignCapCents =
+        reservationCreatorPoolCap !== null && totalBudgetCap !== null
+          ? Math.min(reservationCreatorPoolCap, totalBudgetCap)
+          : reservationCreatorPoolCap ?? totalBudgetCap;
+
+      if (campaignCapCents !== null) {
         const [other] = (await sql.query(
           `SELECT COALESCE(SUM(spend_eur_cents), 0)::bigint AS other_spend
            FROM brand_campaign_submissions
@@ -634,10 +851,30 @@ export async function syncActiveCampaignSubmissionViews(
           [row.campaign_id, row.submission_id],
         )) as unknown as Array<{ other_spend: string | number }>;
         const otherSpend = Number(other?.other_spend || 0);
-        const remainingCap = Math.max(0, capCents - otherSpend);
-        spendCents = Math.min(rawSpend, remainingCap);
-      } else {
-        spendCents = rawSpend;
+        const remainingCap = Math.max(0, campaignCapCents - otherSpend);
+        spendCents = Math.min(spendCents, remainingCap);
+      }
+
+      const maxCreatorCapCents =
+        row.max_payout_per_creator_cents != null
+        && Number.isFinite(Number(row.max_payout_per_creator_cents))
+        && Number(row.max_payout_per_creator_cents) > 0
+          ? Math.round(Number(row.max_payout_per_creator_cents))
+          : null;
+
+      if (maxCreatorCapCents !== null) {
+        const [creatorOther] = (await sql.query(
+          `SELECT COALESCE(SUM(spend_eur_cents), 0)::bigint AS creator_other_spend
+           FROM brand_campaign_submissions
+           WHERE campaign_id = $1
+             AND creator_id = $2
+             AND id <> $3
+             AND status <> 'rejected'`,
+          [row.campaign_id, row.creator_id, row.submission_id],
+        )) as unknown as Array<{ creator_other_spend: string | number }>;
+        const creatorOtherSpend = Number(creatorOther?.creator_other_spend || 0);
+        const remainingCreatorCap = Math.max(0, maxCreatorCapCents - creatorOtherSpend);
+        spendCents = Math.min(spendCents, remainingCreatorCap);
       }
     }
 

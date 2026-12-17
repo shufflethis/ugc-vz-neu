@@ -528,6 +528,7 @@ export async function settleCountedSubmission(
     creatorId: string;
     viewsAtCutoff: number;
     ratePer1000Cents: number;
+    maxPayoutPerCreatorCents?: number | null;
     reviewNote?: string;
   },
 ): Promise<{
@@ -540,6 +541,32 @@ export async function settleCountedSubmission(
   const safeViews = Math.max(0, Math.floor(input.viewsAtCutoff));
   const countedThousands = Math.floor(safeViews / 1000);
   const requestedCreatorCents = countedThousands * Math.max(0, Math.round(input.ratePer1000Cents));
+
+  let maxCreatorCapCents: number | null =
+    input.maxPayoutPerCreatorCents != null
+    && Number.isFinite(Number(input.maxPayoutPerCreatorCents))
+    && Number(input.maxPayoutPerCreatorCents) > 0
+      ? Math.round(Number(input.maxPayoutPerCreatorCents))
+      : null;
+
+  if (input.maxPayoutPerCreatorCents === undefined) {
+    try {
+      const [campCapRow] = await sql.query(
+        `SELECT max_payout_per_creator_cents FROM brand_campaigns WHERE id = $1 LIMIT 1`,
+        [input.campaignId],
+      );
+      if (
+        campCapRow?.max_payout_per_creator_cents != null
+        && Number.isFinite(Number(campCapRow.max_payout_per_creator_cents))
+        && Number(campCapRow.max_payout_per_creator_cents) > 0
+      ) {
+        maxCreatorCapCents = Math.round(Number(campCapRow.max_payout_per_creator_cents));
+      }
+    } catch (capErr: unknown) {
+      const code = (capErr as { code?: string } | null)?.code;
+      if (code !== '42703') throw capErr;
+    }
+  }
 
   // 1. Idempotenz-Lock auf submission_id
   const claim = await sql.query(
@@ -578,53 +605,76 @@ export async function settleCountedSubmission(
     };
   }
 
-  // 2. Atomare Buchung gegen campaign_reservations (PostgreSQL serialisiert Schreibzugriffe auf dieselbe Zeile!)
+  // 2. Atomare Buchung gegen campaign_reservations + Finalisierung von submission_settlements in einer Transaktion.
+  //    PostgreSQL serialisiert Schreibzugriffe auf dieselbe campaign_reservations-Zeile und prueft dabei
+  //    sowohl creator_pool_cap_cents als auch den Pro-Creator-Deckel (max_payout_per_creator_cents).
+  const effectiveRequestedExpr = `CASE
+    WHEN $4::bigint IS NULL THEN $1::bigint
+    ELSE LEAST(
+      $1::bigint,
+      GREATEST(
+        0::bigint,
+        $4::bigint - COALESCE(
+          (
+            SELECT SUM(ss.amount_cents)::bigint
+            FROM submission_settlements ss
+            WHERE ss.campaign_id = campaign_reservations.campaign_id
+              AND ss.creator_id = $3::uuid
+              AND ss.status = 'counted'
+              AND ss.submission_id <> $5::uuid
+          ),
+          0::bigint
+        )
+      )
+    )
+  END`;
+  const deltaCreatorExpr = `LEAST(${effectiveRequestedExpr}, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents))`;
+  const targetFeeExpr = `LEAST(
+    budget_cap_cents - (released_creator_cents + ${deltaCreatorExpr}),
+    COALESCE(
+      ROUND(
+        (released_creator_cents + ${deltaCreatorExpr})::numeric
+        * platform_fee_bps::numeric
+        / NULLIF(10000 - platform_fee_bps, 0)
+      )::bigint,
+      0::bigint
+    )
+  )`;
+
   const updatedRes = await sql.query(
-    `UPDATE campaign_reservations
-     SET
-       last_delta_creator_cents = LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)),
-       last_delta_fee_cents = LEAST(
-         budget_cap_cents - (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents))),
-         COALESCE(
-           ROUND(
-             (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)))::numeric
-             * platform_fee_bps::numeric
-             / NULLIF(10000 - platform_fee_bps, 0)
-           )::bigint,
-           0::bigint
+    `WITH updated_res AS (
+       UPDATE campaign_reservations
+       SET
+         last_delta_creator_cents = ${deltaCreatorExpr},
+         last_delta_fee_cents = ${targetFeeExpr} - released_fee_cents,
+         released_creator_cents = released_creator_cents + ${deltaCreatorExpr},
+         released_fee_cents = ${targetFeeExpr},
+         reserved_cents = GREATEST(
+           0::bigint,
+           budget_cap_cents
+           - (released_creator_cents + ${deltaCreatorExpr})
+           - ${targetFeeExpr}
          )
-       ) - released_fee_cents,
-       released_creator_cents = released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)),
-       released_fee_cents = LEAST(
-         budget_cap_cents - (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents))),
-         COALESCE(
-           ROUND(
-             (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)))::numeric
-             * platform_fee_bps::numeric
-             / NULLIF(10000 - platform_fee_bps, 0)
-           )::bigint,
-           0::bigint
-         )
-       ),
-       reserved_cents = GREATEST(
-         0::bigint,
-         budget_cap_cents
-         - (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)))
-         - LEAST(
-             budget_cap_cents - (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents))),
-             COALESCE(
-               ROUND(
-                 (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)))::numeric
-                 * platform_fee_bps::numeric
-                 / NULLIF(10000 - platform_fee_bps, 0)
-               )::bigint,
-               0::bigint
-             )
-           )
-       )
-     WHERE campaign_id = $2 AND status = 'active'
-     RETURNING brand_id, last_delta_creator_cents, last_delta_fee_cents, reserved_cents`,
-    [requestedCreatorCents, input.campaignId],
+       WHERE campaign_id = $2 AND status = 'active'
+       RETURNING brand_id, last_delta_creator_cents, last_delta_fee_cents, reserved_cents
+     ),
+     finalized_sub AS (
+       UPDATE submission_settlements
+       SET amount_cents = updated_res.last_delta_creator_cents,
+           platform_fee_cents = updated_res.last_delta_fee_cents,
+           status = 'counted',
+           settled_at = now()
+       FROM updated_res
+       WHERE submission_settlements.submission_id = $5::uuid
+       RETURNING submission_settlements.submission_id
+     )
+     SELECT updated_res.brand_id,
+            updated_res.last_delta_creator_cents,
+            updated_res.last_delta_fee_cents,
+            updated_res.reserved_cents
+     FROM updated_res
+     JOIN finalized_sub ON true`,
+    [requestedCreatorCents, input.campaignId, input.creatorId, maxCreatorCapCents, input.submissionId],
   );
 
   if (updatedRes.length === 0) {
@@ -638,14 +688,7 @@ export async function settleCountedSubmission(
   const remainingReservedCents = Number(updatedRes[0].reserved_cents || 0);
   const totalReleasedDelta = grantedCreatorCents + grantedFeeCents;
 
-  // 3. Finalisiere submission_settlements, reduziere brand_wallets.reserved_cents, schreibe creator_balances.available_cents gut
-  await sql.query(
-    `UPDATE submission_settlements
-     SET amount_cents = $1, platform_fee_cents = $2, status = 'counted', settled_at = now()
-     WHERE submission_id = $3`,
-    [grantedCreatorCents, grantedFeeCents, input.submissionId],
-  );
-
+  // 3. Reduziere brand_wallets.reserved_cents und schreibe creator_balances.available_cents gut
   if (totalReleasedDelta > 0) {
     await sql.query(
       `UPDATE brand_wallets

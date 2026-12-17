@@ -709,9 +709,121 @@ async function run() {
   assert.equal(thread[0].sender_role, 'brand');
   assert.equal(thread[1].sender_role, 'creator');
 
+  // 8. Migration 031: Per-Creator-Cap (500 EUR) + 15 % Fee Pool-Cap (1.275 EUR bei 1.500 EUR Budget) in settleCountedSubmission
+  const [nebelBrand] = await sql.query(
+    `INSERT INTO brand_accounts (email, contact_name, company_name)
+     VALUES ('kampagne@nebelkind.de', 'Nebelkind', 'Nebelkind') RETURNING id`,
+  );
+  const nebelBrandId = String(nebelBrand.id);
+  await ensureBrandWallet(sql, nebelBrandId);
+  await sql.query(`UPDATE brand_wallets SET available_cents = 150000 WHERE brand_id = $1`, [nebelBrandId]);
+
+  const [campNebel] = await sql.query(
+    `INSERT INTO brand_campaigns (
+       public_id, brand_id, title, brand_display_name, compensation_model,
+       total_budget_eur, tkp_eur_cents, max_payout_per_creator_cents, counting_ends_at, platforms
+     ) VALUES (
+       'CMP-5555EEEE', $1, 'Nebelkind Testkampagne', 'Nebelkind', 'tkp',
+       1500, 200, 50000, '2027-01-20T22:59:59Z'::timestamptz, ARRAY['tiktok', 'instagram']
+     ) RETURNING id`,
+    [nebelBrandId],
+  );
+  const campNebelId = String(campNebel.id);
+
+  const nebelRes = await reserveCampaignBudget(sql, {
+    brandId: nebelBrandId,
+    campaignId: campNebelId,
+    budgetCapCents: 150_000,
+    platformFeeBps: 1500,
+  });
+  assert.equal(nebelRes.creatorPoolCapCents, 127_500, 'Bei 1.500 EUR und 15 % Fee liegt der Creator-Pool bei exakt 1.275 EUR');
+
+  // Creator 0 reicht 2 Clips ein (je 175.000 Views = je 350 EUR -> zusammen 700 EUR, muss bei 500 EUR gedeckelt werden)
+  const [nApp0] = await sql.query(
+    `INSERT INTO brand_campaign_applications (campaign_id, creator_id, status) VALUES ($1, $2, 'selected') RETURNING id`,
+    [campNebelId, creatorIds[0]],
+  );
+  const [nApp1] = await sql.query(
+    `INSERT INTO brand_campaign_applications (campaign_id, creator_id, status) VALUES ($1, $2, 'selected') RETURNING id`,
+    [campNebelId, creatorIds[1]],
+  );
+  const [nApp2] = await sql.query(
+    `INSERT INTO brand_campaign_applications (campaign_id, creator_id, status) VALUES ($1, $2, 'selected') RETURNING id`,
+    [campNebelId, creatorIds[2]],
+  );
+  const [nSub0a] = await sql.query(
+    `INSERT INTO brand_campaign_submissions (campaign_id, application_id, creator_id, platform, content_url, status)
+     VALUES ($1, $2, $3, 'tiktok', 'https://tiktok.com/@c1/video/9001', 'approved') RETURNING id`,
+    [campNebelId, nApp0.id, creatorIds[0]],
+  );
+  const [nSub0b] = await sql.query(
+    `INSERT INTO brand_campaign_submissions (campaign_id, application_id, creator_id, platform, content_url, status)
+     VALUES ($1, $2, $3, 'tiktok', 'https://tiktok.com/@c1/video/9002', 'approved') RETURNING id`,
+    [campNebelId, nApp0.id, creatorIds[0]],
+  );
+  const [nSub1] = await sql.query(
+    `INSERT INTO brand_campaign_submissions (campaign_id, application_id, creator_id, platform, content_url, status)
+     VALUES ($1, $2, $3, 'tiktok', 'https://tiktok.com/@c2/video/9003', 'approved') RETURNING id`,
+    [campNebelId, nApp1.id, creatorIds[1]],
+  );
+  const [nSub2] = await sql.query(
+    `INSERT INTO brand_campaign_submissions (campaign_id, application_id, creator_id, platform, content_url, status)
+     VALUES ($1, $2, $3, 'tiktok', 'https://tiktok.com/@c3/video/9004', 'approved') RETURNING id`,
+    [campNebelId, nApp2.id, creatorIds[2]],
+  );
+
+  // Concurrent settlement of both clips for Creator 0
+  const [settle0a, settle0b] = await Promise.all([
+    settleCountedSubmission(sql, {
+      campaignId: campNebelId,
+      submissionId: String(nSub0a.id),
+      creatorId: creatorIds[0],
+      viewsAtCutoff: 175_000, // 350 EUR
+      ratePer1000Cents: 200,
+    }),
+    settleCountedSubmission(sql, {
+      campaignId: campNebelId,
+      submissionId: String(nSub0b.id),
+      creatorId: creatorIds[0],
+      viewsAtCutoff: 175_000, // 350 EUR
+      ratePer1000Cents: 200,
+    }),
+  ]);
+  assert.equal(
+    settle0a.grantedCreatorCents + settle0b.grantedCreatorCents,
+    50_000,
+    'Ein Creator darf ueber mehrere Clips zusammen maximal 500 EUR (50.000 Cent) erhalten',
+  );
+
+  const settle1 = await settleCountedSubmission(sql, {
+    campaignId: campNebelId,
+    submissionId: String(nSub1.id),
+    creatorId: creatorIds[1],
+    viewsAtCutoff: 300_000, // 600 EUR -> gedeckelt bei 500 EUR
+    ratePer1000Cents: 200,
+  });
+  assert.equal(settle1.grantedCreatorCents, 50_000);
+
+  const settle2 = await settleCountedSubmission(sql, {
+    campaignId: campNebelId,
+    submissionId: String(nSub2.id),
+    creatorId: creatorIds[2],
+    viewsAtCutoff: 300_000, // 600 EUR -> Creator-Cap 500 EUR, Pool-Rest 275 EUR -> exakt 275 EUR!
+    ratePer1000Cents: 200,
+  });
+  assert.equal(settle2.grantedCreatorCents, 27_500);
+
+  const [nebelFinalRes] = await sql.query(
+    `SELECT released_creator_cents, released_fee_cents, reserved_cents FROM campaign_reservations WHERE campaign_id = $1`,
+    [campNebelId],
+  );
+  assert.equal(Number(nebelFinalRes.released_creator_cents), 127_500);
+  assert.equal(Number(nebelFinalRes.released_fee_cents), 22_500);
+  assert.equal(Number(nebelFinalRes.reserved_cents), 0);
+
   await db.close();
   console.log(
-    'OK: Etappe 6 + Mig 026 + Mig 027 Payments Flow (0% SEPA / 3% Karte, Dual-Secret Webhooks, 5x Concurrency Cap-Safety, Close Refund, KYC+DAC7, ZUGFeRD PDFs, Fixed-Video Escrow, Affiliate Kickbacks, Core-Creator Retainer, Portal Chat & High-Risk Shield).',
+    'OK: Etappe 6 + Mig 026 + Mig 027 + Mig 031 Payments Flow (0% SEPA / 3% Karte, Dual-Secret Webhooks, 5x Concurrency Cap-Safety, Per-Creator-Cap 500 EUR + 1.275 EUR Pool-Cap, Close Refund, KYC+DAC7, ZUGFeRD PDFs, Fixed-Video Escrow, Affiliate Kickbacks, Core-Creator Retainer, Portal Chat & High-Risk Shield).',
   );
 }
 

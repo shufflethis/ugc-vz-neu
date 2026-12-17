@@ -32,22 +32,46 @@ export async function PATCH(
   }
 
   const sql = getDatabase();
-  const [existing] = (await sql.query(
-    `SELECT s.id, s.campaign_id, s.application_id, s.creator_id, s.status,
-            s.views, s.likes, s.comments, s.shares, s.spend_eur_cents,
-            s.review_note, s.checklist_passed,
-            c.title AS campaign_title, c.brand_display_name, c.compensation_model,
-            c.tkp_eur_cents, c.budget_per_video_eur,
-            COALESCE(NULLIF(p.display_name, ''), 'Creator') AS creator_name,
-            pc.email AS creator_email
-     FROM brand_campaign_submissions s
-     JOIN brand_campaigns c ON c.id = s.campaign_id
-     JOIN creator_profiles p ON p.id = s.creator_id
-     LEFT JOIN creator_private_contacts pc ON pc.creator_id = p.id
-     WHERE c.brand_id = $1 AND c.public_id = $2 AND s.id = $3
-     LIMIT 1`,
-    [brandId, cleanText(params.id, 30), cleanText(params.subId, 60)],
-  )) as unknown as Array<any>;
+  let existing: any;
+  try {
+    const [row] = (await sql.query(
+      `SELECT s.id, s.campaign_id, s.application_id, s.creator_id, s.status,
+              s.views, s.likes, s.comments, s.shares, s.spend_eur_cents,
+              s.review_note, s.checklist_passed,
+              c.title AS campaign_title, c.brand_display_name, c.compensation_model,
+              c.tkp_eur_cents, c.budget_per_video_eur, c.total_budget_eur,
+              c.max_payout_per_creator_cents,
+              COALESCE(NULLIF(p.display_name, ''), 'Creator') AS creator_name,
+              pc.email AS creator_email
+       FROM brand_campaign_submissions s
+       JOIN brand_campaigns c ON c.id = s.campaign_id
+       JOIN creator_profiles p ON p.id = s.creator_id
+       LEFT JOIN creator_private_contacts pc ON pc.creator_id = p.id
+       WHERE c.brand_id = $1 AND c.public_id = $2 AND s.id = $3
+       LIMIT 1`,
+      [brandId, cleanText(params.id, 30), cleanText(params.subId, 60)],
+    )) as unknown as Array<any>;
+    existing = row;
+  } catch (err: any) {
+    if (err?.code !== '42703') throw err;
+    const [row] = (await sql.query(
+      `SELECT s.id, s.campaign_id, s.application_id, s.creator_id, s.status,
+              s.views, s.likes, s.comments, s.shares, s.spend_eur_cents,
+              s.review_note, s.checklist_passed,
+              c.title AS campaign_title, c.brand_display_name, c.compensation_model,
+              c.tkp_eur_cents, c.budget_per_video_eur, c.total_budget_eur,
+              COALESCE(NULLIF(p.display_name, ''), 'Creator') AS creator_name,
+              pc.email AS creator_email
+       FROM brand_campaign_submissions s
+       JOIN brand_campaigns c ON c.id = s.campaign_id
+       JOIN creator_profiles p ON p.id = s.creator_id
+       LEFT JOIN creator_private_contacts pc ON pc.creator_id = p.id
+       WHERE c.brand_id = $1 AND c.public_id = $2 AND s.id = $3
+       LIMIT 1`,
+      [brandId, cleanText(params.id, 30), cleanText(params.subId, 60)],
+    )) as unknown as Array<any>;
+    existing = row;
+  }
 
   if (!existing) {
     return NextResponse.json({ success: false, error: 'Einreichung nicht gefunden.' }, { status: 404 });
@@ -62,21 +86,47 @@ export async function PATCH(
   const comments = body.comments !== undefined ? (toPositiveIntOrNull(body.comments, 10_000_000) ?? Number(existing.comments)) : Number(existing.comments);
   const shares = body.shares !== undefined ? (toPositiveIntOrNull(body.shares, 50_000_000) ?? Number(existing.shares)) : Number(existing.shares);
   const tkpCents = existing.tkp_eur_cents === null ? 0 : Number(existing.tkp_eur_cents);
-  const autoTkpCents = tkpCents > 0 ? Math.round((views / 1000) * tkpCents) : 0;
+  const autoTkpCents = tkpCents > 0 ? Math.floor((views * tkpCents) / 1000) : 0;
 
   let spendEurCents = Number(existing.spend_eur_cents);
+  let usedAutoTkp = false;
   if (body.autoCalculateTkp === true && tkpCents > 0) {
     spendEurCents = Math.min(100_000_000, autoTkpCents);
+    usedAutoTkp = true;
   } else if (body.spendEur !== undefined) {
     spendEurCents = Math.max(0, Math.min(100_000_000, Math.round((Number(body.spendEur) || 0) * 100)));
   } else if (existing.compensation_model === 'tkp' && tkpCents > 0 && views !== Number(existing.views)) {
     spendEurCents = Math.min(100_000_000, autoTkpCents);
+    usedAutoTkp = true;
   } else if (
     (existing.compensation_model === 'fixed' || existing.compensation_model === 'hybrid' || existing.compensation_model === 'retainer')
     && spendEurCents === 0
     && existing.budget_per_video_eur
   ) {
     spendEurCents = Number(existing.budget_per_video_eur) * 100;
+  }
+
+  if (usedAutoTkp && spendEurCents > 0) {
+    if (existing.total_budget_eur !== null && existing.total_budget_eur !== undefined) {
+      const capCents = Math.round(Number(existing.total_budget_eur) * 100);
+      const [other] = (await sql.query(
+        `SELECT COALESCE(SUM(spend_eur_cents), 0)::bigint AS other_spend
+         FROM brand_campaign_submissions
+         WHERE campaign_id = $1 AND id <> $2 AND status <> 'rejected'`,
+        [existing.campaign_id, existing.id],
+      )) as unknown as Array<{ other_spend: string | number }>;
+      spendEurCents = Math.min(spendEurCents, Math.max(0, capCents - Number(other?.other_spend || 0)));
+    }
+    if (existing.max_payout_per_creator_cents != null && Number(existing.max_payout_per_creator_cents) > 0) {
+      const creatorCapCents = Math.round(Number(existing.max_payout_per_creator_cents));
+      const [creatorOther] = (await sql.query(
+        `SELECT COALESCE(SUM(spend_eur_cents), 0)::bigint AS other_spend
+         FROM brand_campaign_submissions
+         WHERE campaign_id = $1 AND creator_id = $2 AND id <> $3 AND status <> 'rejected'`,
+        [existing.campaign_id, existing.creator_id, existing.id],
+      )) as unknown as Array<{ other_spend: string | number }>;
+      spendEurCents = Math.min(spendEurCents, Math.max(0, creatorCapCents - Number(creatorOther?.other_spend || 0)));
+    }
   }
 
   const metricsChanged =

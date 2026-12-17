@@ -89,6 +89,7 @@ async function main() {
       '019_otp_codes_briefing_and_reports',
       '029_b2b_linkedin_creators',
       '030_submission_ai_disclosure',
+      '031_campaign_payout_caps_and_cutoff',
     ]) {
       const sql = await readFile(`db/migrations/${migration}.sql`, 'utf8');
       await db.exec(sql.replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', ''));
@@ -806,7 +807,91 @@ async function main() {
     const b2bSub = (await b2bSubRes.json()).submission;
     assert.equal(b2bSub.platform, 'linkedin', 'LinkedIn post submission must be detected & stored as platform=linkedin');
 
-    console.log('OK: Brand-Workspace (Quick-Fixes, 6-Digit OTP, Creator Auto-Activation, TKP-Cap, Checklists, Shareable Public Report, Direct Invite API, Voice Draft Wizard, B2B LinkedIn Submissions, Voice Guards, OAuth, IDOR & CSV)');
+    // 10. Migration 031: Per-Creator-Cap (500 EUR) & Zählende-Stichtag (Cutoff) im API-Flow
+    const capCamp = await createBrandCampaign(client, brandA, {
+      title: 'Nebelkind Cap Test',
+      brandDisplayName: 'Nebelkind',
+      platforms: ['tiktok', 'instagram'],
+      compensationModel: 'tkp',
+      tkpEurCents: 200,
+      totalBudgetEur: 1500,
+      maxPayoutPerCreatorEur: 500,
+      countingEndsAt: '20.01.2027',
+      visibility: 'open',
+      creatorPublicIds: ['UGC-1111111111'],
+    });
+    const capDetail = await getBrandCampaignDetail(client, brandA.id, capCamp.publicId);
+    assert.ok(capDetail);
+    assert.equal(capDetail.campaign.maxPayoutPerCreatorCents, 50_000);
+    assert.equal(capDetail.campaign.countingEndsAt, '2027-01-20T22:59:59.000Z');
+
+    const capApplyRes = await creatorApply(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${capCamp.publicId}/apply`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie },
+        body: JSON.stringify({ pitch: 'Nebelkind Cap Content!' }),
+      }),
+      { params: { id: capCamp.publicId } },
+    );
+    const capAppId = (await capApplyRes.json()).applicationId;
+    await patchApplication(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${capCamp.publicId}/applications/${capAppId}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandACookie },
+        body: JSON.stringify({ status: 'selected' }),
+      }),
+      { params: { id: capCamp.publicId, appId: capAppId } },
+    );
+
+    const capSubRes = await creatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${capCamp.publicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie },
+        body: JSON.stringify({
+          contentUrl: 'https://www.tiktok.com/@lukas/video/7777777777',
+          title: 'Cap Clip 1',
+          views: 300_000, // 600 EUR roh -> muss bei 500 EUR gedeckelt werden
+          authenticityConfirmed: true,
+        }),
+      }),
+      { params: { id: capCamp.publicId } },
+    );
+    assert.equal(capSubRes.status, 201);
+    const capSubId = (await capSubRes.json()).submission.id;
+
+    // PATCH with 400k views + autoCalculateTkp -> still capped at 50,000 cents (500 EUR)
+    const capPatchRes = await patchSubmission(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${capCamp.publicId}/submissions/${capSubId}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandACookie },
+        body: JSON.stringify({ views: 400_000, autoCalculateTkp: true, status: 'approved' }),
+      }),
+      { params: { id: capCamp.publicId, subId: capSubId } },
+    );
+    assert.equal(capPatchRes.status, 200);
+    const capPatchJson = await capPatchRes.json();
+    assert.equal(capPatchJson.submission.spendEurCents, 50_000, 'PATCH autoCalculateTkp darf 500 EUR Creator-Cap nicht ueberschreiten');
+
+    // Past cutoff campaign must reject new creator submissions
+    await db.query(
+      `UPDATE brand_campaigns SET counting_ends_at = '2025-01-01T00:00:00Z'::timestamptz WHERE public_id = $1`,
+      [capCamp.publicId],
+    );
+    const lateSubRes = await creatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${capCamp.publicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie },
+        body: JSON.stringify({
+          contentUrl: 'https://www.tiktok.com/@lukas/video/8888888888',
+          title: 'Zu spaet eingereicht',
+          authenticityConfirmed: true,
+        }),
+      }),
+      { params: { id: capCamp.publicId } },
+    );
+    assert.equal(lateSubRes.status, 400, 'Einreichung nach counting_ends_at muss mit 400 abgewiesen werden');
+
+    console.log('OK: Brand-Workspace (Quick-Fixes, 6-Digit OTP, Creator Auto-Activation, TKP-Cap, Creator-Cap & Cutoff, Checklists, Shareable Public Report, Direct Invite API, Voice Draft Wizard, B2B LinkedIn Submissions, Voice Guards, OAuth, IDOR & CSV)');
   } finally {
     await db.close();
   }
