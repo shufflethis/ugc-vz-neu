@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { CREATOR_SESSION_COOKIE, verifySession } from '@/app/lib/creator-session';
 import {
+  fetchInstagramProfile,
+  fetchInstagramRecentMedia,
   getInstagramFacebookBusinessScopes,
   getInstagramOAuthScopes,
   getMetaGraphApiVersion,
   isInstagramFacebookBusinessLogin,
   isInstagramOAuthConfigured,
   resolveOAuthCallbackState,
+  resolveUnifiedInstagramAccounts,
   SOCIAL_OAUTH_STATE_COOKIE,
   upsertVerifiedOAuthSocialAccount,
 } from '@/app/lib/social-oauth';
@@ -16,37 +19,32 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
-const redirectWithStatus = (request: NextRequest, status: string) => {
+const redirectWithStatus = (request: NextRequest, status: string, preview = false) => {
   const url = new URL('/konto', request.url);
   url.searchParams.set('oauth', status);
+  if (preview) {
+    url.searchParams.set('oauth_preview', '1');
+  }
   url.hash = 'social-verify';
   const res = NextResponse.redirect(url, 303);
   res.cookies.delete(SOCIAL_OAUTH_STATE_COOKIE);
   return res;
 };
 
-interface FacebookPageWithInstagram {
-  id?: string;
-  name?: string;
-  instagram_business_account?: {
-    id?: string;
-    username?: string;
-    name?: string;
-    followers_count?: number;
-  };
-}
-
-async function handleFacebookBusinessCallback(
+async function handleUnifiedOrFacebookBusinessCallback(
   request: NextRequest,
   creatorId: string,
   code: string,
   redirectUri: string,
+  preview: boolean,
 ): Promise<NextResponse> {
   const appId = process.env.INSTAGRAM_APP_ID!.trim();
   const appSecret = process.env.INSTAGRAM_APP_SECRET!.trim();
   const version = getMetaGraphApiVersion();
 
-  // 1. Exchange authorization code for User Access Token via Meta Graph API.
+  // 1. Exchange authorization code for Access Token via Meta Graph API.
+  //    In Meta Unified Login this returns a Business Integration System User Access Token
+  //    (potentially never-expiring); in legacy Facebook Login it returns a User Access Token.
   const tokenUrl = new URL(`https://graph.facebook.com/${version}/oauth/access_token`);
   tokenUrl.searchParams.set('client_id', appId);
   tokenUrl.searchParams.set('redirect_uri', redirectUri);
@@ -54,84 +52,88 @@ async function handleFacebookBusinessCallback(
   tokenUrl.searchParams.set('code', code);
 
   const tokenRes = await fetch(tokenUrl.toString(), { signal: AbortSignal.timeout(8_000) });
-  const tokenData = (await tokenRes.json()) as {
+  const tokenData = (await tokenRes.json().catch(() => null)) as {
     access_token?: string;
     expires_in?: number;
     error?: { message?: string };
-  };
-  if (!tokenRes.ok || !tokenData.access_token) {
-    console.error('Meta Unified Login token exchange failed', tokenData.error?.message || tokenRes.status);
-    return redirectWithStatus(request, 'instagram_error');
+  } | null;
+  if (!tokenRes.ok || !tokenData?.access_token) {
+    console.error('Meta Unified Login token exchange failed', tokenData?.error?.message || tokenRes.status);
+    return redirectWithStatus(request, 'instagram_error', preview);
   }
 
-  // 2. Exchange short-lived user token for a 60-day long-lived user token for scheduled view syncing.
+  // 2. If token has a short TTL (< 7 days), attempt exchange for a 60-day long-lived token.
+  //    Never-expiring Unified Login System User tokens omit expires_in and do not need exchange.
   let finalAccessToken = tokenData.access_token;
-  let expiresInSeconds = typeof tokenData.expires_in === 'number' && tokenData.expires_in > 0
-    ? tokenData.expires_in
-    : 3600;
-  try {
-    const exchangeUrl = new URL(`https://graph.facebook.com/${version}/oauth/access_token`);
-    exchangeUrl.searchParams.set('grant_type', 'fb_exchange_token');
-    exchangeUrl.searchParams.set('client_id', appId);
-    exchangeUrl.searchParams.set('client_secret', appSecret);
-    exchangeUrl.searchParams.set('fb_exchange_token', tokenData.access_token);
-    const exchangeRes = await fetch(exchangeUrl.toString(), { signal: AbortSignal.timeout(8_000) });
-    if (exchangeRes.ok) {
-      const longLived = (await exchangeRes.json()) as { access_token?: string; expires_in?: number };
-      if (longLived.access_token) {
-        finalAccessToken = longLived.access_token;
-        expiresInSeconds = typeof longLived.expires_in === 'number' && longLived.expires_in > 0
-          ? longLived.expires_in
-          : 60 * 24 * 3600;
+  let expiresInSeconds: number | null =
+    typeof tokenData.expires_in === 'number' && tokenData.expires_in > 0
+      ? tokenData.expires_in
+      : null;
+
+  if (expiresInSeconds !== null && expiresInSeconds < 7 * 24 * 3600) {
+    try {
+      const exchangeUrl = new URL(`https://graph.facebook.com/${version}/oauth/access_token`);
+      exchangeUrl.searchParams.set('grant_type', 'fb_exchange_token');
+      exchangeUrl.searchParams.set('client_id', appId);
+      exchangeUrl.searchParams.set('client_secret', appSecret);
+      exchangeUrl.searchParams.set('fb_exchange_token', tokenData.access_token);
+      const exchangeRes = await fetch(exchangeUrl.toString(), { signal: AbortSignal.timeout(8_000) });
+      if (exchangeRes.ok) {
+        const longLived = (await exchangeRes.json().catch(() => null)) as {
+          access_token?: string;
+          expires_in?: number;
+        } | null;
+        if (longLived?.access_token) {
+          finalAccessToken = longLived.access_token;
+          expiresInSeconds =
+            typeof longLived.expires_in === 'number' && longLived.expires_in > 0
+              ? longLived.expires_in
+              : 60 * 24 * 3600;
+        }
       }
+    } catch {
+      // Graceful fallback to initial token
     }
-  } catch {
-    // Graceful fallback to initial token in sandbox/test mode.
   }
 
-  // 3. Resolve linked Facebook Pages -> Instagram Business / Creator Account.
-  const accountsUrl = new URL(`https://graph.facebook.com/${version}/me/accounts`);
-  accountsUrl.searchParams.set('fields', 'id,name,instagram_business_account{id,username,name,followers_count}');
-  accountsUrl.searchParams.set('limit', '50');
-  accountsUrl.searchParams.set('access_token', finalAccessToken);
-
-  const accountsRes = await fetch(accountsUrl.toString(), { signal: AbortSignal.timeout(8_000) });
-  const accountsJson = (await accountsRes.json()) as {
-    data?: FacebookPageWithInstagram[];
-    error?: { message?: string };
-  };
-  if (!accountsRes.ok || accountsJson.error) {
-    console.error('Meta /me/accounts lookup failed', accountsJson.error?.message || accountsRes.status);
-    return redirectWithStatus(request, 'instagram_error');
+  // 3. Resolve Instagram Professional Account via Unified Login (/me/assigned_instagram_accounts)
+  //    with automatic fallback to legacy Facebook Page lookup (/me/accounts).
+  const resolved = await resolveUnifiedInstagramAccounts(finalAccessToken, { graphVersion: version });
+  if (!resolved.ok) {
+    if (resolved.reason === 'no_business_account') {
+      return redirectWithStatus(request, 'instagram_no_business_account', preview);
+    }
+    console.error('Meta Unified Login account lookup failed', resolved.error || 'unknown');
+    return redirectWithStatus(request, 'instagram_error', preview);
   }
 
-  const igAccounts = (Array.isArray(accountsJson.data) ? accountsJson.data : [])
-    .map((page) => page.instagram_business_account)
-    .filter((ig): ig is NonNullable<FacebookPageWithInstagram['instagram_business_account']> => Boolean(ig?.id));
-
-  if (igAccounts.length === 0) {
-    return redirectWithStatus(request, 'instagram_no_business_account');
-  }
-
-  // Prefer account with highest follower count when creator manages multiple pages.
-  igAccounts.sort((a, b) => (b.followers_count || 0) - (a.followers_count || 0));
-  const selected = igAccounts[0];
-  const providerAccountId = String(selected.id);
-  const username = (selected.username || '').trim().replace(/^@/, '');
+  const profile = resolved.account;
+  const mediaRes = await fetchInstagramRecentMedia(profile.igUserId, finalAccessToken, {
+    maxCount: 5,
+    mode: resolved.mode,
+    graphVersion: version,
+  });
+  const media = mediaRes.ok ? mediaRes.media : [];
+  const scopePrefix = resolved.mode === 'unified' ? 'unified' : 'facebook_business';
 
   await upsertVerifiedOAuthSocialAccount(getDatabase(), {
     creatorId,
     platform: 'instagram',
-    handle: username || selected.name || providerAccountId,
-    url: username ? `https://www.instagram.com/${username}/` : 'https://www.instagram.com/',
-    providerAccountId,
-    followers: typeof selected.followers_count === 'number' ? selected.followers_count : null,
-    scope: `facebook_business:${getInstagramFacebookBusinessScopes()}`,
+    handle: profile.username || profile.name || profile.igUserId,
+    url: profile.profileUrl,
+    providerAccountId: profile.igUserId,
+    followers: profile.followerCount,
+    scope: `${scopePrefix}:${getInstagramFacebookBusinessScopes()}`,
     accessToken: finalAccessToken,
     expiresInSeconds,
+    profileMeta: {
+      profile,
+      media,
+      clientBusinessId: resolved.clientBusinessId,
+    },
   });
 
-  return redirectWithStatus(request, 'instagram_ok');
+  return redirectWithStatus(request, 'instagram_ok', preview);
 }
 
 export async function GET(request: NextRequest) {
@@ -159,12 +161,20 @@ export async function GET(request: NextRequest) {
     return redirectWithStatus(request, 'instagram_invalid');
   }
 
+  const preview = Boolean(state.preview);
+
   try {
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || request.nextUrl.origin;
     const redirectUri = new URL('/api/auth/instagram/callback', baseUrl).toString();
 
     if (isInstagramFacebookBusinessLogin()) {
-      return await handleFacebookBusinessCallback(request, state.creatorId, code, redirectUri);
+      return await handleUnifiedOrFacebookBusinessCallback(
+        request,
+        state.creatorId,
+        code,
+        redirectUri,
+        preview,
+      );
     }
 
     // Legacy Direct Instagram Login path (only used when INSTAGRAM_LOGIN_CONFIG_ID is unset).
@@ -180,13 +190,13 @@ export async function GET(request: NextRequest) {
       }),
       signal: AbortSignal.timeout(8_000),
     });
-    const tokenData = (await tokenRes.json()) as {
+    const tokenData = (await tokenRes.json().catch(() => null)) as {
       access_token?: string;
       user_id?: string | number;
       permissions?: string | string[];
-    };
-    if (!tokenRes.ok || !tokenData.access_token) {
-      return redirectWithStatus(request, 'instagram_error');
+    } | null;
+    if (!tokenRes.ok || !tokenData?.access_token) {
+      return redirectWithStatus(request, 'instagram_error', preview);
     }
 
     let finalAccessToken = tokenData.access_token;
@@ -198,28 +208,33 @@ export async function GET(request: NextRequest) {
       exchangeUrl.searchParams.set('access_token', tokenData.access_token);
       const exchangeRes = await fetch(exchangeUrl.toString(), { signal: AbortSignal.timeout(8_000) });
       if (exchangeRes.ok) {
-        const longLived = (await exchangeRes.json()) as { access_token?: string; expires_in?: number };
-        if (longLived.access_token) {
+        const longLived = (await exchangeRes.json().catch(() => null)) as {
+          access_token?: string;
+          expires_in?: number;
+        } | null;
+        if (longLived?.access_token) {
           finalAccessToken = longLived.access_token;
-          expiresInSeconds = typeof longLived.expires_in === 'number' && longLived.expires_in > 0
-            ? longLived.expires_in
-            : 60 * 24 * 3600;
+          expiresInSeconds =
+            typeof longLived.expires_in === 'number' && longLived.expires_in > 0
+              ? longLived.expires_in
+              : 60 * 24 * 3600;
         }
       }
     } catch {
       // Fallback gracefully to short-lived token in test/sandbox mode.
     }
 
-    const meUrl = new URL('https://graph.instagram.com/me');
-    meUrl.searchParams.set('fields', 'user_id,username,followers_count');
-    meUrl.searchParams.set('access_token', finalAccessToken);
-    const meRes = await fetch(meUrl.toString(), { signal: AbortSignal.timeout(8_000) });
-    const me = (await meRes.json()) as { id?: string; user_id?: string; username?: string; followers_count?: number };
+    const [profile, mediaRes] = await Promise.all([
+      fetchInstagramProfile(String(tokenData.user_id || ''), finalAccessToken, { mode: 'instagram_direct' }),
+      fetchInstagramRecentMedia(String(tokenData.user_id || ''), finalAccessToken, {
+        maxCount: 5,
+        mode: 'instagram_direct',
+      }),
+    ]);
 
-    const username = (me.username || '').trim().replace(/^@/, '');
-    const providerAccountId = String(me.user_id || me.id || tokenData.user_id || '');
+    const providerAccountId = String(profile?.igUserId || tokenData.user_id || '').trim();
     if (!providerAccountId) {
-      return redirectWithStatus(request, 'instagram_error');
+      return redirectWithStatus(request, 'instagram_error', preview);
     }
 
     const grantedScope = Array.isArray(tokenData.permissions)
@@ -231,18 +246,19 @@ export async function GET(request: NextRequest) {
     await upsertVerifiedOAuthSocialAccount(getDatabase(), {
       creatorId: state.creatorId,
       platform: 'instagram',
-      handle: username || providerAccountId,
-      url: username ? `https://www.instagram.com/${username}/` : 'https://www.instagram.com/',
+      handle: profile?.username || providerAccountId,
+      url: profile?.profileUrl || 'https://www.instagram.com/',
       providerAccountId,
-      followers: typeof me.followers_count === 'number' ? me.followers_count : null,
+      followers: profile?.followerCount ?? null,
       scope: grantedScope,
       accessToken: finalAccessToken,
       expiresInSeconds,
+      profileMeta: profile ? { profile, media: mediaRes.ok ? mediaRes.media : [] } : null,
     });
 
-    return redirectWithStatus(request, 'instagram_ok');
+    return redirectWithStatus(request, 'instagram_ok', preview);
   } catch (err) {
     console.error('Instagram OAuth callback failed', err instanceof Error ? err.message : 'unknown');
-    return redirectWithStatus(request, 'instagram_error');
+    return redirectWithStatus(request, 'instagram_error', preview);
   }
 }

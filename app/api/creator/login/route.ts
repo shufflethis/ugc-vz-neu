@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { buildCreatorLoginEmail, CREATOR_LOGIN_TTL_MINUTES, hashCreatorOtp } from '@/app/lib/creator-login-email';
+import { isAppReviewTestEmail } from '@/app/lib/app-review-auth';
 import {
   AUTH_ERROR_PROVIDER_UNAVAILABLE,
   checkAuthRateLimit,
@@ -89,6 +90,23 @@ export async function POST(request: NextRequest) {
         emailSent: false,
       });
       return NextResponse.json({ success: true, message: GENERIC_MESSAGE, resendCooldownSec: 60 });
+    }
+
+    if (isAppReviewTestEmail(email)) {
+      logAuthEvent({
+        flow: 'creator',
+        email,
+        profileFound: true,
+        profileStatus: creator.status,
+        emailSent: false,
+        providerStatus: 200,
+        errorCode: 'app_review_fixed_otp',
+      });
+      return NextResponse.json({
+        success: true,
+        message: GENERIC_MESSAGE,
+        resendCooldownSec: 60,
+      });
     }
 
     const token = crypto.randomBytes(32).toString('base64url');

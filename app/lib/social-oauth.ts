@@ -35,7 +35,10 @@ export const getOAuthPreviewEmails = (): string[] => {
   const raw = [
     process.env.TIKTOK_OAUTH_PREVIEW_EMAILS || '',
     process.env.TIKTOK_OAUTH_PREVIEW_EMAIL || '',
+    process.env.INSTAGRAM_OAUTH_PREVIEW_EMAILS || '',
+    process.env.INSTAGRAM_OAUTH_PREVIEW_EMAIL || '',
     process.env.OAUTH_PREVIEW_EMAILS || '',
+    process.env.APP_REVIEW_TEST_EMAIL || '',
     process.env.UGC_INTERNAL_EMAIL || '',
   ]
     .join(',')
@@ -67,6 +70,11 @@ export const canCreatorUseTikTokOAuth = (options?: {
   preview?: boolean;
   creatorEmail?: string | null;
 }): boolean => getSocialOAuthAvailability(options).tiktok;
+
+export const canCreatorUseInstagramOAuth = (options?: {
+  preview?: boolean;
+  creatorEmail?: string | null;
+}): boolean => getSocialOAuthAvailability(options).instagram;
 
 export async function loadCreatorEmailById(
   sql: DatabaseClient,
@@ -100,7 +108,7 @@ export const getInstagramOAuthScopes = (): string =>
   (process.env.INSTAGRAM_OAUTH_SCOPES || 'instagram_business_basic,instagram_business_manage_insights').trim();
 
 export const getInstagramFacebookBusinessScopes = (): string =>
-  (process.env.INSTAGRAM_FB_SCOPES || 'instagram_basic,instagram_manage_insights,pages_show_list').trim();
+  (process.env.INSTAGRAM_FB_SCOPES || 'instagram_basic,instagram_manage_insights').trim();
 
 export function buildInstagramAuthorizeUrl(input: {
   redirectUri: string;
@@ -119,6 +127,8 @@ export function buildInstagramAuthorizeUrl(input: {
     if (configId) {
       authorizeUrl.searchParams.set('config_id', configId);
       authorizeUrl.searchParams.set('override_default_response_type', 'true');
+      // Always display both Instagram and Facebook login options in Meta Unified Login
+      authorizeUrl.searchParams.set('prompt', 'login');
     } else {
       authorizeUrl.searchParams.set('scope', getInstagramFacebookBusinessScopes());
     }
@@ -768,6 +778,640 @@ export async function loadCreatorTikTokShowcase(
     videos: mergedVideos,
     source: 'live',
     videosError: liveVideosRes.ok ? null : liveVideosRes.error,
+  };
+}
+
+export type InstagramLoginMode = 'unified' | 'facebook_business' | 'instagram_direct';
+
+export interface InstagramProfileDetails {
+  igUserId: string;
+  clientBusinessId: string | null;
+  username: string;
+  name: string;
+  avatarUrl: string | null;
+  bio: string;
+  profileUrl: string;
+  followerCount: number | null;
+  mediaCount: number | null;
+  loginMode: InstagramLoginMode;
+  syncedAt: string;
+}
+
+export interface InstagramRecentMedia {
+  id: string;
+  caption: string;
+  mediaType: string;
+  thumbnailUrl: string | null;
+  permalink: string;
+  timestamp: string | null;
+  views: number | null;
+  likes: number;
+  comments: number;
+  shares: number | null;
+}
+
+export interface InstagramShowcaseData {
+  profile: InstagramProfileDetails;
+  media: InstagramRecentMedia[];
+  source: 'live' | 'cached';
+  mediaError?: string | null;
+}
+
+interface RawMetaInstagramAccount {
+  id?: string;
+  user_id?: string;
+  username?: string;
+  name?: string;
+  followers_count?: number;
+  media_count?: number;
+  profile_picture_url?: string;
+  biography?: string;
+}
+
+function buildInstagramProfileFromRaw(
+  raw: RawMetaInstagramAccount,
+  options: {
+    fallbackId?: string;
+    clientBusinessId?: string | null;
+    loginMode: InstagramLoginMode;
+  },
+): InstagramProfileDetails {
+  const igUserId = String(raw.id || raw.user_id || options.fallbackId || '').trim();
+  const username = String(raw.username || '').trim().replace(/^@+/, '');
+  const name = String(raw.name || '').trim() || (username ? `@${username}` : 'Instagram Creator');
+  const profileUrl = username ? `https://www.instagram.com/${username}/` : 'https://www.instagram.com/';
+  return {
+    igUserId,
+    clientBusinessId: options.clientBusinessId ?? null,
+    username,
+    name,
+    avatarUrl: safeHttpsUrl(raw.profile_picture_url),
+    bio: String(raw.biography || '').trim().slice(0, 400),
+    profileUrl,
+    followerCount: toOptionalCount(raw.followers_count),
+    mediaCount: toOptionalCount(raw.media_count),
+    loginMode: options.loginMode,
+    syncedAt: new Date().toISOString(),
+  };
+}
+
+export async function fetchInstagramProfile(
+  igUserId: string,
+  accessToken: string,
+  options: {
+    mode?: InstagramLoginMode;
+    clientBusinessId?: string | null;
+    graphVersion?: string;
+    fetchFn?: FetchFn;
+  } = {},
+): Promise<InstagramProfileDetails | null> {
+  const token = accessToken.trim();
+  const id = igUserId.trim();
+  if (!token) return null;
+
+  const mode = options.mode || 'unified';
+  const fetchFn = options.fetchFn || fetch;
+  const version = options.graphVersion || getMetaGraphApiVersion();
+  const baseUrl =
+    mode === 'instagram_direct'
+      ? 'https://graph.instagram.com/me'
+      : `https://graph.facebook.com/${version}/${encodeURIComponent(id)}`;
+
+  if (mode !== 'instagram_direct' && !id) return null;
+
+  const queryProfile = async (fields: string) => {
+    const url = new URL(baseUrl);
+    url.searchParams.set('fields', fields);
+    url.searchParams.set('access_token', token);
+    const res = await fetchFn(url.toString(), { signal: AbortSignal.timeout(8_000) });
+    const json = (await res.json().catch(() => null)) as
+      | (RawMetaInstagramAccount & { error?: { message?: string; code?: number } })
+      | null;
+    if (!res.ok || !json || json.error) return null;
+    return json;
+  };
+
+  let raw = await queryProfile(
+    mode === 'instagram_direct'
+      ? 'user_id,username,name,followers_count,media_count,profile_picture_url,biography'
+      : 'id,username,name,followers_count,media_count,profile_picture_url,biography',
+  );
+  if (!raw) {
+    raw = await queryProfile(
+      mode === 'instagram_direct' ? 'user_id,username,followers_count' : 'id,username,name,followers_count',
+    );
+  }
+  if (!raw) return null;
+
+  return buildInstagramProfileFromRaw(raw, {
+    fallbackId: id,
+    clientBusinessId: options.clientBusinessId ?? null,
+    loginMode: mode,
+  });
+}
+
+/**
+ * Resolves the authorized Instagram professional account(s) for Meta Unified Login
+ * via GET /me/assigned_instagram_accounts (no Facebook Page required) and falls back
+ * gracefully to legacy Facebook Login for Business via GET /me/accounts.
+ */
+export async function resolveUnifiedInstagramAccounts(
+  accessToken: string,
+  options: { graphVersion?: string; fetchFn?: FetchFn } = {},
+): Promise<
+  | {
+      ok: true;
+      mode: 'unified' | 'facebook_business';
+      clientBusinessId: string | null;
+      account: InstagramProfileDetails;
+    }
+  | { ok: false; reason: 'no_business_account' | 'api_error'; error?: string }
+> {
+  const token = accessToken.trim();
+  if (!token) return { ok: false, reason: 'api_error', error: 'missing_token' };
+
+  const version = options.graphVersion || getMetaGraphApiVersion();
+  const fetchFn = options.fetchFn || fetch;
+
+  // Step 1: Best-effort capture of client_business_id (required by Meta for Unified Login token management)
+  let clientBusinessId: string | null = null;
+  try {
+    const meUrl = new URL(`https://graph.facebook.com/${version}/me`);
+    meUrl.searchParams.set('fields', 'client_business_id');
+    meUrl.searchParams.set('access_token', token);
+    const meRes = await fetchFn(meUrl.toString(), { signal: AbortSignal.timeout(6_000) });
+    if (meRes.ok) {
+      const meJson = (await meRes.json().catch(() => null)) as { client_business_id?: string } | null;
+      if (meJson?.client_business_id) {
+        clientBusinessId = String(meJson.client_business_id).trim() || null;
+      }
+    }
+  } catch {
+    // non-fatal
+  }
+
+  // Step 2: Meta Unified Login — GET /me/assigned_instagram_accounts
+  const queryAssigned = async (fields: string) => {
+    const url = new URL(`https://graph.facebook.com/${version}/me/assigned_instagram_accounts`);
+    url.searchParams.set('fields', fields);
+    url.searchParams.set('limit', '50');
+    url.searchParams.set('access_token', token);
+    const res = await fetchFn(url.toString(), { signal: AbortSignal.timeout(8_000) });
+    const json = (await res.json().catch(() => null)) as {
+      data?: RawMetaInstagramAccount[];
+      error?: { message?: string; code?: number };
+    } | null;
+    if (!res.ok || !json || json.error) {
+      return { ok: false as const, error: json?.error?.message || `http_${res.status}` };
+    }
+    return { ok: true as const, data: Array.isArray(json.data) ? json.data : [] };
+  };
+
+  let assigned = await queryAssigned('id,username,name,followers_count,media_count,profile_picture_url,biography');
+  if (!assigned.ok) {
+    assigned = await queryAssigned('id,username');
+  }
+
+  if (assigned.ok && assigned.data.length > 0) {
+    const valid = assigned.data.filter((item) => Boolean(item?.id));
+    if (valid.length > 0) {
+      valid.sort((a, b) => (b.followers_count || 0) - (a.followers_count || 0));
+      const picked = valid[0];
+      const needsHydration =
+        picked.followers_count === undefined
+        || picked.profile_picture_url === undefined
+        || picked.media_count === undefined;
+      const hydrated = needsHydration
+        ? await fetchInstagramProfile(String(picked.id), token, {
+            mode: 'unified',
+            clientBusinessId,
+            graphVersion: version,
+            fetchFn,
+          })
+        : null;
+      const account =
+        hydrated
+        || buildInstagramProfileFromRaw(picked, {
+          clientBusinessId,
+          loginMode: 'unified',
+        });
+      return { ok: true, mode: 'unified', clientBusinessId, account };
+    }
+  }
+
+  // Step 3: Graceful fallback for legacy Facebook Login for Business (Page-linked IG accounts)
+  try {
+    const accountsUrl = new URL(`https://graph.facebook.com/${version}/me/accounts`);
+    accountsUrl.searchParams.set(
+      'fields',
+      'id,name,instagram_business_account{id,username,name,followers_count,media_count,profile_picture_url,biography}',
+    );
+    accountsUrl.searchParams.set('limit', '50');
+    accountsUrl.searchParams.set('access_token', token);
+    const accountsRes = await fetchFn(accountsUrl.toString(), { signal: AbortSignal.timeout(8_000) });
+    const accountsJson = (await accountsRes.json().catch(() => null)) as {
+      data?: Array<{ instagram_business_account?: RawMetaInstagramAccount }>;
+      error?: { message?: string };
+    } | null;
+
+    if (accountsRes.ok && accountsJson && !accountsJson.error) {
+      const igAccounts = (Array.isArray(accountsJson.data) ? accountsJson.data : [])
+        .map((page) => page.instagram_business_account)
+        .filter((ig): ig is RawMetaInstagramAccount => Boolean(ig?.id));
+
+      if (igAccounts.length > 0) {
+        igAccounts.sort((a, b) => (b.followers_count || 0) - (a.followers_count || 0));
+        return {
+          ok: true,
+          mode: 'facebook_business',
+          clientBusinessId,
+          account: buildInstagramProfileFromRaw(igAccounts[0], {
+            clientBusinessId,
+            loginMode: 'facebook_business',
+          }),
+        };
+      }
+      return { ok: false, reason: 'no_business_account' };
+    }
+
+    if (assigned.ok) {
+      return { ok: false, reason: 'no_business_account' };
+    }
+    return {
+      ok: false,
+      reason: 'api_error',
+      error: accountsJson?.error?.message || assigned.error || `http_${accountsRes.status}`,
+    };
+  } catch (err) {
+    if (assigned.ok) return { ok: false, reason: 'no_business_account' };
+    return {
+      ok: false,
+      reason: 'api_error',
+      error: err instanceof Error ? err.message.slice(0, 120) : 'instagram_resolve_failed',
+    };
+  }
+}
+
+export async function fetchInstagramRecentMedia(
+  igUserId: string,
+  accessToken: string,
+  options: {
+    maxCount?: number;
+    mode?: InstagramLoginMode;
+    graphVersion?: string;
+    fetchFn?: FetchFn;
+  } = {},
+): Promise<{ ok: true; media: InstagramRecentMedia[] } | { ok: false; error: string }> {
+  const token = accessToken.trim();
+  const id = igUserId.trim();
+  if (!token) return { ok: false, error: 'instagram_token_missing' };
+
+  const mode = options.mode || 'unified';
+  const maxCount = Math.min(Math.max(Math.round(options.maxCount ?? 5), 1), 12);
+  const version = options.graphVersion || getMetaGraphApiVersion();
+  const fetchFn = options.fetchFn || fetch;
+  const apiBase =
+    mode === 'instagram_direct'
+      ? 'https://graph.instagram.com'
+      : `https://graph.facebook.com/${version}`;
+
+  if (mode !== 'instagram_direct' && !id) {
+    return { ok: false, error: 'instagram_account_id_missing' };
+  }
+
+  try {
+    const mediaPath =
+      mode === 'instagram_direct'
+        ? `${apiBase}/me/media`
+        : `${apiBase}/${encodeURIComponent(id)}/media`;
+    const listUrl = new URL(mediaPath);
+    listUrl.searchParams.set(
+      'fields',
+      'id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count',
+    );
+    listUrl.searchParams.set('limit', String(maxCount));
+    listUrl.searchParams.set('access_token', token);
+
+    const listRes = await fetchFn(listUrl.toString(), { signal: AbortSignal.timeout(8_000) });
+    if (!listRes.ok) {
+      return { ok: false, error: `instagram_media_http_${listRes.status}` };
+    }
+    const listJson = (await listRes.json().catch(() => null)) as {
+      data?: Array<{
+        id?: string;
+        caption?: string;
+        media_type?: string;
+        media_product_type?: string;
+        media_url?: string;
+        thumbnail_url?: string;
+        permalink?: string;
+        timestamp?: string;
+        like_count?: number;
+        comments_count?: number;
+      }>;
+      error?: { code?: number; message?: string };
+    } | null;
+
+    if (!listJson) return { ok: false, error: 'instagram_media_invalid_json' };
+    if (listJson.error) return { ok: false, error: `instagram_api_${listJson.error.code || 'error'}` };
+
+    const rawItems = (Array.isArray(listJson.data) ? listJson.data : [])
+      .filter((item) => Boolean(item?.id))
+      .slice(0, maxCount);
+
+    const readMediaInsights = async (mediaId: string): Promise<{ views: number | null; shares: number | null }> => {
+      const fetchMetric = async (metrics: string) => {
+        const u = new URL(`${apiBase}/${encodeURIComponent(mediaId)}/insights`);
+        u.searchParams.set('metric', metrics);
+        u.searchParams.set('access_token', token);
+        const r = await fetchFn(u.toString(), { signal: AbortSignal.timeout(6_000) });
+        if (!r.ok) return null;
+        const body = (await r.json().catch(() => null)) as {
+          data?: Array<{ name?: string; values?: Array<{ value?: number }> }>;
+        } | null;
+        return Array.isArray(body?.data) ? body.data : null;
+      };
+
+      try {
+        let data = await fetchMetric('views,shares');
+        if (!data || data.length === 0) {
+          data = await fetchMetric('views');
+        }
+        if (!data || data.length === 0) {
+          data = await fetchMetric('plays');
+        }
+        if (!data) return { views: null, shares: null };
+        let views: number | null = null;
+        let shares: number | null = null;
+        for (const metric of data) {
+          const val = toOptionalCount(metric.values?.[0]?.value);
+          if ((metric.name === 'views' || metric.name === 'plays') && val !== null) {
+            views = val;
+          } else if (metric.name === 'shares' && val !== null) {
+            shares = val;
+          }
+        }
+        return { views, shares };
+      } catch {
+        return { views: null, shares: null };
+      }
+    };
+
+    const media = await Promise.all(
+      rawItems.map(async (item): Promise<InstagramRecentMedia> => {
+        const mediaId = String(item.id);
+        const insights = await readMediaInsights(mediaId);
+        const mediaType = String(item.media_product_type || item.media_type || 'POST').toUpperCase();
+        const rawType = String(item.media_type || '').toUpperCase();
+        const thumb =
+          safeHttpsUrl(item.thumbnail_url)
+          || (rawType !== 'VIDEO' ? safeHttpsUrl(item.media_url) : null);
+        const caption = String(item.caption || '').trim().replace(/\s+/g, ' ');
+        return {
+          id: mediaId,
+          caption: (caption || (mediaType === 'REELS' ? 'Instagram Reel' : 'Instagram-Beitrag')).slice(0, 140),
+          mediaType,
+          thumbnailUrl: thumb,
+          permalink: safeHttpsUrl(item.permalink) || 'https://www.instagram.com/',
+          timestamp: typeof item.timestamp === 'string' && item.timestamp ? item.timestamp : null,
+          views: insights.views,
+          likes: toCount(item.like_count),
+          comments: toCount(item.comments_count),
+          shares: insights.shares,
+        };
+      }),
+    );
+
+    return { ok: true, media };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message.slice(0, 120) : 'instagram_media_failed',
+    };
+  }
+}
+
+function detectInstagramLoginModeFromRow(row: {
+  oauth_scope?: string | null;
+  provider_account_id?: string | null;
+}): InstagramLoginMode {
+  const scope = (row.oauth_scope || '').toLowerCase();
+  if (scope.startsWith('unified:')) return 'unified';
+  if (scope.startsWith('facebook_business:') || scope.includes('instagram_manage_insights')) {
+    return 'facebook_business';
+  }
+  if (isInstagramFacebookBusinessLogin() && row.provider_account_id) {
+    return 'unified';
+  }
+  return 'instagram_direct';
+}
+
+function parseCachedInstagramShowcase(row: {
+  handle?: string | null;
+  canonical_handle?: string | null;
+  url?: string | null;
+  provider_account_id?: string | null;
+  followers?: number | null;
+  oauth_scope?: string | null;
+  last_synced_at?: string | null;
+  oauth_profile_meta?: Record<string, unknown> | null;
+}): InstagramShowcaseData {
+  const meta = (row.oauth_profile_meta && typeof row.oauth_profile_meta === 'object'
+    ? row.oauth_profile_meta
+    : {}) as Record<string, unknown>;
+  const rawProfile = (meta.profile && typeof meta.profile === 'object'
+    ? meta.profile
+    : meta) as Record<string, unknown>;
+
+  const loginMode = detectInstagramLoginModeFromRow(row);
+  const username = String(rawProfile.username || row.canonical_handle || row.handle || '')
+    .trim()
+    .replace(/^@+/, '');
+  const name = String(rawProfile.name || '').trim() || (username ? `@${username}` : 'Instagram Creator');
+  const fallbackUrl =
+    safeHttpsUrl(row.url) || (username ? `https://www.instagram.com/${username}/` : 'https://www.instagram.com/');
+
+  const rawMedia = Array.isArray(meta.media) ? meta.media : [];
+  const media: InstagramRecentMedia[] = rawMedia
+    .slice(0, 5)
+    .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object' && (m as Record<string, unknown>).id))
+    .map((m) => ({
+      id: String(m.id),
+      caption: String(m.caption || 'Instagram-Beitrag').slice(0, 140),
+      mediaType: String(m.mediaType || 'POST'),
+      thumbnailUrl: safeHttpsUrl(m.thumbnailUrl),
+      permalink: safeHttpsUrl(m.permalink) || fallbackUrl,
+      timestamp: typeof m.timestamp === 'string' && m.timestamp ? m.timestamp : null,
+      views: toOptionalCount(m.views),
+      likes: toCount(m.likes),
+      comments: toCount(m.comments),
+      shares: toOptionalCount(m.shares),
+    }));
+
+  return {
+    profile: {
+      igUserId: String(rawProfile.igUserId || row.provider_account_id || ''),
+      clientBusinessId:
+        typeof rawProfile.clientBusinessId === 'string'
+          ? rawProfile.clientBusinessId
+          : typeof meta.clientBusinessId === 'string'
+            ? meta.clientBusinessId
+            : null,
+      username,
+      name,
+      avatarUrl: safeHttpsUrl(rawProfile.avatarUrl),
+      bio: String(rawProfile.bio || '').trim(),
+      profileUrl: safeHttpsUrl(rawProfile.profileUrl) || fallbackUrl,
+      followerCount: toOptionalCount(rawProfile.followerCount) ?? toOptionalCount(row.followers),
+      mediaCount: toOptionalCount(rawProfile.mediaCount),
+      loginMode,
+      syncedAt:
+        typeof rawProfile.syncedAt === 'string' && rawProfile.syncedAt
+          ? rawProfile.syncedAt
+          : row.last_synced_at
+            ? new Date(row.last_synced_at).toISOString()
+            : new Date().toISOString(),
+    },
+    media,
+    source: 'cached',
+  };
+}
+
+/**
+ * Loads the logged-in creator's connected Instagram profile (instagram_basic)
+ * and latest 5 posts/Reels with live insights views & shares (instagram_manage_insights),
+ * supporting Meta Unified Login, Facebook Login for Business, and Direct Instagram Login.
+ */
+export async function loadCreatorInstagramShowcase(
+  sql: DatabaseClient,
+  creatorId: string,
+  options: { fetchFn?: FetchFn; graphVersion?: string } = {},
+): Promise<InstagramShowcaseData | null> {
+  const fetchFn = options.fetchFn || fetch;
+  let row: {
+    id: string;
+    handle: string | null;
+    canonical_handle: string | null;
+    url: string | null;
+    provider_account_id: string | null;
+    followers: number | null;
+    oauth_scope: string | null;
+    oauth_access_token_enc: string | null;
+    last_synced_at: string | null;
+    oauth_profile_meta?: Record<string, unknown> | null;
+  } | undefined;
+
+  let hasMetaColumn = true;
+  try {
+    const [found] = (await sql.query(
+      `SELECT id, handle, canonical_handle, url, provider_account_id, followers,
+              oauth_scope, oauth_access_token_enc, last_synced_at, oauth_profile_meta
+       FROM creator_social_accounts
+       WHERE creator_id = $1
+         AND lower(platform) = 'instagram'
+         AND verification_method = 'oauth'
+         AND verified_at IS NOT NULL
+       ORDER BY verified_at DESC NULLS LAST, last_synced_at DESC NULLS LAST
+       LIMIT 1`,
+      [creatorId],
+    )) as unknown as Array<NonNullable<typeof row>>;
+    row = found;
+  } catch (err) {
+    if (!isUndefinedColumnError(err)) throw err;
+    hasMetaColumn = false;
+    try {
+      const [found] = (await sql.query(
+        `SELECT id, handle, canonical_handle, url, provider_account_id, followers,
+                oauth_scope, oauth_access_token_enc, last_synced_at
+         FROM creator_social_accounts
+         WHERE creator_id = $1
+           AND lower(platform) = 'instagram'
+           AND verification_method = 'oauth'
+           AND verified_at IS NOT NULL
+         ORDER BY verified_at DESC NULLS LAST, last_synced_at DESC NULLS LAST
+         LIMIT 1`,
+        [creatorId],
+      )) as unknown as Array<NonNullable<typeof row>>;
+      row = found;
+    } catch (err2) {
+      if (isUndefinedColumnError(err2)) return null;
+      throw err2;
+    }
+  }
+
+  if (!row) return null;
+
+  const cached = parseCachedInstagramShowcase(row);
+  const accessToken = decryptSocialToken(row.oauth_access_token_enc);
+  if (!accessToken) return cached;
+
+  const mode = cached.profile.loginMode;
+  const igUserId = cached.profile.igUserId;
+
+  const [liveProfile, liveMediaRes] = await Promise.all([
+    fetchInstagramProfile(igUserId, accessToken, {
+      mode,
+      clientBusinessId: cached.profile.clientBusinessId,
+      graphVersion: options.graphVersion,
+      fetchFn,
+    }),
+    fetchInstagramRecentMedia(igUserId, accessToken, {
+      maxCount: 5,
+      mode,
+      graphVersion: options.graphVersion,
+      fetchFn,
+    }),
+  ]);
+
+  if (!liveProfile && !liveMediaRes.ok) {
+    return {
+      ...cached,
+      mediaError: liveMediaRes.error,
+    };
+  }
+
+  const mergedProfile: InstagramProfileDetails = liveProfile
+    ? {
+        ...liveProfile,
+        username: liveProfile.username || cached.profile.username,
+        profileUrl: liveProfile.profileUrl || cached.profile.profileUrl,
+        clientBusinessId: liveProfile.clientBusinessId || cached.profile.clientBusinessId,
+      }
+    : cached.profile;
+  const mergedMedia = liveMediaRes.ok ? liveMediaRes.media : cached.media;
+  const metaPayload = {
+    profile: mergedProfile,
+    media: mergedMedia,
+    clientBusinessId: mergedProfile.clientBusinessId,
+  };
+
+  try {
+    if (hasMetaColumn) {
+      await sql.query(
+        `UPDATE creator_social_accounts
+         SET followers = COALESCE($2, followers),
+             oauth_profile_meta = $3::jsonb,
+             last_synced_at = now()
+         WHERE id = $1`,
+        [row.id, mergedProfile.followerCount, JSON.stringify(metaPayload)],
+      );
+    } else if (mergedProfile.followerCount !== null) {
+      await sql.query(
+        `UPDATE creator_social_accounts
+         SET followers = $2, last_synced_at = now()
+         WHERE id = $1`,
+        [row.id, mergedProfile.followerCount],
+      );
+    }
+  } catch {
+    // non-fatal cache write
+  }
+
+  return {
+    profile: mergedProfile,
+    media: mergedMedia,
+    source: 'live',
+    mediaError: liveMediaRes.ok ? null : liveMediaRes.error,
   };
 }
 

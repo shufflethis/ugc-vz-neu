@@ -7,7 +7,9 @@ import { listCreatorSocialConnections, type CreatorSocialConnection } from '../l
 import {
   getSocialOAuthAvailability,
   isOAuthPreviewEmail,
+  loadCreatorInstagramShowcase,
   loadCreatorTikTokShowcase,
+  type InstagramShowcaseData,
   type TikTokShowcaseData,
 } from '../lib/social-oauth';
 import { findInternalTikTokReviewCampaignForCreator } from '../lib/tiktok-review-campaign';
@@ -40,6 +42,7 @@ export default async function KontoPage({
   let socialConnections: CreatorSocialConnection[] = [];
   let aiProfile: CreatorAiProfileRecord | null = null;
   let tiktokShowcase: TikTokShowcaseData | null = null;
+  let instagramShowcase: InstagramShowcaseData | null = null;
   let internalReviewCampaignPublicId: string | null = null;
 
   const oauthPreviewMode = searchParams?.oauth_preview === '1';
@@ -57,17 +60,27 @@ export default async function KontoPage({
         && conn.verificationMethod === 'oauth'
         && Boolean(conn.verifiedAt),
     );
-    const [loadedAi, loadedShowcase, existingReviewCampaign] = await Promise.all([
+    const hasVerifiedInstagramOAuth = socialConnections.some(
+      (conn) =>
+        conn.platform.toLowerCase() === 'instagram'
+        && conn.verificationMethod === 'oauth'
+        && Boolean(conn.verifiedAt),
+    );
+    const [loadedAi, loadedTikTok, loadedInstagram, existingReviewCampaign] = await Promise.all([
       loadCreatorAiProfile(sql, creatorId),
       hasVerifiedTikTokOAuth
         ? loadCreatorTikTokShowcase(sql, creatorId).catch(() => null)
+        : Promise.resolve(null),
+      hasVerifiedInstagramOAuth
+        ? loadCreatorInstagramShowcase(sql, creatorId).catch(() => null)
         : Promise.resolve(null),
       canManageTikTokReviewCampaign
         ? findInternalTikTokReviewCampaignForCreator(sql, creatorId).catch(() => null)
         : Promise.resolve(null),
     ]);
     aiProfile = loadedAi;
-    tiktokShowcase = loadedShowcase;
+    tiktokShowcase = loadedTikTok;
+    instagramShowcase = loadedInstagram;
     internalReviewCampaignPublicId = existingReviewCampaign?.publicId ?? null;
   }
 
@@ -77,6 +90,7 @@ export default async function KontoPage({
       aiProfile={aiProfile}
       socialConnections={socialConnections}
       tiktokShowcase={tiktokShowcase}
+      instagramShowcase={instagramShowcase}
       oauthEnabled={getSocialOAuthAvailability({
         preview: oauthPreviewMode,
         creatorEmail: profile?.email,

@@ -9,6 +9,7 @@ import { POST as editProfile } from '../app/api/creator/profile/route';
 import { POST as socialVerify } from '../app/api/creator/social-verify/route';
 import { verifyPublicBioCode } from '../app/lib/social-bio-verify';
 import {
+  canCreatorUseInstagramOAuth,
   canCreatorUseTikTokOAuth,
   getSocialOAuthAvailability,
   isInstagramOAuthConfigured,
@@ -18,6 +19,11 @@ import {
   isTikTokOAuthPublic,
   upsertVerifiedOAuthSocialAccount,
 } from '../app/lib/social-oauth';
+import {
+  getAppReviewTestCredentials,
+  isAppReviewTestEmail,
+  matchesAppReviewTestOtp,
+} from '../app/lib/app-review-auth';
 
 process.env.DATABASE_URL = 'postgres://test:test@social-verify.invalid/test';
 process.env.CREATOR_SESSION_SECRET = 'test-creator-session-secret-0123456789abcdef';
@@ -322,6 +328,8 @@ async function main() {
       assert.equal(isInstagramOAuthConfigured(), true);
       assert.equal(isInstagramOAuthPublic(), false);
       assert.equal(getSocialOAuthAvailability().instagram, false);
+      assert.equal(canCreatorUseInstagramOAuth({ creatorEmail: 'normal.creator@example.de' }), false);
+      assert.equal(canCreatorUseInstagramOAuth({ creatorEmail: 'OWNER@ugc-vz.de' }), true);
       assert.equal(getSocialOAuthAvailability({ preview: true }).instagram, true);
 
       // TikTok flag: hidden for normal creators, visible for allowlisted email & preview query
@@ -335,6 +343,31 @@ async function main() {
       assert.equal(getSocialOAuthAvailability({ creatorEmail: 'OWNER@ugc-vz.de' }).tiktok, true);
       assert.equal(canCreatorUseTikTokOAuth({ creatorEmail: 'reviewer@example.com' }), true);
       assert.equal(getSocialOAuthAvailability({ preview: true }).tiktok, true);
+
+      // Optional App Review fixed OTP credentials (disabled when unset, timing-safe when set, auto-preview)
+      delete process.env.APP_REVIEW_TEST_EMAIL;
+      delete process.env.APP_REVIEW_TEST_OTP;
+      assert.equal(getAppReviewTestCredentials(), null);
+      assert.equal(matchesAppReviewTestOtp('review@ugc-vz.de', '123456'), false);
+
+      process.env.APP_REVIEW_TEST_EMAIL = 'meta-review@ugc-vz.de';
+      process.env.APP_REVIEW_TEST_OTP = '482910';
+      assert.deepEqual(getAppReviewTestCredentials(), { email: 'meta-review@ugc-vz.de', otp: '482910' });
+      assert.equal(isAppReviewTestEmail('META-REVIEW@ugc-vz.de'), true);
+      assert.equal(isAppReviewTestEmail('other@ugc-vz.de'), false);
+      assert.equal(matchesAppReviewTestOtp('meta-review@ugc-vz.de', '482910'), true);
+      assert.equal(matchesAppReviewTestOtp('meta-review@ugc-vz.de', '000000'), false);
+      assert.equal(matchesAppReviewTestOtp('other@ugc-vz.de', '482910'), false);
+      assert.equal(isOAuthPreviewEmail('meta-review@ugc-vz.de'), true);
+      assert.equal(canCreatorUseInstagramOAuth({ creatorEmail: 'meta-review@ugc-vz.de' }), true);
+      assert.equal(canCreatorUseTikTokOAuth({ creatorEmail: 'meta-review@ugc-vz.de' }), true);
+
+      // Malformed OTP disables fixed test credentials completely
+      process.env.APP_REVIEW_TEST_OTP = 'abc';
+      assert.equal(getAppReviewTestCredentials(), null);
+      assert.equal(matchesAppReviewTestOtp('meta-review@ugc-vz.de', 'abc'), false);
+      delete process.env.APP_REVIEW_TEST_EMAIL;
+      delete process.env.APP_REVIEW_TEST_OTP;
 
       // When TIKTOK_OAUTH_PUBLIC=true, visible to all creators
       process.env.TIKTOK_OAUTH_PUBLIC = 'true';
@@ -363,9 +396,11 @@ async function main() {
       else process.env.OAUTH_PREVIEW_EMAILS = prevOAuthPreviewEmails;
       if (prevInternalEmail === undefined) delete process.env.UGC_INTERNAL_EMAIL;
       else process.env.UGC_INTERNAL_EMAIL = prevInternalEmail;
+      delete process.env.APP_REVIEW_TEST_EMAIL;
+      delete process.env.APP_REVIEW_TEST_OTP;
     }
 
-    console.log('OK: Social verification, profile edit preservation, bio-code Geonode fallback, and TikTok/Instagram OAuth visibility flags');
+    console.log('OK: Social verification, profile edit preservation, bio-code Geonode fallback, OAuth visibility flags & App Review OTP');
   } finally {
     await db.close();
   }

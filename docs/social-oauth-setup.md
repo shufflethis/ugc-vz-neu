@@ -118,63 +118,56 @@ We request video.list exclusively to call POST /v2/video/query/ for specific Tik
 
 ---
 
-## Teil 3: Instagram / Meta Developer App (Graph API v22+)
+## Teil 3: Instagram / Meta Developer App (Meta Unified Login · Graph API v22+)
 
-### 3.1 Zwei unterstützte Login-Wege — vor dem Review klar festlegen!
-Euer Code in `app/lib/social-oauth.ts` unterstützt **beide** aktuellen Meta-Wege (die alte Basic Display API wurde Ende 2024 abgeschaltet, und Meta verlangt für beide Wege ein kostenloses Instagram **Creator- oder Business-Konto**):
+### 3.1 Empfohlener Login-Weg ab Ende 2026: Meta Unified Login
+Meta hat den älteren „Instagram Login“ für neue Apps eingestellt und durch **Instagram API with Unified Login** ersetzt (auf Basis von *Facebook Login for Business* mit **System-User-Token**). Unser Backend in `app/lib/social-oauth.ts` & `app/api/auth/instagram/callback/route.ts` unterstützt **Unified Login** nativ (und fällt automatisch auf klassisches `/me/accounts` zurück, falls ein altes User-Token vorliegt):
 
-| Kriterium | **Weg A (Empfohlen für Creator): Instagram API with Instagram Login** | **Weg B: Facebook Login for Business (Meta Unified Login)** |
+| Kriterium | **Unified Login (Empfohlen & Standard)** | **Klassisches Facebook Login (Fallback)** |
 | --- | --- | --- |
-| **Facebook-Seite für Creator nötig?** | **Nein!** Creator loggt sich direkt mit Instagram ein | **Ja**, jeder Creator muss sein IG-Konto mit einer Facebook-Seite verknüpft haben |
-| **Vercel Env-Vars** | `INSTAGRAM_APP_ID` *(Instagram App ID aus dem Instagram-Tab!)*, `INSTAGRAM_APP_SECRET`, **`INSTAGRAM_LOGIN_CONFIG_ID` leer lassen** | `INSTAGRAM_APP_ID` *(Meta App ID)*, `INSTAGRAM_APP_SECRET`, **`INSTAGRAM_LOGIN_CONFIG_ID=<config-id>`** |
-| **Benötigte Meta-Permissions** | `instagram_business_basic`, `instagram_business_manage_insights` | `instagram_basic`, `instagram_manage_insights`, `pages_show_list` |
-| **View-Metrik (Graph API v22+)** | `GET graph.instagram.com/{media-id}/insights?metric=views,shares` | `GET graph.facebook.com/v22.0/{media-id}/insights?metric=views,shares` |
+| **Facebook-Seite für Creator nötig?** | **Nein!** Creator loggt sich direkt mit Instagram (oder Facebook) ein | **Ja**, verknüpfte Facebook-Seite nötig |
+| **Vercel Env-Vars** | `INSTAGRAM_APP_ID` *(Meta App ID)*, `INSTAGRAM_APP_SECRET`, **`INSTAGRAM_LOGIN_CONFIG_ID=<config-id>`**, `INSTAGRAM_OAUTH_PUBLIC=false`, `INSTAGRAM_OAUTH_PREVIEW_EMAILS=<email>` | identisch, mit User-Token-Konfiguration |
+| **Benötigte Meta-Permissions** | **`instagram_basic`**, **`instagram_manage_insights`** *(kein `pages_show_list` nötig!)* | `instagram_basic`, `instagram_manage_insights`, `pages_show_list` |
+| **Account-Abruf (Graph API)** | `GET graph.facebook.com/{ver}/me/assigned_instagram_accounts` + `GET /me?fields=client_business_id` | `GET graph.facebook.com/{ver}/me/accounts` |
+| **View-Metrik (Graph API v22+)** | `GET graph.facebook.com/{ver}/{media-id}/insights?metric=views,shares` | identisch |
 
-> **Sichtbarkeits-Schutz (`INSTAGRAM_OAUTH_PUBLIC`):** Solange das Meta App Review noch läuft, lasst `INSTAGRAM_OAUTH_PUBLIC` in Vercel **unset** (oder `false`). Normale Creator sehen dann keinen fehlerhaften Instagram-Button. Für euch selbst, für Pilot-Tester und für den Meta-Reviewer-Screencast öffnet einfach:
-> **`https://ugc-vz.de/konto?oauth_preview=1#social-verify`**
-> Erst nachdem Meta **Advanced Access** freigegeben hat und die App auf **Live** steht, setzt `INSTAGRAM_OAUTH_PUBLIC=true` in Vercel!
+> **Sichtbarkeits-Schutz (`INSTAGRAM_OAUTH_PUBLIC`):** Solange das Meta App Review läuft, lasst `INSTAGRAM_OAUTH_PUBLIC=false` in Vercel. Normale Creator sehen den Instagram-Button nicht und werden auch serverseitig auf `/api/auth/instagram/start` abgewiesen. Für euch selbst und Reviewer ist der Button über `INSTAGRAM_OAUTH_PREVIEW_EMAILS` / `APP_REVIEW_TEST_EMAIL` oder über `https://ugc-vz.de/konto?oauth_preview=1#social-verify` sichtbar.
+>
+> **Reviewer-Login ohne Postfach-Zugriff:** Über die temporären Vercel-Variablen `APP_REVIEW_TEST_EMAIL` und `APP_REVIEW_TEST_OTP` (6 Ziffern) kann sich genau dieses eine Test-Creator-Konto unter `/konto` ohne E-Mail-Postfach-Zugriff anmelden. **Beide Variablen nach Abschluss der Reviews direkt wieder aus Vercel löschen!**
+>
+> **Meta Domain Verification (`ugc-vz.de`):** Den Verification-Code aus dem Meta Business Manager einfach als `FACEBOOK_DOMAIN_VERIFICATION=<code-ohne-html>` in Vercel setzen und neu deployen (`app/layout.tsx` rendert `<meta name="facebook-domain-verification" ... />` automatisch).
 
-### 3.2 App konfigurieren & Business Verification starten
-1. **Meta Business Verification** im [Meta Business Manager](https://business.facebook.com/settings/security) starten (Handelsregisterauszug / Gewerbeanmeldung + Domain-Verifizierung für `ugc-vz.de`). Ohne abgeschlossene Business Verification schaltet Meta keinen *Advanced Access* frei!
-2. Auf [https://developers.facebook.com/apps/](https://developers.facebook.com/apps/) eure App `UGC VZ` öffnen (oder neu anlegen: *Other → Business*).
-3. Unter **App Settings → Basic**:
-   - **App Domains:** `ugc-vz.de`
-   - **Privacy Policy URL:** `https://ugc-vz.de/datenschutz`
-   - **Terms of Service URL:** `https://ugc-vz.de/agb`
-   - **User Data Deletion URL:** `https://ugc-vz.de/datenschutz`
-4. **Redirect URI** exakt eintragen (je nach Weg unter *Instagram → Business Login* oder *Facebook Login for Business → Settings*):
+### 3.2 App konfigurieren (Unified Login)
+1. **Meta Business Verification** im [Meta Business Manager](https://business.facebook.com/settings/security) prüfen (track by track GmbH) und unter *Brand Safety → Domains* `ugc-vz.de` per `FACEBOOK_DOMAIN_VERIFICATION` verifizieren.
+2. Auf [https://developers.facebook.com/apps/](https://developers.facebook.com/apps/) App `UGC VZ` öffnen → *Use cases → Manage messaging & content on Instagram → Customize → API setup with Unified login*.
+3. Neue Konfiguration anlegen: **System user access token** (Ablauf: *Never* / 60 Tage), Asset: **nur Instagram-Konto**, Berechtigungen: **nur `instagram_basic` und `instagram_manage_insights`**, Redirect URI exakt:
    ```text
    https://ugc-vz.de/api/auth/instagram/callback
    ```
-5. Unter **App Roles → Roles** (bzw. *Instagram Testers*) euer eigenes Instagram Creator-/Business-Konto (und ggf. Pilot-Creator) als Tester hinzufügen. Einladung in der Instagram-App unter *Einstellungen → Website-Berechtigungen → Apps und Websites → Tester-Einladungen* annehmen.
-6. Env-Vars in Vercel setzen (`INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, ggf. `INSTAGRAM_LOGIN_CONFIG_ID`), redeployen und über `https://ugc-vz.de/konto?oauth_preview=1#social-verify` testen!
+4. Unter **App Roles → Roles** euer Instagram-Creator-/Business-Konto als Tester hinzufügen und die Einladung unter *Instagram Web → Einstellungen → Website-Berechtigungen → Apps und Websites → Tester-Einladungen* annehmen.
+5. Env-Vars in Vercel setzen (`INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_LOGIN_CONFIG_ID`, `INSTAGRAM_OAUTH_PUBLIC=false`, `INSTAGRAM_OAUTH_PREVIEW_EMAILS`), redeployen und testen.
 
-### 3.3 Copy-Paste-Texte für das Meta App Review (Englisch)
+### 3.3 Copy-Paste-Texte für das Meta App Review (Unified Login, Englisch)
 
-**Permission `instagram_business_basic` / `instagram_basic` – Use Case Explanation (Copy-Paste):**
+**Permission `instagram_basic` – Use Case Explanation (Copy-Paste):**
 ```text
-UGC VZ (https://ugc-vz.de) is a DACH creator directory and brand campaign platform. Creators who hold an Instagram Creator or Business account click "Mit Instagram verbinden" inside their private UGC VZ dashboard (/konto#social-verify).
+UGC VZ (https://ugc-vz.de) is a DACH creator directory and brand campaign platform. Creators with an Instagram Creator or Business account click "Mit Instagram verbinden" inside their private creator dashboard (/konto#social-verify) using Meta Unified Login.
 
-We use this permission exclusively to verify account ownership (reading user_id, public username, and followers_count), display a "Verified Instagram" badge to brands reviewing campaign applications, and match submitted campaign Reel/post URLs against the creator's own media list (/{ig-user-id}/media or /me/media) so creators can only submit their own content. UGC VZ does not publish posts, read direct messages, or access private personal accounts.
+We use `instagram_basic` exclusively to identify the creator's assigned Instagram account (GET /me/assigned_instagram_accounts and GET /{ig-user-id}?fields=id,username,name,followers_count,media_count,profile_picture_url,biography), display a verified Instagram profile card and their latest 5 posts/Reels (GET /{ig-user-id}/media) inside /konto#social-verify, and verify ownership of Reels submitted to brand campaigns. UGC VZ never publishes content, sends messages, or accesses personal accounts.
 ```
 
-**Permission `instagram_business_manage_insights` / `instagram_manage_insights` – Use Case Explanation (Copy-Paste):**
+**Permission `instagram_manage_insights` – Use Case Explanation (Copy-Paste):**
 ```text
-We use this permission solely to read official post-level performance metrics (views and shares via /{media-id}/insights, alongside public like_count and comments_count) for Instagram Reels and posts that a connected creator has explicitly submitted to an active brand performance (CPM/TKP) campaign on UGC VZ. This replaces error-prone manual screenshots with verifiable official Meta metrics for transparent brand reporting and capped creator payouts. Data is polled hourly only while the campaign is active and before the campaign's counting cutoff date.
-```
-
-*(Nur falls Weg B / Facebook Login for Business genutzt wird)* **Permission `pages_show_list` – Use Case Explanation (Copy-Paste):**
-```text
-We use pages_show_list during the Facebook Login for Business OAuth callback (GET /me/accounts?fields=id,name,instagram_business_account{id,username,name,followers_count}) solely to identify which Instagram Business or Creator account is linked to the creator's Facebook Page so we can connect that Instagram account to their UGC VZ profile.
+We use `instagram_manage_insights` solely to read official post-level performance metrics (views and shares via GET /{media-id}/insights?metric=views,shares, alongside public like_count and comments_count) for the creator's latest posts/Reels shown in /konto#social-verify and for Reels explicitly submitted to active Pay-per-View (CPM/TKP) brand campaigns on UGC VZ. This replaces manipulable screenshots with official Meta metrics for transparent reporting and capped payouts.
 ```
 
 **Reviewer Step-by-Step Instructions (Copy-Paste):**
 ```text
-1. Open https://ugc-vz.de/konto?oauth_preview=1#social-verify and sign in via 6-digit email login code (test creator email provided in the review credentials section).
-2. In the section "Kanäle verbinden & verifizieren" (#social-verify), click "Mit Instagram verbinden →".
-3. Authorize the requested read-only permissions with the provided Instagram Creator/Business test account.
-4. Observe the redirect back to https://ugc-vz.de/konto?oauth=instagram_ok#social-verify where the connected @username is displayed with the green badge "Verifiziert · Auto-View-Sync aktiv".
-5. When the creator submits one of their Instagram Reel URLs to a campaign in /konto, UGC VZ reads the Reel's official views and shares via /{media-id}/insights to update the campaign performance report.
+1. Open https://ugc-vz.de/konto?oauth_preview=1#social-verify and sign in with the test creator email and 6-digit login code provided in the review credentials.
+2. Scroll to "Kanäle verbinden & verifizieren" (#social-verify) and click "Mit Instagram verbinden →".
+3. Authorize `instagram_basic` and `instagram_manage_insights` via Meta Unified Login with the provided Instagram Creator/Business test account.
+4. Observe the redirect back to https://ugc-vz.de/konto?oauth=instagram_ok#social-verify, showing the verified Instagram profile card (avatar, username, bio, followers, media count) and "Deine letzten Instagram-Beiträge & Reels" with live views from /{media-id}/insights.
+5. Open https://ugc-vz.de/konto/kampagnen, select the internal test campaign, and submit a public Reel URL from the connected Instagram account to see official Reel views synced automatically via the Meta Graph API.
 ```
 
 ---

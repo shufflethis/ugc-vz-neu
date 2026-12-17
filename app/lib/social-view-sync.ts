@@ -765,7 +765,8 @@ export async function syncActiveCampaignSubmissionViews(
         } else {
           const scope = (row.oauth_scope || '').toLowerCase();
           const useFacebookBusiness =
-            scope.startsWith('facebook_business:')
+            scope.startsWith('unified:')
+            || scope.startsWith('facebook_business:')
             || scope.includes('instagram_manage_insights')
             || (isInstagramFacebookBusinessLogin() && Boolean(row.provider_account_id));
           result = await fetchInstagramMediaMetrics(shortcode, accessToken, fetchFn, {

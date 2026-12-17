@@ -7,10 +7,13 @@ import {
   buildInstagramAuthorizeUrl,
   decryptSocialToken,
   encryptSocialToken,
+  fetchInstagramRecentMedia,
   fetchTikTokRecentVideos,
   fetchTikTokUserProfile,
+  loadCreatorInstagramShowcase,
   loadCreatorTikTokShowcase,
   resolveOAuthCallbackState,
+  resolveUnifiedInstagramAccounts,
   signOAuthState,
   upsertVerifiedOAuthSocialAccount,
 } from '../app/lib/social-oauth';
@@ -139,6 +142,7 @@ async function main() {
   assert.equal(fbAuthUrl.searchParams.get('config_id'), '1015225364970318');
   assert.equal(fbAuthUrl.searchParams.get('response_type'), 'code');
   assert.equal(fbAuthUrl.searchParams.get('override_default_response_type'), 'true');
+  assert.equal(fbAuthUrl.searchParams.get('prompt'), 'login');
   assert.equal(fbAuthUrl.searchParams.get('scope'), null, 'Bei config_id darf kein scope-Parameter mitgesendet werden');
 
   // 2c. Bulletproof OAuth callback state resolution (cookie + cross-domain HMAC+session fallback + CSRF rejection)
@@ -842,8 +846,194 @@ async function main() {
   assert.equal(reviewSubRow.metrics_source, 'api');
   console.log('OK: Interne TikTok-Review-Testkampagne (exklusiv sichtbar, echtes View-Tracking, 0 EUR Auszahlung)');
 
+  // 8. Meta Unified Login (/me/assigned_instagram_accounts + /me/accounts fallback + Instagram Showcase + View Sync)
+  const unifiedMetaFetch: FetchLike = async (input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.includes('/v22.0/me?') && url.includes('fields=client_business_id')) {
+      return new Response(JSON.stringify({ id: 'sys-user-1', client_business_id: 'biz-99887766' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (url.includes('/v22.0/me/assigned_instagram_accounts')) {
+      // Simulate minimal id+username response on edge so hydration via /{ig-user-id} is verified too
+      return new Response(
+        JSON.stringify({
+          data: [{ id: '17841499999999999', username: 'gorden_ig_creator' }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.includes('/v22.0/17841499999999999?')) {
+      return new Response(
+        JSON.stringify({
+          id: '17841499999999999',
+          username: 'gorden_ig_creator',
+          name: 'Gorden IG',
+          followers_count: 8420,
+          media_count: 63,
+          profile_picture_url: 'https://scontent.cdninstagram.com/avatar.jpg',
+          biography: 'UGC Reels & Creator DACH',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.includes('/v22.0/17841499999999999/media')) {
+      return new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: '18000000000000001',
+              caption: 'Mein neues UGC Reel',
+              media_type: 'VIDEO',
+              media_product_type: 'REELS',
+              thumbnail_url: 'https://scontent.cdninstagram.com/reel-thumb-1.jpg',
+              permalink: 'https://www.instagram.com/reel/UnifiedReel01/',
+              timestamp: '2026-12-10T12:00:00+0000',
+              like_count: 340,
+              comments_count: 28,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.includes('/v22.0/18000000000000001/insights')) {
+      return new Response(
+        JSON.stringify({
+          data: [
+            { name: 'views', values: [{ value: 19450 }] },
+            { name: 'shares', values: [{ value: 87 }] },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('unexpected', { status: 404 });
+  };
+
+  const unifiedResolved = await resolveUnifiedInstagramAccounts('ig-unified-sys-token', {
+    graphVersion: 'v22.0',
+    fetchFn: unifiedMetaFetch,
+  });
+  assert.equal(unifiedResolved.ok, true);
+  if (unifiedResolved.ok) {
+    assert.equal(unifiedResolved.mode, 'unified');
+    assert.equal(unifiedResolved.clientBusinessId, 'biz-99887766');
+    assert.equal(unifiedResolved.account.igUserId, '17841499999999999');
+    assert.equal(unifiedResolved.account.username, 'gorden_ig_creator');
+    assert.equal(unifiedResolved.account.followerCount, 8420);
+    assert.equal(unifiedResolved.account.mediaCount, 63);
+    assert.equal(unifiedResolved.account.bio, 'UGC Reels & Creator DACH');
+  }
+
+  // Fallback to legacy /me/accounts when /me/assigned_instagram_accounts is empty
+  const legacyFallbackResolved = await resolveUnifiedInstagramAccounts('ig-legacy-token', {
+    graphVersion: 'v22.0',
+    fetchFn: async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/me/assigned_instagram_accounts')) {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      if (url.includes('/me/accounts')) {
+        return new Response(
+          JSON.stringify({
+            data: [{ id: 'page-1', instagram_business_account: { id: '17841488888888888', username: 'legacy_ig', followers_count: 1500 } }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    },
+  });
+  assert.equal(legacyFallbackResolved.ok, true);
+  if (legacyFallbackResolved.ok) {
+    assert.equal(legacyFallbackResolved.mode, 'facebook_business');
+    assert.equal(legacyFallbackResolved.account.igUserId, '17841488888888888');
+  }
+
+  const igMediaRes = await fetchInstagramRecentMedia('17841499999999999', 'ig-unified-sys-token', {
+    maxCount: 5,
+    mode: 'unified',
+    graphVersion: 'v22.0',
+    fetchFn: unifiedMetaFetch,
+  });
+  assert.equal(igMediaRes.ok, true);
+  if (igMediaRes.ok) {
+    assert.equal(igMediaRes.media.length, 1);
+    assert.equal(igMediaRes.media[0].views, 19450);
+    assert.equal(igMediaRes.media[0].shares, 87);
+    assert.equal(igMediaRes.media[0].thumbnailUrl, 'https://scontent.cdninstagram.com/reel-thumb-1.jpg');
+  }
+
+  // Persist Unified Login IG connection, verify loadCreatorInstagramShowcase live + cache fallback + view-sync on internal review campaign
+  await upsertVerifiedOAuthSocialAccount(sql, {
+    creatorId: showcaseCreatorId,
+    platform: 'instagram',
+    handle: 'gorden_ig_creator',
+    url: 'https://www.instagram.com/gorden_ig_creator/',
+    providerAccountId: '17841499999999999',
+    followers: 8420,
+    scope: 'unified:instagram_basic,instagram_manage_insights',
+    accessToken: 'ig-unified-sys-token',
+    expiresInSeconds: null,
+    profileMeta: unifiedResolved.ok && igMediaRes.ok
+      ? { profile: unifiedResolved.account, media: igMediaRes.media, clientBusinessId: unifiedResolved.clientBusinessId }
+      : null,
+  });
+
+  const liveIgShowcase = await loadCreatorInstagramShowcase(sql, showcaseCreatorId, {
+    graphVersion: 'v22.0',
+    fetchFn: unifiedMetaFetch,
+  });
+  assert.ok(liveIgShowcase);
+  assert.equal(liveIgShowcase.source, 'live');
+  assert.equal(liveIgShowcase.profile.loginMode, 'unified');
+  assert.equal(liveIgShowcase.profile.clientBusinessId, 'biz-99887766');
+  assert.equal(liveIgShowcase.media[0].views, 19450);
+
+  const cachedIgShowcase = await loadCreatorInstagramShowcase(sql, showcaseCreatorId, {
+    graphVersion: 'v22.0',
+    fetchFn: async () => new Response('meta down', { status: 503 }),
+  });
+  assert.ok(cachedIgShowcase);
+  assert.equal(cachedIgShowcase.source, 'cached');
+  assert.equal(cachedIgShowcase.profile.username, 'gorden_ig_creator');
+  assert.equal(cachedIgShowcase.media[0].views, 19450);
+
+  // Sync an Instagram Reel on the internal review campaign -> real views tracked, spend stays 0 EUR
+  const reviewIgSubId = crypto.randomUUID();
+  await insertSub(
+    reviewIgSubId,
+    'instagram',
+    'https://www.instagram.com/reel/UnifiedReel01/',
+    0,
+    internalFirst.id,
+    ownerAppRow.id,
+    showcaseCreatorId,
+  );
+  const reviewIgSync = await syncActiveCampaignSubmissionViews(sql, {
+    campaignId: internalFirst.id,
+    limit: 10,
+    fetchFn: async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('graph.facebook.com')) return unifiedMetaFetch(input, init);
+      return mockFetch(input, init);
+    },
+  });
+  assert.equal(reviewIgSync.updated >= 1, true);
+  const [reviewIgSubRow] = (await sql.query(
+    `SELECT views, shares, spend_eur_cents, metrics_source FROM brand_campaign_submissions WHERE id = $1`,
+    [reviewIgSubId],
+  )) as Array<{ views: number; shares: number; spend_eur_cents: number; metrics_source: string }>;
+  assert.equal(Number(reviewIgSubRow.views), 19450, 'Unified Login IG-Views muessen synchronisiert werden');
+  assert.equal(Number(reviewIgSubRow.shares), 87);
+  assert.equal(Number(reviewIgSubRow.spend_eur_cents), 0, 'Interne Review-Testkampagne bleibt bei 0 EUR Auszahlung');
+  assert.equal(reviewIgSubRow.metrics_source, 'api');
+  console.log('OK: Meta Unified Login (/me/assigned_instagram_accounts, Fallback, Showcase, Insights-Views)');
+
   await db.close();
-  console.log('OK: Alle View-Sync & TikTok-Review Tests bestanden.');
+  console.log('OK: Alle View-Sync, TikTok-Review & Meta-Unified-Login Tests bestanden.');
 }
 
 main().catch((err) => {

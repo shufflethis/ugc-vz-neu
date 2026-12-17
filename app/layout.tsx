@@ -14,6 +14,10 @@ import { getActivePromo } from './lib/platform-pricing';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
+const fbDomainVerification = (
+  process.env.FACEBOOK_DOMAIN_VERIFICATION || '6ph84xad5h7jz8aunru7ey7736mpfd'
+).trim();
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://ugc-vz.de"),
   title: {
@@ -71,11 +75,14 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: {
-  children: React.ReactNode
+  children: React.ReactNode;
 }) {
   return (
     <html lang="de" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <head>
+        {fbDomainVerification && (
+          <meta name="facebook-domain-verification" content={fbDomainVerification} />
+        )}
         {/* Optional Dark Mode (Light Mode remains default) + Locale lang sync before first paint */}
         <script
           dangerouslySetInnerHTML={{

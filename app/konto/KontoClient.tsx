@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Check, LogOut, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import type { CreatorProfileView } from '../lib/creator-profile';
 import type { CreatorSocialConnection } from '../lib/brand-workspace';
-import type { SocialOAuthAvailability, TikTokShowcaseData } from '../lib/social-oauth';
+import type { InstagramShowcaseData, SocialOAuthAvailability, TikTokShowcaseData } from '../lib/social-oauth';
 import type { CreatorAiProfileRecord } from '../lib/creator-social-analyzer';
 import SocialVerifySection from './SocialVerifySection';
 import AiProfileReviewCard from './AiProfileReviewCard';
@@ -30,6 +30,7 @@ export default function KontoClient({
   aiProfile = null,
   socialConnections = [],
   tiktokShowcase = null,
+  instagramShowcase = null,
   oauthEnabled = { tiktok: false, instagram: false },
   oauthPreviewMode = false,
   oauthStatus,
@@ -43,6 +44,7 @@ export default function KontoClient({
   aiProfile?: CreatorAiProfileRecord | null;
   socialConnections?: CreatorSocialConnection[];
   tiktokShowcase?: TikTokShowcaseData | null;
+  instagramShowcase?: InstagramShowcaseData | null;
   oauthEnabled?: SocialOAuthAvailability;
   oauthPreviewMode?: boolean;
   oauthStatus?: string;
@@ -60,6 +62,7 @@ export default function KontoClient({
           aiProfile={aiProfile}
           socialConnections={socialConnections}
           tiktokShowcase={tiktokShowcase}
+          instagramShowcase={instagramShowcase}
           oauthEnabled={oauthEnabled}
           oauthPreviewMode={oauthPreviewMode}
           oauthStatus={oauthStatus}
@@ -389,6 +392,7 @@ function EditView({
   aiProfile,
   socialConnections,
   tiktokShowcase,
+  instagramShowcase,
   oauthEnabled,
   oauthPreviewMode,
   oauthStatus,
@@ -399,6 +403,7 @@ function EditView({
   aiProfile: CreatorAiProfileRecord | null;
   socialConnections: CreatorSocialConnection[];
   tiktokShowcase: TikTokShowcaseData | null;
+  instagramShowcase: InstagramShowcaseData | null;
   oauthEnabled: SocialOAuthAvailability;
   oauthPreviewMode: boolean;
   oauthStatus?: string;
@@ -529,6 +534,7 @@ function EditView({
         <SocialVerifySection
           initialAccounts={socialConnections}
           initialTikTokShowcase={tiktokShowcase}
+          initialInstagramShowcase={instagramShowcase}
           oauthEnabled={oauthEnabled}
           oauthPreviewMode={oauthPreviewMode}
           oauthStatus={oauthStatus}
