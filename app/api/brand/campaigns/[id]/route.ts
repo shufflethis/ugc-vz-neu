@@ -5,6 +5,8 @@ import {
   cleanMultiline,
   cleanText,
   getBrandCampaignDetail,
+  parseCountingEndsAt,
+  parseMaxPayoutPerCreatorCents,
   toPositiveIntOrNull,
 } from '@/app/lib/brand-workspace';
 
@@ -38,12 +40,28 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
   const sql = getDatabase();
   const publicId = cleanText(params.id, 30);
-  const [existing] = (await sql.query(
-    `SELECT id, title, description, visibility, status, deliverables, usage_rights, deadline,
-            total_budget_eur, tkp_eur_cents, requires_product_choice, product_choice_prompt, discount_code
-     FROM brand_campaigns WHERE brand_id = $1 AND public_id = $2 LIMIT 1`,
-    [brandId, publicId],
-  )) as unknown as Array<any>;
+  let existing: any;
+  let hasCapCutoffColumns = true;
+  try {
+    const [row] = (await sql.query(
+      `SELECT id, title, description, visibility, status, deliverables, usage_rights, deadline,
+              total_budget_eur, tkp_eur_cents, max_payout_per_creator_cents, counting_ends_at,
+              requires_product_choice, product_choice_prompt, discount_code
+       FROM brand_campaigns WHERE brand_id = $1 AND public_id = $2 LIMIT 1`,
+      [brandId, publicId],
+    )) as unknown as Array<any>;
+    existing = row;
+  } catch (err: any) {
+    if (err?.code !== '42703') throw err;
+    hasCapCutoffColumns = false;
+    const [row] = (await sql.query(
+      `SELECT id, title, description, visibility, status, deliverables, usage_rights, deadline,
+              total_budget_eur, tkp_eur_cents, requires_product_choice, product_choice_prompt, discount_code
+       FROM brand_campaigns WHERE brand_id = $1 AND public_id = $2 LIMIT 1`,
+      [brandId, publicId],
+    )) as unknown as Array<any>;
+    existing = row;
+  }
   if (!existing) return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
 
   const nextStatus = ['draft', 'active', 'paused', 'completed'].includes(String(body.status))
@@ -63,6 +81,16 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   const nextTkp = body.tkpEurCents !== undefined
     ? toPositiveIntOrNull(body.tkpEurCents, 50_000)
     : existing.tkp_eur_cents;
+  const nextMaxCreatorCap =
+    body.maxPayoutPerCreatorCents !== undefined || body.maxPayoutPerCreatorEur !== undefined
+      ? parseMaxPayoutPerCreatorCents({
+          maxPayoutPerCreatorCents: body.maxPayoutPerCreatorCents,
+          maxPayoutPerCreatorEur: body.maxPayoutPerCreatorEur,
+        })
+      : (existing.max_payout_per_creator_cents ?? null);
+  const nextCountingEndsAt = body.countingEndsAt !== undefined
+    ? parseCountingEndsAt(body.countingEndsAt)
+    : (existing.counting_ends_at ? new Date(existing.counting_ends_at).toISOString() : null);
   const nextReqProduct = body.requiresProductChoice !== undefined
     ? Boolean(body.requiresProductChoice)
     : Boolean(existing.requires_product_choice);
@@ -73,29 +101,58 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     ? cleanText(body.discountCode, 160)
     : String(existing.discount_code || '');
 
-  await sql.query(
-    `UPDATE brand_campaigns
-     SET title = $2, description = $3, visibility = $4, status = $5,
-         deliverables = $6, usage_rights = $7, deadline = $8, total_budget_eur = $9,
-         tkp_eur_cents = $10, requires_product_choice = $11, product_choice_prompt = $12,
-         discount_code = $13, updated_at = now()
-     WHERE id = $1`,
-    [
-      existing.id,
-      nextTitle,
-      nextDescription,
-      nextVisibility,
-      nextStatus,
-      nextDeliverables,
-      nextRights,
-      nextDeadline,
-      nextBudget,
-      nextTkp,
-      nextReqProduct,
-      nextProductPrompt,
-      nextDiscountCode,
-    ],
-  );
+  if (hasCapCutoffColumns) {
+    await sql.query(
+      `UPDATE brand_campaigns
+       SET title = $2, description = $3, visibility = $4, status = $5,
+           deliverables = $6, usage_rights = $7, deadline = $8, total_budget_eur = $9,
+           tkp_eur_cents = $10, max_payout_per_creator_cents = $11, counting_ends_at = $12::timestamptz,
+           requires_product_choice = $13, product_choice_prompt = $14,
+           discount_code = $15, updated_at = now()
+       WHERE id = $1`,
+      [
+        existing.id,
+        nextTitle,
+        nextDescription,
+        nextVisibility,
+        nextStatus,
+        nextDeliverables,
+        nextRights,
+        nextDeadline,
+        nextBudget,
+        nextTkp,
+        nextMaxCreatorCap,
+        nextCountingEndsAt,
+        nextReqProduct,
+        nextProductPrompt,
+        nextDiscountCode,
+      ],
+    );
+  } else {
+    await sql.query(
+      `UPDATE brand_campaigns
+       SET title = $2, description = $3, visibility = $4, status = $5,
+           deliverables = $6, usage_rights = $7, deadline = $8, total_budget_eur = $9,
+           tkp_eur_cents = $10, requires_product_choice = $11, product_choice_prompt = $12,
+           discount_code = $13, updated_at = now()
+       WHERE id = $1`,
+      [
+        existing.id,
+        nextTitle,
+        nextDescription,
+        nextVisibility,
+        nextStatus,
+        nextDeliverables,
+        nextRights,
+        nextDeadline,
+        nextBudget,
+        nextTkp,
+        nextReqProduct,
+        nextProductPrompt,
+        nextDiscountCode,
+      ],
+    );
+  }
 
   const detail = await getBrandCampaignDetail(sql, brandId, publicId);
   return NextResponse.json({ success: true, ...detail });

@@ -230,6 +230,11 @@ export default function SocialVerifySection({
                         {acc.handle || acc.canonicalHandle || acc.url}
                         <ExternalLink className="h-3.5 w-3.5 text-[#5C6470]" aria-hidden="true" />
                       </a>
+                      {typeof acc.followers === 'number' && acc.followers >= 0 && (
+                        <span className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5 font-mono text-xs font-semibold text-[#202124]">
+                          {acc.followers.toLocaleString('de-DE')} Follower
+                        </span>
+                      )}
                       {isVerified ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF7EF] px-2.5 py-0.5 text-xs font-semibold text-[#157347]">
                           <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />

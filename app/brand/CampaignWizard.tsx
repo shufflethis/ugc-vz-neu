@@ -188,6 +188,8 @@ export default function CampaignWizard({
   const [budgetPerVideoEur, setBudgetPerVideoEur] = useState('');
   const [tkpEur, setTkpEur] = useState('2.00');
   const [totalBudgetEur, setTotalBudgetEur] = useState('500');
+  const [maxPayoutPerCreatorEur, setMaxPayoutPerCreatorEur] = useState('');
+  const [countingEndsAt, setCountingEndsAt] = useState('');
   const [requiresProductChoice, setRequiresProductChoice] = useState(false);
   const [productChoicePrompt, setProductChoicePrompt] = useState('');
   const [discountCode, setDiscountCode] = useState('');
@@ -658,6 +660,8 @@ export default function CampaignWizard({
           budgetPerVideoEur: budgetPerVideoEur ? Number(budgetPerVideoEur) : null,
           totalBudgetEur: totalBudgetEur ? Number(totalBudgetEur) : null,
           tkpEurCents: tkpCents,
+          maxPayoutPerCreatorEur: maxPayoutPerCreatorEur ? Number(maxPayoutPerCreatorEur.replace(',', '.')) : null,
+          countingEndsAt: countingEndsAt.trim() || null,
           affiliateEnabled: compensationModel === 'affiliate' || affiliateEnabled,
           affiliateType,
           affiliateRateBps:
@@ -1204,6 +1208,45 @@ export default function CampaignWizard({
                 </div>
               </div>
             </div>
+
+            {(compensationModel === 'tkp' || compensationModel === 'hybrid') && (
+              <div className="grid gap-3 rounded-xl border border-[#06458F]/20 bg-[#F5F7FA] p-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="wiz-creator-cap" className={labelClass}>
+                    Max. Auszahlung pro Creator (€, optional)
+                  </label>
+                  <input
+                    id="wiz-creator-cap"
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step="1"
+                    value={maxPayoutPerCreatorEur}
+                    onChange={(e) => setMaxPayoutPerCreatorEur(e.target.value)}
+                    placeholder="z. B. 500"
+                    className={fieldClass}
+                  />
+                  <p className="mt-1 text-[11px] text-[#5C6470]">
+                    Harter Deckel pro Creator über alle Clips dieser Kampagne hinweg (z. B. 500 € = max. 250.000 Views bei 2 € TKP).
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="wiz-counting-end" className={labelClass}>
+                    Zählende / Stichtag (optional)
+                  </label>
+                  <input
+                    id="wiz-counting-end"
+                    type="date"
+                    value={countingEndsAt}
+                    onChange={(e) => setCountingEndsAt(e.target.value)}
+                    className={fieldClass}
+                  />
+                  <p className="mt-1 text-[11px] text-[#5C6470]">
+                    Views zählen inkl. diesem Tag bis 23:59 Uhr (MEZ/MESZ). Danach friert der View-Sync automatisch ein.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {compensationModel === 'retainer' && (
               <div className="grid gap-3 rounded-xl border border-[#06458F]/20 bg-[#F5F7FA] p-4 sm:grid-cols-3">

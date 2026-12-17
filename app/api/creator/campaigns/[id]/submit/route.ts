@@ -37,25 +37,65 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   }
 
   const sql = getDatabase();
-  const [app] = (await sql.query(
-    `SELECT a.id, a.campaign_id, a.status, a.proposed_fee_eur,
-            c.public_id, c.title AS campaign_title, c.compensation_model, c.tkp_eur_cents, c.budget_per_video_eur,
-            b.email AS brand_email, b.contact_name AS brand_contact_name,
-            COALESCE(NULLIF(p.display_name, ''), 'Creator') AS creator_name
-     FROM brand_campaign_applications a
-     JOIN brand_campaigns c ON c.id = a.campaign_id
-     JOIN brand_accounts b ON b.id = c.brand_id
-     JOIN creator_profiles p ON p.id = a.creator_id
-     WHERE c.public_id = $1 AND a.creator_id = $2
-     LIMIT 1`,
-    [cleanText(params.id, 30), creatorId],
-  )) as unknown as Array<any>;
+  let app: any;
+  try {
+    const [row] = (await sql.query(
+      `SELECT a.id, a.campaign_id, a.status, a.proposed_fee_eur,
+              c.public_id, c.title AS campaign_title, c.compensation_model, c.tkp_eur_cents,
+              c.budget_per_video_eur, c.total_budget_eur,
+              c.max_payout_per_creator_cents, c.counting_ends_at,
+              b.email AS brand_email, b.contact_name AS brand_contact_name,
+              COALESCE(NULLIF(p.display_name, ''), 'Creator') AS creator_name
+       FROM brand_campaign_applications a
+       JOIN brand_campaigns c ON c.id = a.campaign_id
+       JOIN brand_accounts b ON b.id = c.brand_id
+       JOIN creator_profiles p ON p.id = a.creator_id
+       WHERE c.public_id = $1 AND a.creator_id = $2
+       LIMIT 1`,
+      [cleanText(params.id, 30), creatorId],
+    )) as unknown as Array<any>;
+    app = row;
+  } catch (err: any) {
+    if (err?.code !== '42703') throw err;
+    const [row] = (await sql.query(
+      `SELECT a.id, a.campaign_id, a.status, a.proposed_fee_eur,
+              c.public_id, c.title AS campaign_title, c.compensation_model, c.tkp_eur_cents,
+              c.budget_per_video_eur, c.total_budget_eur,
+              b.email AS brand_email, b.contact_name AS brand_contact_name,
+              COALESCE(NULLIF(p.display_name, ''), 'Creator') AS creator_name
+       FROM brand_campaign_applications a
+       JOIN brand_campaigns c ON c.id = a.campaign_id
+       JOIN brand_accounts b ON b.id = c.brand_id
+       JOIN creator_profiles p ON p.id = a.creator_id
+       WHERE c.public_id = $1 AND a.creator_id = $2
+       LIMIT 1`,
+      [cleanText(params.id, 30), creatorId],
+    )) as unknown as Array<any>;
+    app = row;
+  }
 
   if (!app || !['selected', 'delivered', 'approved'].includes(String(app.status))) {
     return NextResponse.json(
       { success: false, error: 'Content kann eingereicht werden, sobald dich die Brand für diese Kampagne ausgewählt hat.' },
       { status: 403 },
     );
+  }
+
+  if (app.counting_ends_at) {
+    const cutoffMs = Date.parse(String(app.counting_ends_at));
+    if (Number.isFinite(cutoffMs) && Date.now() > cutoffMs) {
+      const formattedCutoff = new Intl.DateTimeFormat('de-DE', {
+        timeZone: 'Europe/Berlin',
+        dateStyle: 'medium',
+      }).format(new Date(cutoffMs));
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Der Zählzeitraum dieser Kampagne ist am ${formattedCutoff} abgelaufen. Neue Einreichungen sind nicht mehr möglich.`,
+        },
+        { status: 400 },
+      );
+    }
   }
 
   if (body.authenticityConfirmed !== true) {
@@ -90,14 +130,37 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   const comments = toPositiveIntOrNull(body.comments, 10_000_000) ?? 0;
   const shares = toPositiveIntOrNull(body.shares, 50_000_000) ?? 0;
   const tkpCents = app.tkp_eur_cents === null ? 0 : Number(app.tkp_eur_cents);
-  const spendCents =
+  let spendCents =
     app.compensation_model === 'tkp' && tkpCents > 0
-      ? Math.round((views / 1000) * tkpCents)
+      ? Math.floor((views * tkpCents) / 1000)
       : app.proposed_fee_eur
         ? Number(app.proposed_fee_eur) * 100
         : app.budget_per_video_eur
           ? Number(app.budget_per_video_eur) * 100
           : 0;
+
+  if (app.compensation_model === 'tkp' && tkpCents > 0 && spendCents > 0) {
+    if (app.total_budget_eur !== null && app.total_budget_eur !== undefined) {
+      const capCents = Math.round(Number(app.total_budget_eur) * 100);
+      const [other] = (await sql.query(
+        `SELECT COALESCE(SUM(spend_eur_cents), 0)::bigint AS other_spend
+         FROM brand_campaign_submissions
+         WHERE campaign_id = $1 AND status <> 'rejected'`,
+        [app.campaign_id],
+      )) as unknown as Array<{ other_spend: string | number }>;
+      spendCents = Math.min(spendCents, Math.max(0, capCents - Number(other?.other_spend || 0)));
+    }
+    if (app.max_payout_per_creator_cents != null && Number(app.max_payout_per_creator_cents) > 0) {
+      const creatorCapCents = Math.round(Number(app.max_payout_per_creator_cents));
+      const [creatorOther] = (await sql.query(
+        `SELECT COALESCE(SUM(spend_eur_cents), 0)::bigint AS other_spend
+         FROM brand_campaign_submissions
+         WHERE campaign_id = $1 AND creator_id = $2 AND status <> 'rejected'`,
+        [app.campaign_id, creatorId],
+      )) as unknown as Array<{ other_spend: string | number }>;
+      spendCents = Math.min(spendCents, Math.max(0, creatorCapCents - Number(creatorOther?.other_spend || 0)));
+    }
+  }
 
   let created: any;
   try {

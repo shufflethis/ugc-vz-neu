@@ -14,10 +14,17 @@ import {
 import {
   extractInstagramShortcode,
   extractTikTokVideoId,
+  extractYouTubeChannelIdFromUrl,
   extractYouTubeVideoId,
   syncActiveCampaignSubmissionViews,
   type FetchLike,
 } from '../app/lib/social-view-sync';
+import {
+  computeCampaignReport,
+  parseCountingEndsAt,
+  parseMaxPayoutPerCreatorCents,
+} from '../app/lib/brand-workspace';
+import { ensureBrandWallet, reserveCampaignBudget } from '../app/lib/payments-ledger';
 
 process.env.SOCIAL_TOKEN_ENCRYPTION_KEY = 'test-social-token-encryption-key-0123456789abcdef';
 process.env.CREATOR_SESSION_SECRET = 'test-creator-session-secret-0123456789abcdef';
@@ -48,7 +55,13 @@ async function runMigrations(db: PGlite) {
       try {
         await db.exec(stmt);
       } catch (err) {
-        if (file.startsWith('025_') || file.startsWith('017_') || file.startsWith('018_') || file.startsWith('019_')) {
+        if (
+          file.startsWith('025_')
+          || file.startsWith('017_')
+          || file.startsWith('018_')
+          || file.startsWith('019_')
+          || file.startsWith('031_')
+        ) {
           throw err;
         }
       }
@@ -57,11 +70,23 @@ async function runMigrations(db: PGlite) {
 }
 
 async function main() {
-  // 1. URL Parsers
+  // 1. URL & Date/Cap Parsers
   assert.equal(extractYouTubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5s'), 'dQw4w9WgXcQ');
   assert.equal(extractYouTubeVideoId('https://youtu.be/AbCdEf12345?si=abc'), 'AbCdEf12345');
   assert.equal(extractYouTubeVideoId('https://www.youtube.com/shorts/XyZ98765432'), 'XyZ98765432');
   assert.equal(extractYouTubeVideoId('https://example.com/shorts/XyZ98765432'), null);
+  assert.equal(
+    extractYouTubeChannelIdFromUrl('https://www.youtube.com/channel/UCLeaTestChannel001'),
+    'UCLeaTestChannel001',
+  );
+
+  assert.equal(parseCountingEndsAt('20.01.2027'), '2027-01-20T22:59:59.000Z', 'Winter CET (+01:00) Tagesende');
+  assert.equal(parseCountingEndsAt('2027-01-20'), '2027-01-20T22:59:59.000Z');
+  assert.equal(parseCountingEndsAt('20.07.2027'), '2027-07-20T21:59:59.000Z', 'Sommer CEST (+02:00) Tagesende');
+  assert.equal(parseCountingEndsAt(''), null);
+  assert.equal(parseMaxPayoutPerCreatorCents({ maxPayoutPerCreatorEur: '500' }), 50_000);
+  assert.equal(parseMaxPayoutPerCreatorCents({ maxPayoutPerCreatorCents: 50_000 }), 50_000);
+  assert.equal(parseMaxPayoutPerCreatorCents({ maxPayoutPerCreatorEur: 0 }), null);
 
   assert.equal(extractTikTokVideoId('https://www.tiktok.com/@creator_de/video/7412345678901234567?is_from_webapp=1'), '7412345678901234567');
   assert.equal(extractTikTokVideoId('https://www.tiktok.com/@creator_de/photo/7412345678901234568'), '7412345678901234568');
@@ -73,7 +98,7 @@ async function main() {
   assert.equal(extractInstagramShortcode('https://www.instagram.com/p/Post999Code/'), 'Post999Code');
   assert.equal(extractInstagramShortcode('https://www.instagram.com/creator_de/reel/UserReel42/'), 'UserReel42');
   assert.equal(extractInstagramShortcode('https://www.instagram.com/creator_de/'), null);
-  console.log('OK: URL-Parser fuer YouTube, TikTok und Instagram');
+  console.log('OK: URL-, Datum- & Cap-Parser fuer YouTube, TikTok und Instagram');
 
   // 2. AES-256-GCM Token Encryption
   const rawToken = 'act.super-secret-oauth-token-1234567890';
@@ -125,7 +150,7 @@ async function main() {
   );
   console.log('OK: Meta Unified Login (Facebook Login for Business) Authorize-URL & State-Fallback');
 
-  // 3. PGlite DB Integration (Migrations 001..025 + Public View Safety + Official View Sync)
+  // 3. PGlite DB Integration (Migrations 001..031 + Public View Safety + Official View Sync)
   const db = new PGlite();
   await runMigrations(db);
   const sql = createPgliteAdapter(db);
@@ -171,7 +196,7 @@ async function main() {
     [appId, campaignId, creatorId],
   );
 
-  // Store encrypted TikTok & Instagram OAuth tokens via upsertVerifiedOAuthSocialAccount
+  // Store encrypted TikTok & Instagram OAuth tokens + verified YouTube bio-code channel (without provider_account_id yet)
   await upsertVerifiedOAuthSocialAccount(sql, {
     creatorId,
     platform: 'tiktok',
@@ -195,10 +220,16 @@ async function main() {
     accessToken: 'fb-long-lived-user-token-abc',
     expiresInSeconds: 5184000,
   });
+  await sql.query(
+    `INSERT INTO creator_social_accounts (
+       creator_id, platform, handle, canonical_handle, url, verification_method, verified_at
+     ) VALUES ($1, 'youtube', '@leatest', 'leatest', 'https://www.youtube.com/@leatest', 'bio_code', now())`,
+    [creatorId],
+  );
 
   // Verify DB stores ciphertext, not plaintext
   const storedAccounts = (await sql.query(
-    `SELECT platform, oauth_access_token_enc FROM creator_social_accounts WHERE creator_id = $1`,
+    `SELECT platform, oauth_access_token_enc FROM creator_social_accounts WHERE creator_id = $1 AND oauth_access_token_enc IS NOT NULL`,
     [creatorId],
   )) as Array<{ platform: string; oauth_access_token_enc: string }>;
   assert.equal(storedAccounts.length, 2);
@@ -207,45 +238,80 @@ async function main() {
     assert.ok(!acc.oauth_access_token_enc.includes('token-'), 'Klartext darf nicht in der DB stehen');
   }
 
-  // Insert 5 submissions:
-  // 1) YouTube Shorts (12,000 views -> 60 EUR = 6000 cents)
-  // 2) TikTok Video (10,000 views -> raw 50 EUR, capped by 100 EUR campaign cap to 40 EUR = 4000 cents!)
-  // 3) Instagram Reel (4,500 views -> raw 22.50 EUR, capped at 0 cents since 100 EUR cap is full, views still tracked!)
-  // 4) TikTok Deleted Video (missing in video/query -> rejected, spend=0, post_deleted_at set)
-  // 5) YouTube Private/Deleted Video (empty items -> rejected, spend=0, post_deleted_at set)
+  // Insert 6 submissions:
+  // 1) YouTube Shorts owned by @leatest (12,000 views -> 60 EUR = 6000 cents)
+  // 2) YouTube Shorts owned by STRANGER channel (500,000 views -> MUST be blocked with youtube_channel_mismatch, 0 cents!)
+  // 3) TikTok Video (10,000 views -> raw 50 EUR, capped by 100 EUR campaign cap to 40 EUR = 4000 cents!)
+  // 4) Instagram Reel (4,500 views -> raw 22.50 EUR, capped at 0 cents since 100 EUR cap is full, views still tracked!)
+  // 5) TikTok Deleted Video (missing in video/query -> rejected, spend=0, post_deleted_at set)
+  // 6) YouTube Private/Deleted Video (empty items -> rejected, spend=0, post_deleted_at set)
   const subYtOk = crypto.randomUUID();
+  const subYtSpoof = crypto.randomUUID();
   const subTtOk = crypto.randomUUID();
   const subIgOk = crypto.randomUUID();
   const subTtDel = crypto.randomUUID();
   const subYtDel = crypto.randomUUID();
 
-  const insertSub = async (id: string, platform: string, url: string, minutesAgo: number) => {
+  const insertSub = async (
+    id: string,
+    platform: string,
+    url: string,
+    minutesAgo: number,
+    targetCampId: string = campaignId,
+    targetAppId: string = appId,
+    targetCreatorId: string = creatorId,
+  ) => {
     await sql.query(
       `INSERT INTO brand_campaign_submissions (
          id, campaign_id, application_id, creator_id, platform, content_url, status, created_at
        ) VALUES ($1, $2, $3, $4, $5, $6, 'approved', now() - ($7 || ' minutes')::interval)`,
-      [id, campaignId, appId, creatorId, platform, url, String(minutesAgo)],
+      [id, targetCampId, targetAppId, targetCreatorId, platform, url, String(minutesAgo)],
     );
   };
-  await insertSub(subYtOk, 'youtube', 'https://www.youtube.com/shorts/YtOkVideo01', 50);
+  await insertSub(subYtOk, 'youtube', 'https://www.youtube.com/shorts/YtOkVideo01', 60);
+  await insertSub(subYtSpoof, 'youtube', 'https://www.youtube.com/shorts/YtSpoof9999', 50);
   await insertSub(subTtOk, 'tiktok', 'https://www.tiktok.com/@leatest/video/7400000000000000001', 40);
   await insertSub(subIgOk, 'instagram', 'https://www.instagram.com/reel/IgReelOk99/', 30);
   await insertSub(subTtDel, 'tiktok', 'https://www.tiktok.com/@leatest/video/7400000000000000999', 20);
   await insertSub(subYtDel, 'youtube', 'https://www.youtube.com/watch?v=YtGone99999', 10);
 
+  let handleLookupCalls = 0;
   const mockFetch: FetchLike = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
 
-    // YouTube Data API v3
+    // YouTube Data API v3 channels?forHandle=
+    if (url.startsWith('https://www.googleapis.com/youtube/v3/channels')) {
+      handleLookupCalls += 1;
+      const parsed = new URL(url);
+      const handle = parsed.searchParams.get('forHandle');
+      if (handle === 'leatest') {
+        return new Response(JSON.stringify({ items: [{ id: 'UCLeaTestChannel001' }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }
+
+    // YouTube Data API v3 videos
     if (url.startsWith('https://www.googleapis.com/youtube/v3/videos')) {
       const parsed = new URL(url);
+      assert.ok(parsed.searchParams.get('part')?.includes('snippet'), 'YouTube API muss snippet fuer Channel-Check laden');
       const vid = parsed.searchParams.get('id');
       if (vid === 'YtOkVideo01') {
         return new Response(JSON.stringify({
           items: [{
             id: 'YtOkVideo01',
+            snippet: { channelId: 'UCLeaTestChannel001' },
             status: { privacyStatus: 'public' },
             statistics: { viewCount: '12000', likeCount: '640', commentCount: '42' },
+          }],
+        }), { status: 200 });
+      }
+      if (vid === 'YtSpoof9999') {
+        return new Response(JSON.stringify({
+          items: [{
+            id: 'YtSpoof9999',
+            snippet: { channelId: 'UCStrangerChannel99' },
+            status: { privacyStatus: 'public' },
+            statistics: { viewCount: '500000', likeCount: '25000', commentCount: '900' },
           }],
         }), { status: 200 });
       }
@@ -254,10 +320,11 @@ async function main() {
 
     // TikTok Display API v2 video/query
     if (url.startsWith('https://open.tiktokapis.com/v2/video/query/')) {
-      assert.equal((init?.headers as Record<string, string>)?.Authorization, 'Bearer tiktok-live-token-xyz');
+      const auth = (init?.headers as Record<string, string>)?.Authorization || '';
       const body = JSON.parse(String(init?.body || '{}')) as { filters?: { video_ids?: string[] } };
       const vid = body.filters?.video_ids?.[0];
       if (vid === '7400000000000000001') {
+        assert.equal(auth, 'Bearer tiktok-live-token-xyz');
         return new Response(JSON.stringify({
           data: {
             videos: [{
@@ -267,6 +334,22 @@ async function main() {
               comment_count: 55,
               share_count: 130,
             }],
+          },
+          error: { code: 'ok', message: '' },
+        }), { status: 200 });
+      }
+      if (vid === '7400000000000001001' || vid === '7400000000000001002') {
+        return new Response(JSON.stringify({
+          data: {
+            videos: [{ id: vid, view_count: 200_000, like_count: 8_000, comment_count: 300, share_count: 450 }],
+          },
+          error: { code: 'ok', message: '' },
+        }), { status: 200 });
+      }
+      if (vid === '7400000000000001003' || vid === '7400000000000001004') {
+        return new Response(JSON.stringify({
+          data: {
+            videos: [{ id: vid, view_count: 300_000, like_count: 12_000, comment_count: 500, share_count: 900 }],
           },
           error: { code: 'ok', message: '' },
         }), { status: 200 });
@@ -310,14 +393,24 @@ async function main() {
     youtubeApiKey: 'yt-test-api-key',
   });
 
-  assert.equal(summary.checked, 5);
+  assert.equal(summary.checked, 6);
   assert.equal(summary.updated, 3);
   assert.equal(summary.deletedMarked, 2);
   assert.equal(summary.skippedUnconfigured, 0);
-  assert.deepEqual(summary.errors, []);
+  assert.equal(summary.skippedCutoff, 0);
+  assert.equal(summary.errors.length, 1);
+  assert.equal(summary.errors[0].error, 'youtube_channel_mismatch');
+  assert.equal(handleLookupCalls, 1, 'Aufgeloeste YouTube-Channel-ID muss gecacht werden (nur 1 channels-Call fuer 2 Videos)');
+
+  // Verify cached provider_account_id on YouTube account
+  const [cachedYtAcc] = (await sql.query(
+    `SELECT provider_account_id FROM creator_social_accounts WHERE creator_id = $1 AND platform = 'youtube'`,
+    [creatorId],
+  )) as Array<{ provider_account_id: string | null }>;
+  assert.equal(cachedYtAcc.provider_account_id, 'UCLeaTestChannel001');
 
   const updatedSubs = (await sql.query(
-    `SELECT id, status, views, likes, comments, shares, spend_eur_cents, metrics_source, external_post_id, post_deleted_at, review_note
+    `SELECT id, status, views, likes, comments, shares, spend_eur_cents, metrics_source, external_post_id, post_deleted_at, review_note, last_sync_error
      FROM brand_campaign_submissions`,
   )) as Array<Record<string, unknown>>;
   const byId = new Map(updatedSubs.map((r) => [String(r.id), r]));
@@ -327,6 +420,11 @@ async function main() {
   assert.equal(ytOk.spend_eur_cents, 6000);
   assert.equal(ytOk.metrics_source, 'api');
   assert.equal(ytOk.external_post_id, 'YtOkVideo01');
+
+  const ytSpoof = byId.get(subYtSpoof)!;
+  assert.equal(ytSpoof.views, 0, 'Fremdes YouTube-Video darf niemals Views oder Spend gutgeschrieben bekommen');
+  assert.equal(ytSpoof.spend_eur_cents, 0);
+  assert.equal(ytSpoof.last_sync_error, 'youtube_channel_mismatch');
 
   const ttOk = byId.get(subTtOk)!;
   assert.equal(ttOk.views, 10000);
@@ -353,10 +451,158 @@ async function main() {
   const [snapCount] = (await sql.query(`SELECT count(*)::int AS cnt FROM brand_campaign_metric_snapshots`)) as Array<{ cnt: number }>;
   assert.equal(snapCount.cnt, 3, '3 aktive Beitraege muessen 3 Metric-Snapshots erzeugen');
 
-  // Verify graceful skip when creator has no OAuth token & YouTube key missing
+  // 4. Nebelkind Scenario: 1.500 EUR Budget (15 % Fee -> 1.275 EUR Creator-Pool), 2 EUR TKP, max. 500 EUR / Creator, Cutoff 20.01.2027
+  const nebelBrandId = crypto.randomUUID();
+  const nebelCampId = crypto.randomUUID();
+  await sql.query(
+    `INSERT INTO brand_accounts (id, email, contact_name, company_name)
+     VALUES ($1, 'pilot@nebelkind.de', 'Nebelkind Team', 'Nebelkind')`,
+    [nebelBrandId],
+  );
+  await ensureBrandWallet(sql as unknown as Parameters<typeof ensureBrandWallet>[0], nebelBrandId);
+  await sql.query(`UPDATE brand_wallets SET available_cents = 150000 WHERE brand_id = $1`, [nebelBrandId]);
+  await sql.query(
+    `INSERT INTO brand_campaigns (
+       id, public_id, brand_id, title, brand_display_name, compensation_model,
+       tkp_eur_cents, total_budget_eur, max_payout_per_creator_cents, counting_ends_at,
+       platforms, status
+     ) VALUES (
+       $1, 'CMP-AB12CD34', $2, 'Nebelkind Cap Testkampagne', 'Nebelkind', 'tkp',
+       200, 1500, 50000, $3::timestamptz, ARRAY['tiktok'], 'active'
+     )`,
+    [nebelCampId, nebelBrandId, parseCountingEndsAt('20.01.2027')],
+  );
+  await reserveCampaignBudget(sql as unknown as Parameters<typeof reserveCampaignBudget>[0], {
+    brandId: nebelBrandId,
+    campaignId: nebelCampId,
+    budgetCapCents: 150_000,
+    platformFeeBps: 1500, // -> creator_pool_cap_cents = 127_500 (1.275 EUR)
+  });
+
+  const nebelCreators = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  const nebelApps: string[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    await sql.query(
+      `INSERT INTO creator_profiles (id, public_id, display_name, status)
+       VALUES ($1, $2, $3, 'active')`,
+      [nebelCreators[i], `UGC-AB12CD340${i + 1}`, `Nebel Creator ${i + 1}`],
+    );
+    const appRowId = crypto.randomUUID();
+    nebelApps.push(appRowId);
+    await sql.query(
+      `INSERT INTO brand_campaign_applications (id, campaign_id, creator_id, status)
+       VALUES ($1, $2, $3, 'selected')`,
+      [appRowId, nebelCampId, nebelCreators[i]],
+    );
+    await upsertVerifiedOAuthSocialAccount(sql, {
+      creatorId: nebelCreators[i],
+      platform: 'tiktok',
+      handle: `@nebelc${i + 1}`,
+      url: `https://www.tiktok.com/@nebelc${i + 1}`,
+      providerAccountId: `tt-nebel-${i + 1}`,
+      followers: 20_000,
+      scope: 'user.info.basic,video.list',
+      accessToken: `tiktok-nebel-token-${i + 1}`,
+      expiresInSeconds: 7200,
+    });
+  }
+
+  // Creator 1 posts 2 clips (200k + 200k views -> raw 400 + 400 = 800 EUR -> capped at 500 EUR total!)
+  // Creator 2 posts 1 clip (300k views -> raw 600 EUR -> capped at 500 EUR!)
+  // Creator 3 posts 1 clip (300k views -> raw 600 EUR -> creator cap 500 EUR, pool remaining 275 EUR -> 275 EUR!)
+  const nSub1a = crypto.randomUUID();
+  const nSub1b = crypto.randomUUID();
+  const nSub2 = crypto.randomUUID();
+  const nSub3 = crypto.randomUUID();
+  await insertSub(nSub1a, 'tiktok', 'https://www.tiktok.com/@nebelc1/video/7400000000000001001', 40, nebelCampId, nebelApps[0], nebelCreators[0]);
+  await insertSub(nSub1b, 'tiktok', 'https://www.tiktok.com/@nebelc1/video/7400000000000001002', 30, nebelCampId, nebelApps[0], nebelCreators[0]);
+  await insertSub(nSub2, 'tiktok', 'https://www.tiktok.com/@nebelc2/video/7400000000000001003', 20, nebelCampId, nebelApps[1], nebelCreators[1]);
+  await insertSub(nSub3, 'tiktok', 'https://www.tiktok.com/@nebelc3/video/7400000000000001004', 10, nebelCampId, nebelApps[2], nebelCreators[2]);
+
+  const nebelBeforeCutoff = await syncActiveCampaignSubmissionViews(sql, {
+    campaignId: nebelCampId,
+    limit: 20,
+    fetchFn: mockFetch,
+    youtubeApiKey: 'yt-test-api-key',
+    now: new Date('2027-01-20T20:00:00.000Z'), // 21:00 MEZ am 20.01.2027 -> noch aktiv
+  });
+  assert.equal(nebelBeforeCutoff.checked, 4);
+  assert.equal(nebelBeforeCutoff.updated, 4);
+  assert.equal(nebelBeforeCutoff.skippedCutoff, 0);
+
+  const nebelSubs = (await sql.query(
+    `SELECT id, creator_id, views, spend_eur_cents FROM brand_campaign_submissions WHERE campaign_id = $1`,
+    [nebelCampId],
+  )) as Array<{ id: string; creator_id: string; views: number; spend_eur_cents: number }>;
+  const nebelById = new Map(nebelSubs.map((r) => [r.id, r]));
+
+  assert.equal(nebelById.get(nSub1a)!.spend_eur_cents, 40_000, 'Clip 1a: 200k Views @ 2 EUR = 400 EUR');
+  assert.equal(nebelById.get(nSub1b)!.spend_eur_cents, 10_000, 'Clip 1b: Creator-Cap 500 EUR laesst nur noch 100 EUR zu');
+  assert.equal(nebelById.get(nSub2)!.spend_eur_cents, 50_000, 'Creator 2: 300k Views -> gedeckelt bei 500 EUR');
+  assert.equal(nebelById.get(nSub3)!.spend_eur_cents, 27_500, 'Creator 3: Netto-Creator-Pool 1.275 EUR laesst exakt 275 EUR uebrig');
+
+  const nebelTotalSpend = nebelSubs.reduce((sum, r) => sum + Number(r.spend_eur_cents), 0);
+  assert.equal(nebelTotalSpend, 127_500, 'Gesamter Creator-Spend darf 1.275 EUR Netto-Pool nie ueberschreiten');
+
+  // Verify computeCampaignReport also honors maxPayoutPerCreatorCents
+  const nebelReport = computeCampaignReport(
+    nebelSubs.map((r, idx) => ({
+      id: r.id,
+      applicationId: 'app',
+      creatorPublicId: r.creator_id,
+      creatorName: `Creator ${idx}`,
+      platform: 'tiktok' as const,
+      contentUrl: 'https://tiktok.com',
+      title: 'Clip',
+      status: 'approved' as const,
+      views: Number(r.views),
+      likes: 1000,
+      comments: 100,
+      shares: 100,
+      spendEurCents: Number(r.spend_eur_cents),
+      tkpEarnedEur: Math.round(((Number(r.views) / 1000) * 2) * 100) / 100,
+      billedBlocks: Math.floor(Number(r.views) / 1000),
+      reviewNote: '',
+      checklistPassed: true,
+      engagementRatePct: 0.6,
+      effectiveCpmEur: 2,
+      metricsSource: 'api' as const,
+      lastTrackedAt: null,
+      createdAt: new Date().toISOString(),
+    })),
+    {
+      totalBudgetEur: 1275,
+      compensationModel: 'tkp',
+      tkpEurCents: 200,
+      maxPayoutPerCreatorCents: 50_000,
+    },
+  );
+  for (const row of nebelReport.byCreator) {
+    assert.ok(row.tkpEarnedEur <= 500, `Creator-Report darf 500 EUR nicht ueberschreiten (got ${row.tkpEarnedEur})`);
+    assert.equal(row.creatorCapReached, true);
+  }
+  assert.equal(nebelReport.cappedPayoutEur, 1275);
+
+  // Cutoff freeze check: 2 seconds after 20.01.2027 23:59:59 MEZ -> NO submissions synced!
+  const nebelAfterCutoff = await syncActiveCampaignSubmissionViews(sql, {
+    campaignId: nebelCampId,
+    limit: 20,
+    fetchFn: async () => {
+      throw new Error('Nach Zählende darf keine Social-API mehr aufgerufen werden!');
+    },
+    youtubeApiKey: 'yt-test-api-key',
+    now: new Date('2027-01-20T23:00:01.000Z'), // 00:00:01 MEZ am 21.01.2027
+  });
+  assert.equal(nebelAfterCutoff.checked, 0);
+  assert.equal(nebelAfterCutoff.updated, 0);
+  assert.equal(nebelAfterCutoff.skippedCutoff, 4, 'Alle 4 Nebelkind-Clips muessen nach Stichtag eingefroren bleiben');
+  console.log('OK: Nebelkind-Szenario (500 EUR Creator-Cap, 1.275 EUR Netto-Pool, Stichtag-Freeze 20.01.2027)');
+
+  // 5. Verify graceful skip when creator has no OAuth token OR no verified YouTube channel
   const creatorNoAuth = crypto.randomUUID();
   const appNoAuth = crypto.randomUUID();
-  const subUnconfigured = crypto.randomUUID();
+  const subUnconfiguredIg = crypto.randomUUID();
+  const subUnverifiedYt = crypto.randomUUID();
   await sql.query(
     `INSERT INTO creator_profiles (id, public_id, display_name, status) VALUES ($1, 'UGC-DD33EE44FF', 'Ohne OAuth', 'active')`,
     [creatorNoAuth],
@@ -367,20 +613,29 @@ async function main() {
   );
   await sql.query(
     `INSERT INTO brand_campaign_submissions (id, campaign_id, application_id, creator_id, platform, content_url, status)
-     VALUES ($1, $2, $3, $4, 'instagram', 'https://www.instagram.com/reel/NoTokenReel/', 'approved')`,
-    [subUnconfigured, campaignId, appNoAuth, creatorNoAuth],
+     VALUES
+       ($1, $2, $3, $4, 'instagram', 'https://www.instagram.com/reel/NoTokenReel/', 'approved'),
+       ($5, $2, $3, $4, 'youtube', 'https://www.youtube.com/shorts/YtOkVideo01', 'approved')`,
+    [subUnconfiguredIg, campaignId, appNoAuth, creatorNoAuth, subUnverifiedYt],
   );
 
   const skipSummary = await syncActiveCampaignSubmissionViews(sql, {
-    limit: 1,
+    campaignId,
+    limit: 10,
     fetchFn: mockFetch,
-    youtubeApiKey: '',
+    youtubeApiKey: 'yt-test-api-key',
   });
-  assert.equal(skipSummary.skippedUnconfigured, 1);
+  assert.equal(skipSummary.skippedUnconfigured, 2, 'Unverbundenes Instagram & unverifizierter YouTube-Kanal muessen uebersprungen werden');
   assert.equal(skipSummary.deletedMarked, 0);
 
+  const [igSkipRow] = (await sql.query(`SELECT last_sync_error, views FROM brand_campaign_submissions WHERE id = $1`, [subUnconfiguredIg])) as Array<{ last_sync_error: string; views: number }>;
+  const [ytSkipRow] = (await sql.query(`SELECT last_sync_error, views FROM brand_campaign_submissions WHERE id = $1`, [subUnverifiedYt])) as Array<{ last_sync_error: string; views: number }>;
+  assert.equal(igSkipRow.last_sync_error, 'instagram_oauth_not_connected');
+  assert.equal(ytSkipRow.last_sync_error, 'youtube_channel_not_verified');
+  assert.equal(ytSkipRow.views, 0);
+
   await db.close();
-  console.log('OK: Alle View-Sync Tests (TikTok, Instagram, YouTube, Budget-Deckel, Deleted-Post-Regel, Graceful Skip) bestanden.');
+  console.log('OK: Alle View-Sync Tests (YouTube-Ownership, Creator-Cap, Netto-Pool-Cap, Stichtag-Freeze, Deleted-Post, Graceful Skip) bestanden.');
 }
 
 main().catch((err) => {

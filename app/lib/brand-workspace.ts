@@ -49,6 +49,8 @@ export interface CampaignSummary {
   budgetPerVideoEur: number | null;
   totalBudgetEur: number | null;
   tkpEurCents: number | null;
+  maxPayoutPerCreatorCents?: number | null;
+  countingEndsAt?: string | null;
   affiliateEnabled?: boolean;
   affiliateType?: AffiliateType;
   affiliateRateBps?: number | null;
@@ -177,6 +179,7 @@ export interface CampaignPerformanceReport {
     engagementRatePct: number;
     spendEur: number;
     tkpEarnedEur: number;
+    creatorCapReached?: boolean;
     effectiveCpmEur: number | null;
   }>;
 }
@@ -201,6 +204,8 @@ export interface CreatorCampaignItem {
   budgetPerVideoEur: number | null;
   totalBudgetEur: number | null;
   tkpEurCents: number | null;
+  maxPayoutPerCreatorCents?: number | null;
+  countingEndsAt?: string | null;
   affiliateEnabled?: boolean;
   affiliateType?: AffiliateType;
   affiliateRateBps?: number | null;
@@ -278,6 +283,72 @@ export const toPositiveIntOrNull = (value: unknown, max = 1_000_000): number | n
   if (!Number.isFinite(n) || n < 0 || n > max) return null;
   return n;
 };
+
+function berlinEndOfDayToIso(year: number, month: number, day: number): string | null {
+  if (year < 2024 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) {
+    return null;
+  }
+  const probeUtc = new Date(Date.UTC(year, month - 1, day, 22, 0, 0));
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Europe/Berlin',
+    timeZoneName: 'shortOffset',
+  }).formatToParts(probeUtc);
+  const tzName = parts.find((p) => p.type === 'timeZoneName')?.value || 'GMT+1';
+  const offsetMatch = tzName.match(/GMT([+-])(\d{1,2})(?::?(\d{2}))?/i);
+  const sign = offsetMatch?.[1] === '-' ? -1 : 1;
+  const offsetHours = offsetMatch ? Number(offsetMatch[2]) : 1;
+  const offsetMinutes = offsetMatch?.[3] ? Number(offsetMatch[3]) : 0;
+  const totalOffsetMs = sign * (offsetHours * 60 + offsetMinutes) * 60_000;
+  const localEndMs = Date.UTC(year, month - 1, day, 23, 59, 59);
+  return new Date(localEndMs - totalOffsetMs).toISOString();
+}
+
+export function parseCountingEndsAt(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = cleanText(raw, 64);
+  if (!trimmed) return null;
+
+  const isoDate = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoDate) {
+    return berlinEndOfDayToIso(Number(isoDate[1]), Number(isoDate[2]), Number(isoDate[3]));
+  }
+  const deDate = trimmed.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (deDate) {
+    return berlinEndOfDayToIso(Number(deDate[3]), Number(deDate[2]), Number(deDate[1]));
+  }
+  const parsed = Date.parse(trimmed);
+  if (!Number.isFinite(parsed)) return null;
+  const year = new Date(parsed).getUTCFullYear();
+  if (year < 2024 || year > 2100) return null;
+  return new Date(parsed).toISOString();
+}
+
+export function parseMaxPayoutPerCreatorCents(input: {
+  maxPayoutPerCreatorCents?: unknown;
+  maxPayoutPerCreatorEur?: unknown;
+}): number | null {
+  if (
+    input.maxPayoutPerCreatorCents !== undefined
+    && input.maxPayoutPerCreatorCents !== null
+    && input.maxPayoutPerCreatorCents !== ''
+  ) {
+    const cents = Math.round(Number(input.maxPayoutPerCreatorCents));
+    if (Number.isFinite(cents) && cents > 0 && cents <= 100_000_000) return cents;
+    return null;
+  }
+  if (
+    input.maxPayoutPerCreatorEur !== undefined
+    && input.maxPayoutPerCreatorEur !== null
+    && input.maxPayoutPerCreatorEur !== ''
+  ) {
+    const eur = Number(String(input.maxPayoutPerCreatorEur).replace(',', '.'));
+    if (Number.isFinite(eur) && eur > 0 && eur <= 1_000_000) return Math.round(eur * 100);
+    return null;
+  }
+  return null;
+}
 
 export function detectSubmissionPlatform(url: string): SubmissionPlatform {
   try {
@@ -695,6 +766,9 @@ export async function createBrandCampaign(
     budgetPerVideoEur?: number | null;
     totalBudgetEur?: number | null;
     tkpEurCents?: number | null;
+    maxPayoutPerCreatorCents?: number | null;
+    maxPayoutPerCreatorEur?: number | null;
+    countingEndsAt?: string | null;
     affiliateEnabled?: boolean;
     affiliateType?: AffiliateType;
     affiliateRateBps?: number | null;
@@ -869,6 +943,26 @@ export async function createBrandCampaign(
     campaign = row;
   }
 
+  const maxPayoutPerCreatorCents = parseMaxPayoutPerCreatorCents({
+    maxPayoutPerCreatorCents: input.maxPayoutPerCreatorCents,
+    maxPayoutPerCreatorEur: input.maxPayoutPerCreatorEur,
+  });
+  const countingEndsAt = parseCountingEndsAt(input.countingEndsAt);
+
+  if (maxPayoutPerCreatorCents !== null || countingEndsAt !== null) {
+    try {
+      await sql.query(
+        `UPDATE brand_campaigns
+         SET max_payout_per_creator_cents = $2,
+             counting_ends_at = $3::timestamptz
+         WHERE id = $1`,
+        [campaign.id, maxPayoutPerCreatorCents, countingEndsAt],
+      );
+    } catch (capErr: any) {
+      if (capErr?.code !== '42703') throw capErr;
+    }
+  }
+
   const validCreatorPublicIds = [...new Set((input.creatorPublicIds || [])
     .map((id) => cleanText(id, 40))
     .filter((id) => /^UGC-[A-F0-9]{10}$/.test(id)))]
@@ -921,12 +1015,12 @@ const computeBudgetCapState = (
 
 export async function listBrandCampaigns(sql: DatabaseClient, brandId: string): Promise<CampaignSummary[]> {
   let rows: Array<any>;
-  try {
-    rows = (await sql.query(
-      `SELECT
+  const buildListQuery = (includeCapCutoff: boolean) => `SELECT
          c.id, c.public_id, c.title, c.brand_display_name, c.niche, c.platforms,
          c.deliverables, c.compensation_model, c.budget_per_video_eur, c.total_budget_eur,
-         c.tkp_eur_cents, c.affiliate_enabled, c.affiliate_type, c.affiliate_rate_bps,
+         c.tkp_eur_cents,
+         ${includeCapCutoff ? 'c.max_payout_per_creator_cents, c.counting_ends_at,' : ''}
+         c.affiliate_enabled, c.affiliate_type, c.affiliate_rate_bps,
          c.affiliate_fixed_cents, c.affiliate_target_url,
          c.retainer_monthly_eur, c.retainer_videos_per_month, c.retainer_min_months,
          c.retainer_perks, c.requires_high_risk_billing,
@@ -965,9 +1059,14 @@ export async function listBrandCampaigns(sql: DatabaseClient, brandId: string): 
          WHERE s.campaign_id = c.id
        ) sub ON true
        WHERE c.brand_id = $1
-       ORDER BY c.created_at DESC`,
-      [brandId],
-    )) as unknown as Array<any>;
+       ORDER BY c.created_at DESC`;
+  try {
+    try {
+      rows = (await sql.query(buildListQuery(true), [brandId])) as unknown as Array<any>;
+    } catch (innerErr: any) {
+      if (innerErr?.code !== '42703') throw innerErr;
+      rows = (await sql.query(buildListQuery(false), [brandId])) as unknown as Array<any>;
+    }
   } catch (err: any) {
     if (err?.code !== '42703') throw err;
     rows = (await sql.query(
@@ -1018,6 +1117,11 @@ export async function listBrandCampaigns(sql: DatabaseClient, brandId: string): 
     const compensationModel = row.compensation_model as CompensationModel;
     const totalBudgetEur = row.total_budget_eur === null ? null : Number(row.total_budget_eur);
     const tkpEurCents = row.tkp_eur_cents === null ? null : Number(row.tkp_eur_cents);
+    const maxPayoutPerCreatorCents =
+      row.max_payout_per_creator_cents === null || row.max_payout_per_creator_cents === undefined
+        ? null
+        : Number(row.max_payout_per_creator_cents);
+    const countingEndsAt = row.counting_ends_at ? new Date(row.counting_ends_at).toISOString() : null;
     const totalViews = Number(row.total_views) || 0;
     const totalSpendEurCents = Number(row.total_spend_cents) || 0;
     const capState = computeBudgetCapState(compensationModel, totalViews, totalSpendEurCents, totalBudgetEur, tkpEurCents);
@@ -1033,6 +1137,8 @@ export async function listBrandCampaigns(sql: DatabaseClient, brandId: string): 
       budgetPerVideoEur: row.budget_per_video_eur === null ? null : Number(row.budget_per_video_eur),
       totalBudgetEur,
       tkpEurCents,
+      maxPayoutPerCreatorCents,
+      countingEndsAt,
       affiliateEnabled: Boolean(row.affiliate_enabled),
       affiliateType: (row.affiliate_type === 'fixed_per_sale' ? 'fixed_per_sale' : 'percent') as AffiliateType,
       affiliateRateBps: row.affiliate_rate_bps === null || row.affiliate_rate_bps === undefined ? null : Number(row.affiliate_rate_bps),
@@ -1081,15 +1187,29 @@ export function computeCampaignReport(
   totalBudgetOrOptions:
     | number
     | null
-    | { totalBudgetEur: number | null; compensationModel?: CompensationModel; tkpEurCents?: number | null },
+    | {
+        totalBudgetEur: number | null;
+        compensationModel?: CompensationModel;
+        tkpEurCents?: number | null;
+        maxPayoutPerCreatorCents?: number | null;
+      },
 ): CampaignPerformanceReport {
   const opts =
     typeof totalBudgetOrOptions === 'object' && totalBudgetOrOptions !== null
       ? totalBudgetOrOptions
-      : { totalBudgetEur: totalBudgetOrOptions, compensationModel: 'fixed' as CompensationModel, tkpEurCents: null };
+      : {
+          totalBudgetEur: totalBudgetOrOptions,
+          compensationModel: 'fixed' as CompensationModel,
+          tkpEurCents: null,
+          maxPayoutPerCreatorCents: null,
+        };
   const totalBudgetEur = opts.totalBudgetEur ?? null;
   const compensationModel: CompensationModel = opts.compensationModel || 'fixed';
   const tkpEurCents = opts.tkpEurCents ?? null;
+  const maxPayoutPerCreatorEur =
+    opts.maxPayoutPerCreatorCents && opts.maxPayoutPerCreatorCents > 0
+      ? Math.round((opts.maxPayoutPerCreatorCents / 100) * 100) / 100
+      : null;
 
   const totalViews = submissions.reduce((sum, s) => sum + s.views, 0);
   const approvedSubs = submissions.filter((s) => s.status === 'approved');
@@ -1100,9 +1220,54 @@ export function computeCampaignReport(
   const totalEngagements = totalLikes + totalComments + totalShares;
   const totalSpendCents = submissions.reduce((sum, s) => sum + s.spendEurCents, 0);
   const totalSpendEur = Math.round((totalSpendCents / 100) * 100) / 100;
-  const accruedTkpEur = computeTkpEur(totalViews, tkpEurCents);
+
+  const platformMap = new Map<SubmissionPlatform, { submissions: number; views: number; engagements: number }>();
+  const creatorMap = new Map<
+    string,
+    { creatorPublicId: string; creatorName: string; submissions: number; views: number; engagements: number; spendCents: number; tkpEarnedEur: number; approvedTkpEur: number }
+  >();
+
+  for (const s of submissions) {
+    const eng = s.likes + s.comments + s.shares;
+    const p = platformMap.get(s.platform) || { submissions: 0, views: 0, engagements: 0 };
+    p.submissions += 1;
+    p.views += s.views;
+    p.engagements += eng;
+    platformMap.set(s.platform, p);
+
+    const clipTkpEur = computeTkpEur(s.views, tkpEurCents);
+    const c = creatorMap.get(s.creatorPublicId) || {
+      creatorPublicId: s.creatorPublicId,
+      creatorName: s.creatorName,
+      submissions: 0,
+      views: 0,
+      engagements: 0,
+      spendCents: 0,
+      tkpEarnedEur: 0,
+      approvedTkpEur: 0,
+    };
+    c.submissions += 1;
+    c.views += s.views;
+    c.engagements += eng;
+    c.spendCents += s.spendEurCents;
+    c.tkpEarnedEur = Math.round((c.tkpEarnedEur + clipTkpEur) * 100) / 100;
+    if (s.status === 'approved') {
+      c.approvedTkpEur = Math.round((c.approvedTkpEur + clipTkpEur) * 100) / 100;
+    }
+    creatorMap.set(s.creatorPublicId, c);
+  }
+
+  const accruedTkpEur = maxPayoutPerCreatorEur
+    ? Math.round(
+        [...creatorMap.values()].reduce((sum, c) => sum + Math.min(c.tkpEarnedEur, maxPayoutPerCreatorEur), 0) * 100,
+      ) / 100
+    : computeTkpEur(totalViews, tkpEurCents);
   const approvedSpendEur = Math.round((approvedSubs.reduce((sum, s) => sum + s.spendEurCents, 0) / 100) * 100) / 100;
-  const approvedTkpEur = computeTkpEur(approvedViews, tkpEurCents);
+  const approvedTkpEur = maxPayoutPerCreatorEur
+    ? Math.round(
+        [...creatorMap.values()].reduce((sum, c) => sum + Math.min(c.approvedTkpEur, maxPayoutPerCreatorEur), 0) * 100,
+      ) / 100
+    : computeTkpEur(approvedViews, tkpEurCents);
   const approvedPayoutEur =
     compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
       ? Math.max(approvedSpendEur, approvedTkpEur)
@@ -1138,38 +1303,6 @@ export function computeCampaignReport(
       ? Math.min(999, Math.round((rawTotalPayoutEur / totalBudgetEur) * 1000) / 10)
       : null;
 
-  const platformMap = new Map<SubmissionPlatform, { submissions: number; views: number; engagements: number }>();
-  const creatorMap = new Map<
-    string,
-    { creatorPublicId: string; creatorName: string; submissions: number; views: number; engagements: number; spendCents: number; tkpEarnedEur: number }
-  >();
-
-  for (const s of submissions) {
-    const eng = s.likes + s.comments + s.shares;
-    const p = platformMap.get(s.platform) || { submissions: 0, views: 0, engagements: 0 };
-    p.submissions += 1;
-    p.views += s.views;
-    p.engagements += eng;
-    platformMap.set(s.platform, p);
-
-    const clipTkpEur = computeTkpEur(s.views, tkpEurCents);
-    const c = creatorMap.get(s.creatorPublicId) || {
-      creatorPublicId: s.creatorPublicId,
-      creatorName: s.creatorName,
-      submissions: 0,
-      views: 0,
-      engagements: 0,
-      spendCents: 0,
-      tkpEarnedEur: 0,
-    };
-    c.submissions += 1;
-    c.views += s.views;
-    c.engagements += eng;
-    c.spendCents += s.spendEurCents;
-    c.tkpEarnedEur = Math.round((c.tkpEarnedEur + clipTkpEur) * 100) / 100;
-    creatorMap.set(s.creatorPublicId, c);
-  }
-
   return {
     totalSubmissions: submissions.length,
     approvedSubmissions: approvedSubs.length,
@@ -1201,9 +1334,16 @@ export function computeCampaignReport(
       .sort((a, b) => b.views - a.views)
       .map((c) => {
         const spendEur = Math.round((c.spendCents / 100) * 100) / 100;
+        const cappedTkpEarnedEur = maxPayoutPerCreatorEur
+          ? Math.min(c.tkpEarnedEur, maxPayoutPerCreatorEur)
+          : c.tkpEarnedEur;
+        const creatorCapReached = Boolean(
+          maxPayoutPerCreatorEur
+          && (c.tkpEarnedEur >= maxPayoutPerCreatorEur || spendEur >= maxPayoutPerCreatorEur),
+        );
         const effectiveCreatorSpend =
           compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
-            ? Math.max(spendEur, c.tkpEarnedEur)
+            ? Math.max(spendEur, cappedTkpEarnedEur)
             : spendEur;
         return {
           creatorPublicId: c.creatorPublicId,
@@ -1213,7 +1353,8 @@ export function computeCampaignReport(
           engagements: c.engagements,
           engagementRatePct: c.views > 0 ? Math.round((c.engagements / c.views) * 10_000) / 100 : 0,
           spendEur,
-          tkpEarnedEur: c.tkpEarnedEur,
+          tkpEarnedEur: cappedTkpEarnedEur,
+          creatorCapReached,
           effectiveCpmEur: c.views > 0 && effectiveCreatorSpend > 0
             ? Math.round((effectiveCreatorSpend / (c.views / 1000)) * 100) / 100
             : null,
@@ -1458,7 +1599,17 @@ export async function getBrandCampaignDetail(
   });
 
   const totalBudgetEur = campRow.total_budget_eur === null ? null : Number(campRow.total_budget_eur);
-  const report = computeCampaignReport(submissions, { totalBudgetEur, compensationModel, tkpEurCents });
+  const maxPayoutPerCreatorCents =
+    campRow.max_payout_per_creator_cents === null || campRow.max_payout_per_creator_cents === undefined
+      ? null
+      : Number(campRow.max_payout_per_creator_cents);
+  const countingEndsAt = campRow.counting_ends_at ? new Date(campRow.counting_ends_at).toISOString() : null;
+  const report = computeCampaignReport(submissions, {
+    totalBudgetEur,
+    compensationModel,
+    tkpEurCents,
+    maxPayoutPerCreatorCents,
+  });
 
   return {
     campaign: {
@@ -1474,6 +1625,8 @@ export async function getBrandCampaignDetail(
       budgetPerVideoEur: campRow.budget_per_video_eur === null ? null : Number(campRow.budget_per_video_eur),
       totalBudgetEur,
       tkpEurCents,
+      maxPayoutPerCreatorCents,
+      countingEndsAt,
       affiliateEnabled: Boolean(campRow.affiliate_enabled),
       affiliateType: (campRow.affiliate_type === 'fixed_per_sale' ? 'fixed_per_sale' : 'percent') as AffiliateType,
       affiliateRateBps: campRow.affiliate_rate_bps === null || campRow.affiliate_rate_bps === undefined ? null : Number(campRow.affiliate_rate_bps),
@@ -1576,13 +1729,15 @@ export async function listCreatorCampaigns(
 ): Promise<{ myCampaigns: CreatorCampaignItem[]; openCampaigns: CreatorCampaignItem[] }> {
   let myRows: Array<any>;
   let openRows: Array<any>;
-  const buildMyRowsQuery = (includeAiDisclosure: boolean) => `SELECT
+  const buildMyRowsQuery = (includeAiDisclosure: boolean, includeCapCutoff: boolean) => `SELECT
          a.id AS application_id, a.source, a.status AS app_status, a.creator_pitch,
          a.proposed_fee_eur, a.availability_note, a.target_platforms, a.product_choice,
          a.affiliate_code, a.affiliate_clicks,
          c.public_id, c.title, c.brand_display_name, c.description, c.niche, c.platforms,
          c.deliverables, c.compensation_model, c.budget_per_video_eur, c.total_budget_eur,
-         c.tkp_eur_cents, c.affiliate_enabled, c.affiliate_type, c.affiliate_rate_bps,
+         c.tkp_eur_cents,
+         ${includeCapCutoff ? 'c.max_payout_per_creator_cents, c.counting_ends_at,' : ''}
+         c.affiliate_enabled, c.affiliate_type, c.affiliate_rate_bps,
          c.affiliate_fixed_cents, c.affiliate_target_url,
          c.retainer_monthly_eur, c.retainer_videos_per_month, c.retainer_min_months,
          c.retainer_perks, c.requires_high_risk_billing,
@@ -1619,19 +1774,12 @@ export async function listCreatorCampaigns(
        WHERE a.creator_id = $1 AND c.status IN ('active', 'paused', 'completed')
        ORDER BY a.updated_at DESC`;
 
-  try {
-    try {
-      myRows = (await sql.query(buildMyRowsQuery(true), [creatorId])) as unknown as Array<any>;
-    } catch (innerErr: any) {
-      if (innerErr?.code !== '42703') throw innerErr;
-      myRows = (await sql.query(buildMyRowsQuery(false), [creatorId])) as unknown as Array<any>;
-    }
-
-    openRows = (await sql.query(
-      `SELECT
+  const buildOpenRowsQuery = (includeCapCutoff: boolean) => `SELECT
          c.public_id, c.title, c.brand_display_name, c.description, c.niche, c.platforms,
          c.deliverables, c.compensation_model, c.budget_per_video_eur, c.total_budget_eur,
-         c.tkp_eur_cents, c.affiliate_enabled, c.affiliate_type, c.affiliate_rate_bps,
+         c.tkp_eur_cents,
+         ${includeCapCutoff ? 'c.max_payout_per_creator_cents, c.counting_ends_at,' : ''}
+         c.affiliate_enabled, c.affiliate_type, c.affiliate_rate_bps,
          c.affiliate_fixed_cents, c.affiliate_target_url,
          c.retainer_monthly_eur, c.retainer_videos_per_month, c.retainer_min_months,
          c.retainer_perks, c.requires_high_risk_billing,
@@ -1653,9 +1801,27 @@ export async function listCreatorCampaigns(
            WHERE a.campaign_id = c.id AND a.creator_id = $1
          )
        ORDER BY c.created_at DESC
-       LIMIT 30`,
-      [creatorId],
-    )) as unknown as Array<any>;
+       LIMIT 30`;
+
+  try {
+    try {
+      myRows = (await sql.query(buildMyRowsQuery(true, true), [creatorId])) as unknown as Array<any>;
+    } catch (innerErr: any) {
+      if (innerErr?.code !== '42703') throw innerErr;
+      try {
+        myRows = (await sql.query(buildMyRowsQuery(true, false), [creatorId])) as unknown as Array<any>;
+      } catch (innerErr2: any) {
+        if (innerErr2?.code !== '42703') throw innerErr2;
+        myRows = (await sql.query(buildMyRowsQuery(false, false), [creatorId])) as unknown as Array<any>;
+      }
+    }
+
+    try {
+      openRows = (await sql.query(buildOpenRowsQuery(true), [creatorId])) as unknown as Array<any>;
+    } catch (openErr: any) {
+      if (openErr?.code !== '42703') throw openErr;
+      openRows = (await sql.query(buildOpenRowsQuery(false), [creatorId])) as unknown as Array<any>;
+    }
   } catch (err: any) {
     if (err?.code !== '42703') throw err;
     myRows = (await sql.query(
@@ -1729,6 +1895,11 @@ export async function listCreatorCampaigns(
     const compensationModel = row.compensation_model as CompensationModel;
     const totalBudgetEur = row.total_budget_eur === null ? null : Number(row.total_budget_eur);
     const tkpEurCents = row.tkp_eur_cents === null ? null : Number(row.tkp_eur_cents);
+    const maxPayoutPerCreatorCents =
+      row.max_payout_per_creator_cents === null || row.max_payout_per_creator_cents === undefined
+        ? null
+        : Number(row.max_payout_per_creator_cents);
+    const countingEndsAt = row.counting_ends_at ? new Date(row.counting_ends_at).toISOString() : null;
     const cap = computeBudgetCapState(
       compensationModel,
       Number(row.camp_views) || 0,
@@ -1748,6 +1919,8 @@ export async function listCreatorCampaigns(
       budgetPerVideoEur: row.budget_per_video_eur === null ? null : Number(row.budget_per_video_eur),
       totalBudgetEur,
       tkpEurCents,
+      maxPayoutPerCreatorCents,
+      countingEndsAt,
       affiliateEnabled: Boolean(row.affiliate_enabled),
       affiliateType: (row.affiliate_type === 'fixed_per_sale' ? 'fixed_per_sale' : 'percent') as AffiliateType,
       affiliateRateBps: row.affiliate_rate_bps === null || row.affiliate_rate_bps === undefined ? null : Number(row.affiliate_rate_bps),
@@ -1851,6 +2024,8 @@ export interface PublicCampaignReport {
   compensationModel: CompensationModel;
   totalBudgetEur: number | null;
   tkpEurCents: number | null;
+  maxPayoutPerCreatorCents?: number | null;
+  countingEndsAt?: string | null;
   status: CampaignStatus;
   report: CampaignPerformanceReport;
   submissions: Array<{
@@ -1879,19 +2054,39 @@ export async function getPublicCampaignReportByShareToken(
   shareToken: string,
 ): Promise<PublicCampaignReport | null> {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(shareToken)) return null;
-  const [campRow] = (await sql.query(
-    `SELECT id, public_id, title, brand_display_name, platforms, compensation_model,
-            total_budget_eur, tkp_eur_cents, status
-     FROM brand_campaigns
-     WHERE report_share_token = $1
-     LIMIT 1`,
-    [shareToken],
-  )) as unknown as Array<any>;
+  let campRow: any;
+  try {
+    const [row] = (await sql.query(
+      `SELECT id, public_id, title, brand_display_name, platforms, compensation_model,
+              total_budget_eur, tkp_eur_cents, max_payout_per_creator_cents, counting_ends_at, status
+       FROM brand_campaigns
+       WHERE report_share_token = $1
+       LIMIT 1`,
+      [shareToken],
+    )) as unknown as Array<any>;
+    campRow = row;
+  } catch (err: any) {
+    if (err?.code !== '42703') throw err;
+    const [row] = (await sql.query(
+      `SELECT id, public_id, title, brand_display_name, platforms, compensation_model,
+              total_budget_eur, tkp_eur_cents, status
+       FROM brand_campaigns
+       WHERE report_share_token = $1
+       LIMIT 1`,
+      [shareToken],
+    )) as unknown as Array<any>;
+    campRow = row;
+  }
   if (!campRow) return null;
 
   const tkpEurCents = campRow.tkp_eur_cents === null ? null : Number(campRow.tkp_eur_cents);
   const compensationModel = campRow.compensation_model as CompensationModel;
   const totalBudgetEur = campRow.total_budget_eur === null ? null : Number(campRow.total_budget_eur);
+  const maxPayoutPerCreatorCents =
+    campRow.max_payout_per_creator_cents === null || campRow.max_payout_per_creator_cents === undefined
+      ? null
+      : Number(campRow.max_payout_per_creator_cents);
+  const countingEndsAt = campRow.counting_ends_at ? new Date(campRow.counting_ends_at).toISOString() : null;
 
   const subRows = (await sql.query(
     `SELECT s.id, s.application_id, s.platform, s.content_url, s.title, s.status,
@@ -1941,7 +2136,12 @@ export async function getPublicCampaignReportByShareToken(
     };
   });
 
-  const report = computeCampaignReport(fullSubs, { totalBudgetEur, compensationModel, tkpEurCents });
+  const report = computeCampaignReport(fullSubs, {
+    totalBudgetEur,
+    compensationModel,
+    tkpEurCents,
+    maxPayoutPerCreatorCents,
+  });
   return {
     publicId: String(campRow.public_id),
     title: String(campRow.title),
@@ -1950,6 +2150,8 @@ export async function getPublicCampaignReportByShareToken(
     compensationModel,
     totalBudgetEur,
     tkpEurCents,
+    maxPayoutPerCreatorCents,
+    countingEndsAt,
     status: campRow.status as CampaignStatus,
     report,
     submissions: fullSubs.map((s) => ({
