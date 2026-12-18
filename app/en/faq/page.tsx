@@ -7,9 +7,9 @@ import FaqTabsClient from '../../faq/FaqTabsClient';
 import { EN_FAQ_GROUPS } from './faq-data';
 
 export const metadata: Metadata = {
-  title: 'Frequently Asked Questions (FAQ) | UGC VZ',
+  title: 'Frequently Asked Questions (FAQ)',
   description:
-    'Direct answers about UGC VZ for international brands and German creators: pay-per-view campaigns, 15% included fee, 0% creator fee, B2B invoices, German ad disclosure and GDPR.',
+    'Direct answers about UGC VZ for international brands and German creators: pay-per-view campaigns, 15% included fee, 0% creator fee, B2B invoices and GDPR.',
   openGraph: {
     title: 'Frequently Asked Questions (FAQ) | UGC VZ',
     description:

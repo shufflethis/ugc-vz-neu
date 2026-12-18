@@ -191,6 +191,47 @@ export function InternationalHomeView({ locale }: { locale: IntlLocale }) {
 
       <TrustElements compact />
 
+      {/* 1b. Transparent Language & English Berlin Team Note */}
+      {t.languageNote && (
+        <section className="border-b border-[#DCE2EA] bg-[#EBF2FA]/45 px-5 py-12 sm:px-8 sm:py-16">
+          <div className="mx-auto max-w-[1200px] rounded-[20px] border border-[#06458F]/20 bg-white p-6 shadow-[0_2px_8px_rgba(6,69,143,0.06)] sm:p-10">
+            <p className="inline-flex items-center gap-2 rounded-full border border-[#06458F]/20 bg-[#EBF2FA] px-3 py-1 text-xs font-bold text-[#06458F]">
+              <Globe2 size={14} aria-hidden="true" />
+              <span>{t.languageNote.badge}</span>
+            </p>
+            <h2 className="mt-4 font-display text-2xl font-bold tracking-[-0.02em] text-[#202124] sm:text-3xl">
+              {t.languageNote.title}
+            </h2>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-[#5C6470] sm:text-base">{t.languageNote.copy}</p>
+            <ul className="mt-5 grid gap-3 text-sm leading-6 text-[#202124] sm:grid-cols-2">
+              {t.languageNote.points.map((pt) => (
+                <li key={pt} className="flex items-start gap-2.5">
+                  <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EBF2FA] text-[#06458F]">
+                    <Check size={13} strokeWidth={2.75} aria-hidden="true" />
+                  </span>
+                  <span>{pt}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6 flex flex-wrap items-center gap-4">
+              <Link
+                href={dict.contactManagedHref}
+                className="btn-press inline-flex min-h-[46px] items-center gap-2 rounded-[10px] bg-[#06458F] px-5 text-sm font-bold text-white hover:bg-[#053673]"
+              >
+                <span>{t.languageNote.ctaLabel}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+              <a
+                href="mailto:hi@ugc-vz.de"
+                className="text-sm font-semibold text-[#06458F] underline underline-offset-2 hover:no-underline"
+              >
+                {t.languageNote.emailHint}
+              </a>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* 2. Why Native German UGC Wins */}
       <section className="bg-white px-5 py-16 sm:px-8 sm:py-20">
         <div className="mx-auto max-w-[1200px]">
@@ -210,6 +251,48 @@ export function InternationalHomeView({ locale }: { locale: IntlLocale }) {
           </div>
         </div>
       </section>
+
+      {/* 2b. Comparison Table for Germany / DACH */}
+      {t.comparison && (
+        <section className="border-t border-[#DCE2EA] bg-white px-5 py-16 sm:px-8 sm:py-20">
+          <div className="mx-auto max-w-[1200px]">
+            <div className="max-w-3xl">
+              <h2 className="font-display text-3xl font-bold tracking-[-0.02em] text-[#202124] sm:text-4xl">
+                {t.comparison.title}
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-[#5C6470] sm:text-base">{t.comparison.subtitle}</p>
+            </div>
+            <div className="mt-8 overflow-x-auto rounded-[18px] border border-[#DCE2EA] bg-white shadow-card">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="bg-[#F5F7FA]">
+                  <tr className="border-b border-[#DCE2EA]">
+                    {t.comparison.headers.map((header) => (
+                      <th key={header} className="p-4 font-semibold text-[#202124]">
+                        {header}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {t.comparison.rows.map((row) => (
+                    <tr key={row[0]} className="border-b border-[#DCE2EA] last:border-b-0 align-top">
+                      {row.map((cell, idx) => (
+                        <td
+                          key={cell}
+                          className={`p-4 leading-6 ${idx === 0 ? 'font-semibold text-[#06458F]' : 'text-[#5C6470]'}`}
+                        >
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-4 text-sm text-[#5C6470]">{t.comparison.footnote}</p>
+          </div>
+        </section>
+      )}
 
       {/* 3. Two Growth Engines: Consumer UGC + B2B LinkedIn */}
       <section className="border-y border-[#DCE2EA] bg-[#F5F7FA] px-5 py-16 sm:px-8 sm:py-20">
@@ -272,6 +355,39 @@ export function InternationalHomeView({ locale }: { locale: IntlLocale }) {
         </div>
       </section>
 
+      {/* 4b. Best Practices & Guides */}
+      {t.guideBlocks && (
+        <section className="border-t border-[#DCE2EA] bg-white px-5 py-16 sm:px-8 sm:py-20">
+          <div className="mx-auto max-w-[1200px]">
+            <div className="max-w-3xl">
+              <h2 className="font-display text-3xl font-bold tracking-[-0.02em] text-[#202124] sm:text-4xl">
+                {t.guideBlocks.title}
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-[#5C6470] sm:text-base">{t.guideBlocks.subtitle}</p>
+            </div>
+            <div className="mt-8 grid gap-5 md:grid-cols-3">
+              {t.guideBlocks.cards.map((card) => (
+                <div key={card.title} className="flex flex-col justify-between rounded-[16px] border border-[#DCE2EA] bg-[#F5F7FA] p-6">
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-[#202124]">{card.title}</h3>
+                    <p className="mt-2.5 text-sm leading-6 text-[#5C6470]">{card.copy}</p>
+                  </div>
+                  {card.href && card.cta && (
+                    <Link
+                      href={card.href}
+                      className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#06458F] hover:underline"
+                    >
+                      <span>{card.cta}</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* 5. Live German Creator Search */}
       <section id="intl-search" className="scroll-mt-20 border-t border-[#DCE2EA] bg-[#F5F7FA] px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-[1200px]">
@@ -301,6 +417,18 @@ export function InternationalBrandsView({ locale }: { locale: IntlLocale }) {
   const dict = INTL_COPY[locale];
   const t = dict.brands;
 
+  const serviceSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: locale === 'en' ? 'Hire German UGC Creators (UGC VZ)' : 'UGC VZ 德国本土 UGC 达人投放服务',
+    serviceType: 'UGC Creator Directory and Campaign Platform',
+    description: dict.meta.brands.description,
+    provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization' },
+    areaServed: ['DE', 'AT', 'CH'],
+    inLanguage: dict.htmlLang,
+    url: `https://ugc-vz.de/${locale}/brands`,
+  };
+
   return (
     <div lang={dict.htmlLang} className="min-h-screen bg-white text-[#202124]">
       <BreadcrumbSchema
@@ -310,6 +438,8 @@ export function InternationalBrandsView({ locale }: { locale: IntlLocale }) {
           { name: locale === 'en' ? 'For Brands' : '品牌出海', url: `https://ugc-vz.de/${locale}/brands` },
         ]}
       />
+      <JsonLdScript data={serviceSchema} />
+      {t.faqs && t.faqs.length > 0 && <FAQSchema faqItems={t.faqs} />}
 
       <section className="home-hero border-b border-[#DCE2EA] px-5 py-14 sm:px-8 sm:py-20">
         <div className="mx-auto max-w-[1200px]">
@@ -323,6 +453,11 @@ export function InternationalBrandsView({ locale }: { locale: IntlLocale }) {
               <span className="text-[#F2072A]">.</span>
             </h1>
             <p className="mt-5 text-base leading-7 text-[#5C6470] sm:text-lg">{t.subheadline}</p>
+            {t.directAnswer && (
+              <p className="mt-4 rounded-[14px] border border-[#DCE2EA] bg-white/90 p-4 text-sm leading-6 text-[#202124]">
+                {t.directAnswer}
+              </p>
+            )}
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
                 href={dict.brandSignupHref}
@@ -374,20 +509,106 @@ export function InternationalBrandsView({ locale }: { locale: IntlLocale }) {
       </section>
 
       <section className="border-y border-[#DCE2EA] bg-[#F5F7FA] px-5 py-16 sm:px-8">
-        <div className="mx-auto max-w-[1200px] rounded-[20px] border border-[#DCE2EA] bg-white p-7 sm:p-10">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#06458F]">
-            <ShieldCheck size={18} />
-            <span>{t.complianceTitle}</span>
+        <div className="mx-auto max-w-[1200px] space-y-8">
+          {t.pricingTable && (
+            <div>
+              <div className="max-w-3xl">
+                <h2 className="font-display text-3xl font-bold text-[#202124] sm:text-4xl">{t.pricingTable.title}</h2>
+                <p className="mt-3 text-sm leading-6 text-[#5C6470] sm:text-base">{t.pricingTable.subtitle}</p>
+              </div>
+              <div className="mt-6 overflow-x-auto rounded-[18px] border border-[#DCE2EA] bg-white shadow-card">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="bg-[#F5F7FA]">
+                    <tr className="border-b border-[#DCE2EA]">
+                      {t.pricingTable.headers.map((header) => (
+                        <th key={header} className="p-4 font-semibold text-[#202124]">
+                          {header}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.pricingTable.rows.map((row) => (
+                      <tr key={row[0]} className="border-b border-[#DCE2EA] last:border-b-0 align-top">
+                        {row.map((cell, idx) => (
+                          <td
+                            key={cell}
+                            className={`p-4 leading-6 ${
+                              idx === 0 ? 'font-semibold text-[#06458F]' : idx === 2 ? 'font-semibold text-[#202124]' : 'text-[#5C6470]'
+                            }`}
+                          >
+                            {cell}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-xs leading-5 text-[#5C6470] sm:text-sm">{t.pricingTable.footnote}</p>
+            </div>
+          )}
+
+          {t.briefingGuide && (
+            <div className="pt-4">
+              <div className="max-w-3xl">
+                <h2 className="font-display text-3xl font-bold text-[#202124] sm:text-4xl">{t.briefingGuide.title}</h2>
+                <p className="mt-3 text-sm leading-6 text-[#5C6470] sm:text-base">{t.briefingGuide.subtitle}</p>
+              </div>
+              <div className="mt-6 grid gap-5 md:grid-cols-2">
+                {t.briefingGuide.cards.map((card) => (
+                  <div key={card.title} className="rounded-[16px] border border-[#DCE2EA] bg-white p-6">
+                    <h3 className="font-display text-lg font-bold text-[#202124]">{card.title}</h3>
+                    <p className="mt-2 text-sm leading-6 text-[#5C6470]">{card.copy}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {t.languageSupport && (
+            <div className="rounded-[20px] border border-[#06458F]/20 bg-white p-7 sm:p-10">
+              <p className="inline-flex items-center gap-2 rounded-full bg-[#EBF2FA] px-3 py-1 text-xs font-bold text-[#06458F]">
+                <Globe2 size={14} aria-hidden="true" />
+                <span>{t.languageSupport.badge}</span>
+              </p>
+              <h2 className="mt-3 font-display text-2xl font-bold text-[#202124]">{t.languageSupport.title}</h2>
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-[#5C6470]">{t.languageSupport.copy}</p>
+              <ul className="mt-4 space-y-2.5 text-sm text-[#202124]">
+                {t.languageSupport.points.map((pt) => (
+                  <li key={pt} className="flex items-start gap-2.5">
+                    <Check size={15} className="mt-0.5 shrink-0 text-[#06458F]" />
+                    <span>{pt}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-5">
+                <Link
+                  href={dict.contactManagedHref}
+                  className="btn-press inline-flex min-h-[44px] items-center gap-2 rounded-[10px] bg-[#06458F] px-5 text-sm font-bold text-white hover:bg-[#053673]"
+                >
+                  <span>{t.languageSupport.ctaLabel}</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          )}
+
+          <div className="rounded-[20px] border border-[#DCE2EA] bg-white p-7 sm:p-10">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#06458F]">
+              <ShieldCheck size={18} />
+              <span>{t.complianceTitle}</span>
+            </div>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#5C6470]">{t.complianceCopy}</p>
+            <ul className="mt-5 grid gap-3 text-sm text-[#202124] sm:grid-cols-2">
+              {t.compliancePoints.map((pt) => (
+                <li key={pt} className="flex items-start gap-2.5">
+                  <Check size={15} className="mt-0.5 shrink-0 text-[#06458F]" />
+                  <span>{pt}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#5C6470]">{t.complianceCopy}</p>
-          <ul className="mt-5 grid gap-3 text-sm text-[#202124] sm:grid-cols-2">
-            {t.compliancePoints.map((pt) => (
-              <li key={pt} className="flex items-start gap-2.5">
-                <Check size={15} className="mt-0.5 shrink-0 text-[#06458F]" />
-                <span>{pt}</span>
-              </li>
-            ))}
-          </ul>
         </div>
       </section>
 
@@ -402,6 +623,9 @@ export function InternationalBrandsView({ locale }: { locale: IntlLocale }) {
       </section>
 
       <BerlinTeamCard locale={locale} />
+      {t.faqs && t.faqs.length > 0 && (
+        <FaqList title={t.faqTitle || 'Frequently Asked Questions'} faqs={t.faqs} />
+      )}
     </div>
   );
 }

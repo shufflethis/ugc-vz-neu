@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
 
 export type SiteLocale = 'de' | 'en' | 'zh';
 export type IntlLocale = 'en' | 'zh';
@@ -47,6 +48,8 @@ export function buildIntlMetadata(locale: IntlLocale, pageKey: IntlPageKey): Met
   const canonical = `${SITE_URL}${paths[locale]}`;
   const ogLocale = locale === 'en' ? 'en_US' : 'zh_CN';
 
+  const ogTitle = `${copy.title} | UGC VZ`;
+
   return {
     title: copy.title,
     description: copy.description,
@@ -60,7 +63,7 @@ export function buildIntlMetadata(locale: IntlLocale, pageKey: IntlPageKey): Met
       },
     },
     openGraph: {
-      title: copy.title,
+      title: ogTitle,
       description: copy.description,
       url: canonical,
       siteName: 'UGC VZ',
@@ -71,13 +74,13 @@ export function buildIntlMetadata(locale: IntlLocale, pageKey: IntlPageKey): Met
           url: `${SITE_URL}/og-image.png`,
           width: 1200,
           height: 630,
-          alt: copy.title,
+          alt: ogTitle,
         },
       ],
     },
     twitter: {
       card: 'summary_large_image',
-      title: copy.title,
+      title: ogTitle,
       description: copy.description,
       images: [`${SITE_URL}/og-image.png`],
     },
@@ -133,6 +136,26 @@ export interface IntlDictionary {
       role: string;
       cta: string;
     };
+    languageNote?: {
+      badge: string;
+      title: string;
+      copy: string;
+      points: string[];
+      ctaLabel: string;
+      emailHint: string;
+    };
+    comparison?: {
+      title: string;
+      subtitle: string;
+      headers: string[];
+      rows: string[][];
+      footnote: string;
+    };
+    guideBlocks?: {
+      title: string;
+      subtitle: string;
+      cards: Array<{ title: string; copy: string; href?: string; cta?: string }>;
+    };
     faqTitle: string;
     faqs: Array<{ question: string; answer: string }>;
   };
@@ -140,16 +163,38 @@ export interface IntlDictionary {
     badge: string;
     h1: string;
     subheadline: string;
+    directAnswer?: string;
     primaryCta: string;
     secondaryCta: string;
     formatsTitle: string;
     formats: Array<{ tag: string; title: string; priceHint: string; copy: string; points: string[] }>;
+    pricingTable?: {
+      title: string;
+      subtitle: string;
+      headers: string[];
+      rows: string[][];
+      footnote: string;
+    };
+    briefingGuide?: {
+      title: string;
+      subtitle: string;
+      cards: Array<{ title: string; copy: string }>;
+    };
+    languageSupport?: {
+      badge: string;
+      title: string;
+      copy: string;
+      points: string[];
+      ctaLabel: string;
+    };
     complianceTitle: string;
     complianceCopy: string;
     compliancePoints: string[];
     searchTitle: string;
     searchSubtitle: string;
     searchDefaultQuery: string;
+    faqTitle?: string;
+    faqs?: Array<{ question: string; answer: string }>;
   };
   b2b: {
     badge: string;
@@ -243,183 +288,346 @@ export const INTL_COPY: Record<IntlLocale, IntlDictionary> = {
     },
     meta: {
       home: {
-        title: 'German UGC & B2B LinkedIn Creators for International Brands | UGC VZ',
-        description:
-          'Enter Germany, Austria & Switzerland (DACH) with native German UGC creators on TikTok, Instagram Reels, TikTok Shop DE & LinkedIn. Fixed budget cap, no subscription, Berlin team support.',
+        title: `UGC Directory & Platform Germany: ${CREATOR_COUNT_LABEL} UGC Creators`,
+        description: `UGC platform & directory in Germany: ${CREATOR_COUNT_LABEL} vetted native UGC creators in Germany for TikTok & Meta ads. German UI, English Berlin team, 0 EUR subscription.`,
       },
       brands: {
-        title: 'Launch in Germany with Native German UGC Creators | UGC VZ',
+        title: `Hire German UGC Creators: ${CREATOR_COUNT_LABEL} Vetted Creators`,
         description:
-          'Book vetted native German creators for TikTok, Reels, YouTube Shorts, TikTok Shop Germany & Amazon DE. Pay-per-view with fixed cap or fixed video rates. No subscription.',
+          'Find vetted German UGC creators for TikTok, Meta ads and social media. Market rates 150-2,500 EUR, clear usage rights, German UI & English Berlin team.',
       },
       b2b: {
-        title: 'B2B LinkedIn Creators in Germany & DACH | UGC VZ',
+        title: 'B2B LinkedIn Creators in Germany & DACH',
         description:
-          'Reach German B2B decision-makers through founders, operators and industry voices on LinkedIn. Fixed post rates, draft approval before posting, /r/CODE click tracking.',
+          'Reach German B2B decision-makers through founders, operators and industry voices on LinkedIn. Fixed post rates, draft approval before posting and /r/CODE tracking.',
       },
       pricing: {
-        title: 'Pricing for International Brands Entering Germany | UGC VZ',
+        title: 'Pricing for International Brands in Germany',
         description:
-          '0 EUR monthly subscription, 15% service fee included transparently in your campaign budget, 0% fee for creators. EU & international invoicing from Berlin, Germany.',
+          '0 EUR monthly subscription, 15% service fee transparently included in your campaign budget, 0% fee for creators. EU & international invoicing from Berlin.',
       },
       creator: {
-        title: 'Join UGC VZ as a German or Bilingual Creator in DACH',
+        title: 'Join UGC VZ as a German or Bilingual Creator',
         description:
-          'Work with international and DACH brands on TikTok, Instagram, YouTube & LinkedIn. 0% creator fee, AI-assisted creator profile, transparent fixed & pay-per-view briefs.',
+          'Work with international and DACH brands on TikTok, Instagram, YouTube & LinkedIn. 0% creator fee, AI-assisted creator profile, fixed and pay-per-view briefs.',
       },
     },
     home: {
-      badge: 'International Brands · Germany, Austria & Switzerland (DACH)',
-      h1: 'Enter the German market with native UGC & LinkedIn creators',
-      subheadline:
-        'German consumers spot translated ads and AI dubs immediately. UGC VZ connects international DTC, TikTok Shop, Amazon and B2B SaaS brands with verified native German creators in DACH, backed by our Berlin team.',
+      badge: `UGC Directory Germany · ${CREATOR_COUNT_LABEL} Native DACH Creators`,
+      h1: 'UGC Platform & Directory Germany: Hire Vetted UGC Creators in Germany',
+      subheadline: `UGC VZ is a curated user-generated content platform and creator directory based in Germany with ${CREATOR_COUNT_LABEL} vetted native German-speaking creators across Germany, Austria and Switzerland (DACH). International DTC, TikTok Shop, Amazon DE and B2B SaaS brands use UGC VZ to launch authentic UGC video ads, photo and video packages, pay-per-view campaigns with a hard budget cap, or B2B LinkedIn creator collaborations with 0 EUR monthly subscription.`,
       bullets: [
-        '100% native German-speaking creators across Germany, Austria & Switzerland',
-        'Pay-per-View (CPM/TKP) with fixed budget cap OR fixed-price UGC & LinkedIn posts',
-        'No monthly subscription, 15% service fee included in budget, 0% fee for creators',
-        'Self-serve workspace or hands-on DACH launch support from our Berlin agency team (famefact)',
+        `${CREATOR_COUNT_LABEL} vetted native German UGC creators across Germany, Austria and Switzerland`,
+        'Pay-per-View (CPM) with hard budget cap, fixed-price UGC video ads or B2B LinkedIn posts',
+        '0 EUR monthly subscription, 15% service fee included in budget, 0% fee for creators',
+        'German platform UI with full English support & managed DACH launches from our Berlin team',
       ],
       primaryCta: 'Start your German campaign',
-      secondaryCta: 'Talk to our Berlin team',
+      secondaryCta: 'Contact our Berlin team in English',
       b2bCta: 'Explore B2B LinkedIn Creators',
-      whyTitle: 'Why international brands struggle in Germany (and how to win)',
+      languageNote: {
+        badge: 'Transparent Language Note for International Brands',
+        title: 'German platform interface, English-speaking Berlin team',
+        copy: 'Our core website, creator profiles and self-serve workspace are in German because 100% of our creators are native German speakers producing content for Germany, Austria and Switzerland. You do not need a German-speaking team to work with us:',
+        points: [
+          'Speak with us in English: Our Berlin team (track by track GmbH / famefact) answers questions, reviews briefs, builds creator shortlists and runs managed DACH launches in fluent English.',
+          'Search the German directory in English: Type your product, niche or target audience in English in the live search below to preview matching German content creators immediately.',
+          'English briefs accepted: Most vetted creators based in Germany understand English campaign briefs and write natural German scripts and hooks.',
+          'Clean international B2B billing: Formal invoices from Berlin, Germany with EU reverse-charge or non-EU export VAT rules.',
+        ],
+        ctaLabel: 'Message our Berlin team in English',
+        emailHint: 'Or email us directly in English at hi@ugc-vz.de',
+      },
+      whyTitle: 'Why a dedicated German UGC platform outperforms translated ads and generic marketplaces',
       whySubtitle:
-        'DACH is Europe’s largest e-commerce and B2B market with 100M+ consumers, but high trust standards make localized creator content essential.',
+        'DACH is Europe’s largest e-commerce and B2B market with over 100M consumers, and German shoppers spot translated copy, dubbed audio and synthetic AI UGC video immediately.',
       whyCards: [
         {
-          title: 'Native German authenticity beats dubbing',
-          copy: 'German audiences expect natural German phrasing, local cultural context and real product usage. Native UGC consistently outperforms dubbed US/UK creatives on Meta, TikTok and Amazon DE.',
+          title: 'Authentic content from real native creators drives higher conversion',
+          copy: 'German audiences expect natural phrasing, cultural fit and credible social proof from real people using your products or services. Native UGC ads consistently outperform dubbed US/UK creatives and AI UGC video tools on TikTok and Instagram.',
         },
         {
-          title: 'Built-in German compliance & clean invoicing',
-          copy: 'Advertising disclosure (#Anzeige / Werbung), usage rights and proper German VAT / reverse-charge business invoices from track by track GmbH (Berlin) come built into the workflow.',
+          title: 'Built-in German compliance, usage rights and B2B invoicing',
+          copy: 'German ad disclosure rules (#Anzeige / Werbung), clear usage rights for paid social and Spark Ads, GDPR contact protection and formal VAT / reverse-charge invoices from track by track GmbH (Berlin) are built into the workflow.',
         },
         {
-          title: 'Predictable spend with zero retainer lock-in',
-          copy: 'Test Germany with a clear budget cap before committing to an agency retainer. Pay for verified views or pre-agreed fixed deliverables with live click & view reporting.',
+          title: 'Predictable marketing campaigns with zero subscription lock-in',
+          copy: 'Test Germany without monthly SaaS retainers. Pay either per 1,000 verified organic views up to a fixed budget cap or agree fixed per-video rates for high-performing ad creatives.',
         },
       ],
-      channelsTitle: 'Two growth engines for your DACH market entry',
-      channelsSubtitle: 'Combine consumer short-form UGC with high-trust B2B LinkedIn voices on one platform.',
+      comparison: {
+        title: 'Top user-generated content platforms and agencies in Germany compared',
+        subtitle:
+          'How UGC VZ compares to per-video marketplaces, traditional UGC agencies in Germany and synthetic AI video tools for DACH marketing strategy.',
+        headers: ['Option for Germany / DACH', 'Subscription & Fees', 'Campaign Models', 'Creator Pool & Quality', 'English Support'],
+        rows: [
+          [
+            'UGC VZ (German UGC Directory & Platform)',
+            '0 EUR subscription; 15% service fee included in budget, 0% fee for creators',
+            'Pay-per-View (hard budget cap), fixed-price UGC videos, retainers, B2B LinkedIn',
+            `${CREATOR_COUNT_LABEL} vetted native DACH creators with portfolios and price benchmarks`,
+            'German UI; fluent English Berlin team, English search & optional managed launch',
+          ],
+          [
+            'Per-Video Marketplaces (e.g., Speekly, Influee, Youdji)',
+            'Per-video packages or monthly SaaS subscriptions plus usage-rights add-ons',
+            'Primarily fixed-price single videos and bundles',
+            'Mixed local and international pools; variable DACH depth by niche',
+            'English UI available; self-serve ticket support',
+          ],
+          [
+            'Traditional UGC Agency in Germany',
+            'Monthly retainers or higher project minimums',
+            'Managed production packages and creative direction',
+            'Agency-selected shortlist; less direct visibility into full directory',
+            'Usually bilingual account management at agency pricing',
+          ],
+          [
+            'AI UGC Video Generators',
+            'Monthly SaaS subscription',
+            'Synthetic avatar video drafts only',
+            'No real customers or real product handling; low trust in skeptical German feeds',
+            'English UI, weak cultural authenticity for DACH',
+          ],
+        ],
+        footnote:
+          'Need a detailed German-language feature and pricing comparison across 11 platforms with sources? See our verified comparison hub at ugc-vz.de/vergleich.',
+      },
+      channelsTitle: 'Types of content and growth channels on UGC VZ',
+      channelsSubtitle: 'Combine short-form UGC video ads for social media platforms with trusted B2B LinkedIn voices in one directory.',
       channels: [
         {
           tag: 'DTC · E-Commerce · TikTok Shop DE',
-          title: 'German UGC & Pay-per-View Campaigns',
-          copy: 'Launch product demos, unboxings, hooks and TikTok Shop Germany videos in native German. Set your CPM rate and hard budget cap, or buy ad-ready video files.',
+          title: 'German UGC Ads, Video Ads & Pay-per-View Campaigns',
+          copy: 'Commission short-form product demos, unboxings, testimonials, photo and video assets, and Spark Ads in native German for TikTok, Instagram Reels, Meta Ads, YouTube Shorts and Amazon DE. Drive engagement and conversions with real creators.',
           href: '/en/brands',
-          cta: 'Explore DACH UGC for Brands',
+          cta: 'Hire German UGC Creators',
         },
         {
           tag: 'B2B SaaS · Tech · Enterprise',
-          title: 'German B2B LinkedIn Creators',
-          copy: 'Reach DACH founders, CMOs, RevOps, HR and engineering buyers via trusted German LinkedIn voices. Review drafts before posting and track clicks per creator via /r/CODE.',
+          title: 'German B2B LinkedIn Creators & Industry Voices',
+          copy: 'Reach German founders, CMOs, RevOps, HR and engineering decision-makers through authentic German LinkedIn posts. Review drafts before publishing and measure real clicks per creator via /r/CODE tracking.',
           href: '/en/b2b',
           cta: 'Explore B2B LinkedIn Creators',
         },
       ],
-      stepsTitle: 'Go live in Germany in 4 clear steps',
-      stepsSubtitle: 'Run campaigns in English or German — our platform and Berlin team bridge the gap.',
+      stepsTitle: 'How to launch a German UGC campaign in 4 steps',
+      stepsSubtitle: 'Run self-serve campaigns or ask our Berlin team to set everything up with you in English.',
       steps: [
         {
           step: '01',
-          title: 'Create your brief in minutes',
-          copy: 'Use our 5-step Campaign Wizard, paste your website URL or record a short voice brief. Choose Pay-per-View, Fixed Price, TikTok Shop or B2B LinkedIn.',
+          title: 'Define brief, formats and usage rights',
+          copy: 'Share your product, target audience, desired types of content (hooks, unboxing, testimonial, product demo) and usage rights. Choose Pay-per-View, Fixed Price, TikTok Shop or B2B LinkedIn.',
         },
         {
           step: '02',
-          title: 'Match native German creators',
-          copy: 'Search our DACH directory by niche, city, format or platform and nudge (invite) matching creators straight into your campaign.',
+          title: 'Browse top UGC creators in Germany',
+          copy: 'Search our vetted creator directory by niche, city, content style or social media channels and invite matching creators straight into your UGC campaign.',
         },
         {
           step: '03',
-          title: 'Approve content & track results',
-          copy: 'Review creator applications, approve B2B drafts before publishing and monitor verified views, engagement and /r/CODE clicks in one live report.',
+          title: 'Review creatives and verify results',
+          copy: 'Check submitted videos or B2B drafts before payout. Track verified views, engagement and /r/CODE clicks inside one shareable campaign report.',
         },
         {
           step: '04',
-          title: 'Protected budget & German invoice',
-          copy: 'Your budget stays capped inside your Brand Wallet. You receive clean German company invoices (track by track GmbH, Berlin) for accounting.',
+          title: 'Capped budget and German invoice',
+          copy: 'Your budget stays strictly capped inside your account. Receive one clean German B2B invoice from track by track GmbH (Berlin) while UGC VZ pays all creators centrally.',
         },
       ],
-      searchEyebrow: 'Live DACH Creator Directory',
-      searchTitle: 'Preview German creators right now',
-      searchSubtitle:
-        'Describe your product or target audience in English or German (e.g. skincare, consumer tech, supplements, B2B SaaS) to see matching DACH creators.',
-      searchDefaultQuery: 'Native German skincare and beauty UGC creator for TikTok and Reels',
-      berlinCard: {
-        eyebrow: 'Your Berlin partner for Germany & DACH',
-        quote:
-          'Many international brands waste months trying to recruit German creators via cold DMs or overpriced retainers. Whether you want self-serve testing or a managed German launch, talk to me directly.',
-        role: 'Florian Runge · Brand Partnerships, UGC VZ (famefact Berlin)',
-        cta: 'Book a 15-min DACH intro call',
+      guideBlocks: {
+        title: 'Best practices and tips for brands entering Germany with UGC',
+        subtitle: 'Practical benchmarks for international teams comparing influencer marketing, UGC content creation and local creator sourcing.',
+        cards: [
+          {
+            title: 'User-generated content vs. influencer marketing in Germany',
+            copy: 'With classic influencer marketing you pay for follower reach on someone else’s profile. With a UGC creator you buy authentic content creation and usage rights to run as paid video ads on your own TikTok and Instagram ad accounts. Follower count matters far less than hooks, natural delivery and conversion.',
+          },
+          {
+            title: 'UGC video pricing and usage rights in Germany',
+            copy: 'Across Germany, a single native UGC video typically ranges from 150 to 2,500 EUR depending on format, length, extra hooks, raw footage and paid-ads usage rights (6 to 24 months). Always separate organic rights from paid social and Spark Ads upfront.',
+            href: '/en/pricing',
+            cta: 'View transparent platform pricing',
+          },
+          {
+            title: 'Steps to become a UGC creator in Germany',
+            copy: 'Are you a German or bilingual content creator looking to become a UGC creator and work with international brands? Build 3 to 6 sample videos, publish a clear portfolio and create your free profile on UGC VZ with 0% creator fees and zero exclusivity.',
+            href: '/en/creator',
+            cta: 'Join free as a creator',
+          },
+        ],
       },
-      faqTitle: 'FAQ for international brands entering Germany',
+      searchEyebrow: 'Live German UGC Creator Directory',
+      searchTitle: 'Preview vetted UGC creators in Germany right now',
+      searchSubtitle:
+        'Describe your product or niche in English or German (e.g. skincare, consumer tech, supplements, fitness, B2B SaaS) to search real DACH creator profiles.',
+      searchDefaultQuery: 'Native German skincare and beauty UGC creator for TikTok and Instagram Reels',
+      berlinCard: {
+        eyebrow: 'Your English-speaking Berlin partner for Germany & DACH',
+        quote:
+          'Even though our creator directory interface is in German, you can talk to us directly in English anytime. Whether you want quick self-serve testing or a fully managed German UGC launch, our Berlin team bridges the gap.',
+        role: 'Florian Runge · Brand Partnerships, UGC VZ (track by track GmbH / famefact Berlin)',
+        cta: 'Book a 15-min DACH intro call (EN)',
+      },
+      faqTitle: 'Frequently asked questions about our German UGC platform',
       faqs: [
         {
-          question: 'Can we run campaigns on UGC VZ if our company is outside Germany?',
+          question: 'Is the UGC VZ platform in German, and can international brands work with you in English?',
           answer:
-            'Yes. International brands from the US, UK, EU, Asia and beyond can book German-speaking creators on UGC VZ. You receive proper B2B invoices from track by track GmbH (Berlin), with EU reverse-charge or non-EU export VAT rules applied accordingly.',
+            'Yes, the core website and creator workspace are in German because all creators are native German speakers for DACH. However, our Berlin team speaks fluent English, the directory search understands English queries, creators accept English briefs, and you can contact us directly at hi@ugc-vz.de for English onboarding or managed campaign delivery.',
         },
         {
-          question: 'Do we need a German-speaking team member to brief creators?',
+          question: 'What is a UGC platform and how does UGC VZ differ from agencies or marketplaces?',
           answer:
-            'No. Most DACH creators understand English briefings clearly and produce authentic native German scripts and videos. If you want full German briefing localization and creator management, our Berlin team offers Managed DACH packages.',
+            'A user-generated content platform connects brands with vetted content creators who produce authentic short-form videos and photos for social media and paid ads. Unlike subscription marketplaces or retainer agencies, UGC VZ charges 0 EUR monthly subscription, includes a flat 15% fee inside your campaign budget cap and charges creators 0%.',
         },
         {
-          question: 'How does shipping physical products to German creators work?',
+          question: 'How much do UGC videos and campaigns cost in Germany?',
           answer:
-            'Once you select creators inside your campaign, you coordinate shipping directly or use our Managed DACH launch service. For digital products, SaaS, apps and B2B LinkedIn posts, no physical shipping is needed at all.',
+            'Market rates for individual German UGC videos typically range from 150 to 2,500 EUR depending on format (social clip, product review, testimonial, tutorial) and paid-ads usage rights. On UGC VZ you can also run pay-per-view campaigns with a hard budget cap (typically 2 to 6 EUR per 1,000 verified views).',
         },
         {
-          question: 'Is there any monthly subscription or minimum spend?',
+          question: 'Can we run campaigns on UGC VZ if our company is registered outside Germany?',
           answer:
-            'No monthly subscription and no setup fee for self-serve brands. Our 15% service fee is transparently included in your campaign budget cap. Creators pay 0% platform fees.',
+            'Yes. Companies from the US, UK, EU, Asia and worldwide regularly book German creators through UGC VZ. You receive compliant B2B invoices from track by track GmbH in Berlin, Germany with EU reverse-charge or non-EU export VAT treatment.',
+        },
+        {
+          question: 'What are the most popular social media platforms for UGC ads in Germany?',
+          answer:
+            'For consumer UGC ads and short-form video in Germany, TikTok (including Spark Ads and TikTok Shop DE), Instagram Reels, Meta Ads and YouTube Shorts lead performance. For B2B SaaS and enterprise marketing in DACH, LinkedIn is the top channel.',
+        },
+        {
+          question: 'How does shipping physical products to creators based in Germany work?',
+          answer:
+            'Once you match with creators inside your campaign, you ship products directly from your EU/German warehouse or coordinate seeding through our Berlin managed service. For apps, SaaS, digital services and B2B LinkedIn campaigns, no physical shipping is required.',
         },
       ],
     },
     brands: {
-      badge: 'For International Brands · Germany, Austria & Switzerland',
-      h1: 'Native German UGC that converts on TikTok, Meta & Amazon DE',
+      badge: `Hire German UGC Creators · ${CREATOR_COUNT_LABEL} Vetted DACH Profiles`,
+      h1: 'Hire German UGC Creators for Ads & Social Media Content',
       subheadline:
-        'Turn your global winning angles into trustworthy German creator videos without building a local agency team from scratch.',
+        'Find vetted UGC creators based in Germany, Austria and Switzerland who produce authentic, high-converting German UGC videos for TikTok, Instagram Reels, Meta Ads, YouTube Shorts and Amazon DE.',
+      directAnswer: `To hire UGC creators in Germany without monthly subscriptions, messy spreadsheets or agency retainers, global brands search ${CREATOR_COUNT_LABEL} vetted German content creators on UGC VZ by niche, content style and portfolio. Typical user-generated content rates range from 150 to 2,500 EUR per video depending on types of content and usage rights, or brands launch budget-capped pay-per-view campaigns (15% service fee included in budget, 0% fee for creators).`,
       primaryCta: 'Create free Brand account',
-      secondaryCta: 'Request Managed DACH Launch',
-      formatsTitle: 'Campaign models built for DACH market entry',
+      secondaryCta: 'Contact our Berlin team in English',
+      formatsTitle: 'Campaign models to work with creators on UGC videos and UGC ads',
       formats: [
         {
           tag: 'Performance & Awareness',
-          title: 'Pay-per-View (CPM / TKP) with Hard Cap',
+          title: 'Pay-per-View (CPM / TKP) with Hard Budget Cap',
           priceHint: 'Typical: 2 to 6 EUR / 1,000 verified views',
-          copy: 'Creators publish directly on their own TikTok, Instagram Reels or YouTube Shorts profiles. You only pay for verified organic views up to your hard budget cap.',
-          points: ['Zero wasted spend on low-view posts', 'Ideal for consumer launches & brand buzz', 'Automatic view tracking & shareable client report'],
+          copy: 'Vetted German creators publish authentic short-form videos on TikTok and Instagram Reels or YouTube Shorts. You only pay for verified organic views up to your fixed budget cap.',
+          points: ['Zero wasted spend on low-view posts', 'Ideal for DACH launches, social proof & engagement and conversions', 'Automatic view tracking & shareable client report'],
         },
         {
           tag: 'Paid Social & Amazon DE',
-          title: 'Fixed-Price Ad Creatives & Product Demos',
-          priceHint: 'Typical: 150 to 350 EUR / German UGC video',
-          copy: 'Receive raw ad-ready German video files (hooks, problem/solution, unboxing, testimonials) for Meta Ads, TikTok Ads and Amazon DE product listings.',
-          points: ['Full usage rights agreed clearly upfront', 'Native German pronunciation & subtitles', 'Fast turnaround with structured briefing checklists'],
+          title: 'Fixed-Price UGC Videos, Spark Ads & Partnership Ads',
+          priceHint: 'Market range: 150 to 2,500 EUR / video (social clips avg. 350 EUR)',
+          copy: 'Receive ad-ready German UGC video files (hooks, problem/solution, unboxings, testimonials) tailored to your brand\'s target audience for Meta Partnership Ads, TikTok Spark Ads and Amazon DE listings.',
+          points: ['Clear paid-ads usage rights agreed upfront', 'Native German phrasing, pacing & subtitles for ads and social', 'Multiple 3-second hooks for creative testing'],
         },
         {
-          tag: 'Social Commerce',
-          title: 'TikTok Shop Germany & Affiliate Bundles',
-          priceHint: 'Fixed / TKP + optional % commission',
-          copy: 'Combine product seeding, creator videos and affiliate kickbacks to scale sales on TikTok Shop Germany and your localized Shopify/DACH storefront.',
-          points: ['Dedicated /r/CODE click tracking per creator', 'Supports product variant selection on application', 'Scalable from 5 test creators to 50+'],
+          tag: 'Social Commerce & Retainers',
+          title: 'TikTok Shop Germany, Retainers & Affiliate Bundles',
+          priceHint: 'Fixed fee or monthly retainer + optional % commission',
+          copy: 'Build ongoing collaboration with the best UGC creators in Germany for TikTok Shop Germany, localized Shopify stores or monthly always-on UGC content marketing batches.',
+          points: ['Dedicated /r/CODE click tracking per creator', 'Supports product variant selection on application', 'Scalable from 3 test creators to 50+ without manual spreadsheets'],
         },
       ],
-      complianceTitle: 'German market specifics handled cleanly',
+      pricingTable: {
+        title: 'What top UGC creators in Germany charge for UGC videos (2026 rates)',
+        subtitle:
+          'Transparent DACH production benchmarks so international teams can budget a successful UGC campaign accurately before sending a brief for products or services.',
+        headers: ['UGC Video Format', 'Typical Length', 'Average Rate (DE)', 'Market Range', 'Common Usage'],
+        rows: [
+          ['Social Clip / Ad Creative', '15-30 sec', '350 EUR', '150-600 EUR', 'TikTok and Instagram Reels, Meta Ads'],
+          ['Product Review / Demo / Unboxing', '45-60 sec', '650 EUR', '300-1,200 EUR', 'Product pages, Amazon DE, YouTube'],
+          ['Customer Testimonial', '60-90 sec', '850 EUR', '400-1,500 EUR', 'Landing pages, retargeting, email'],
+          ['How-To / App Tutorial', '90-120 sec', '1,100 EUR', '500-2,000 EUR', 'SaaS onboarding, YouTube, help center'],
+          ['Branded Story / Multi-Scene', '120+ sec', '1,500 EUR', '800-2,500 EUR', 'High-production ads, launches'],
+        ],
+        footnote:
+          'Add-on benchmarks: Paid-ads usage rights (6-12 months) typically add +30% to +100%; exclusive 24-month rights +80% to +150%; raw footage +30% to +50%; 3/5/10-video bundles often save 10-20% per video.',
+      },
+      briefingGuide: {
+        title: 'Brief and best practices: How global brands hire UGC creators and manage UGC content',
+        subtitle: 'Four practical levers that help you find creators, create UGC efficiently and turn creator collaborations into measurable conversions across German social media channels.',
+        cards: [
+          {
+            title: '1. Select suitable creators by portfolio and content style',
+            copy: 'Skip follower vanity metrics. Review each creator\'s portfolio for the first three seconds (hook), natural German speech, clean daylight and whether a UGC creator based in Germany matches your brand\'s real target audience.',
+          },
+          {
+            title: '2. Write a sharp 1-page campaign brief',
+            copy: 'Give every content creator focused on your niche clear guardrails without over-scripting every word: USP of your products or services, pain point, 2 to 3 hook angles, mandatory shots, compliance no-gos and exact deliverables.',
+          },
+          {
+            title: '3. Separate authentic user generated content from influencer reach',
+            copy: 'Unlike an influencer deal built around posting to a personal audience on Instagram or YouTube, authentic content from UGC creators gives you testable high-quality content to scale inside your own paid ad accounts as UGC ads.',
+          },
+          {
+            title: '4. Work with creators directly or via our Berlin team',
+            copy: 'Invite creators directly inside UGC VZ with centralized payout and one German invoice, or rely on our Berlin agency team (famefact) with years of experience in social media for German casting, script QA and managed delivery.',
+          },
+        ],
+      },
+      languageSupport: {
+        badge: 'English Support · Berlin Team',
+        title: 'German website interface, direct English contact in Berlin',
+        copy: 'Our directory and creator portal run in German to keep onboarding frictionless for native German creators. International brands never get stuck on language:',
+        points: [
+          'Search our German creator pool using English prompts directly below.',
+          'Submit briefs in English or let our Berlin team localize your angles for German consumers.',
+          'Contact us directly in English via hi@ugc-vz.de or book an intro call for a curated shortlist.',
+        ],
+        ctaLabel: 'Talk to our Berlin team in English',
+      },
+      complianceTitle: 'German market specifics and compliance handled cleanly',
       complianceCopy:
-        'Germany has strict consumer trust expectations and advertising rules. UGC VZ is built by track by track GmbH (famefact, Berlin) specifically for DACH.',
+        'Germany enforces strict consumer trust standards, copyright law (§ 31 UrhG) and advertising disclosure rules. UGC VZ is built and operated in Berlin by track by track GmbH (famefact) specifically for DACH.',
       compliancePoints: [
-        'Clear German ad disclosure reminders (#Anzeige / Werbung) built into campaign checklists',
-        'Verified creator profiles with transparent niches, formats and Steckbrief media kits',
+        'Built-in German ad disclosure checklists (#Anzeige / Werbung) for every campaign brief',
+        'Vetted creator profiles with real portfolios, niches, formats and Steckbrief media kits',
         'GDPR-compliant private contact protection until a brand explicitly invites or matches',
-        'Direct English-speaking support from Berlin if you need local strategy or creator casting',
+        'Direct English-speaking support from Berlin plus formal German B2B invoices (EU reverse-charge & non-EU)',
       ],
-      searchTitle: 'Search our German UGC creator pool',
-      searchSubtitle: 'Test your product category right now in English or German.',
+      searchTitle: 'Find UGC creators in Germany right now',
+      searchSubtitle: 'Test our German creator directory in English or German and inspect real portfolios immediately.',
       searchDefaultQuery: 'German UGC creator for consumer electronics unboxing and product demo',
+      faqTitle: 'FAQ: Hiring German UGC creators for international brands',
+      faqs: [
+        {
+          question: 'How do I find vetted UGC creators based in Germany?',
+          answer:
+            'Use the live search above in English or German to filter 800+ native DACH profiles by niche, format and portfolio. You can review sample videos immediately and launch a brief in your free Brand account, or ask our Berlin team in English for a curated shortlist.',
+        },
+        {
+          question: 'How much do German UGC creators actually get paid per video?',
+          answer:
+            'In Germany, individual UGC videos typically cost between 150 and 2,500 EUR. Short social clips (15-30s) average around 350 EUR, product demos around 650 EUR and testimonials around 850 EUR, plus agreed usage rights for paid social ads.',
+        },
+        {
+          question: 'Can we brief German content creators in English?',
+          answer:
+            'Yes. Most German UGC creators work comfortably from concise English briefs while delivering natural, idiomatic German scripts and voiceovers. If you prefer localized German briefings and quality review, our Berlin team handles that for you.',
+        },
+        {
+          question: 'What is the difference between hiring an influencer and a UGC creator in Germany?',
+          answer:
+            'An influencer charges for access to their own followers and reach. A UGC creator is hired specifically to produce authentic video and photo assets that your brand owns usage rights to run on TikTok Ads, Meta Ads, Amazon DE and landing pages.',
+        },
+        {
+          question: 'Are we tied into a monthly subscription or agency retainer?',
+          answer:
+            'No. UGC VZ has 0 EUR monthly subscription and no setup fee. Our 15% service fee is included transparently inside your campaign budget cap, and creators keep 100% of their rate (0% creator fee).',
+        },
+        {
+          question: 'Can creators in Germany also sign up on UGC VZ?',
+          answer:
+            'Yes. German and bilingual creators looking for the steps to become a UGC creator and collaborate with global brands can create a free profile at ugc-vz.de/en/creator with 0% platform fee and no exclusivity.',
+        },
+      ],
     },
     b2b: {
       badge: 'UGC VZ B2B · LinkedIn Creators in Germany & DACH',
@@ -614,27 +822,27 @@ export const INTL_COPY: Record<IntlLocale, IntlDictionary> = {
     },
     meta: {
       home: {
-        title: '德国本土 UGC 与 LinkedIn 达人营销平台 | 中国品牌出海德语区 (DACH) | UGC VZ',
+        title: '德国本土 UGC 与 LinkedIn 达人营销平台 | 中国品牌出海德语区 (DACH)',
         description:
           '助力中国出海品牌、TikTok Shop 德国站、Amazon 德国站及 B2B SaaS 企业对接真实德语母语 UGC 与 LinkedIn 达人。无月费、预算封顶、柏林本土团队合规护航。',
       },
       brands: {
-        title: '中国品牌出海德国：本土德语 UGC 视频与 TikTok 达人投放 | UGC VZ',
+        title: '中国品牌出海德国：本土德语 UGC 视频与 TikTok 达人投放',
         description:
           '直连德国、奥地利、瑞士本土实拍达人，覆盖 TikTok、Instagram Reels、YouTube Shorts、TikTok Shop 德国站与 Amazon DE。按真实播放量付费或一口价买断素材。',
       },
       b2b: {
-        title: '德国及德语区 B2B LinkedIn 行业 KOL 营销 | UGC VZ',
+        title: '德国及德语区 B2B LinkedIn 行业 KOL 营销',
         description:
           '通过德国本土创始人、行业专家与高管的 LinkedIn 个人账号精准触达德语区 B2B 决策者。发布前审稿、专属 /r/CODE 点击追踪、透明一口价。',
       },
       pricing: {
-        title: '德国达人投放价格与出海套餐 | 无月费透明定价 | UGC VZ',
+        title: '德国达人投放价格与出海套餐 | 无月费透明定价',
         description:
           '0 欧元月费订阅，15% 平台服务费透明包含在预算上限内，达人 0% 抽成。德国柏林主体 (track by track GmbH) 正规开票，支持自助投放与全托管服务。',
       },
       creator: {
-        title: '德语区与中德双语 UGC / LinkedIn 创作者免费入驻 | UGC VZ',
+        title: '德语区与中德双语 UGC / LinkedIn 创作者免费入驻',
         description:
           '对接出海德国的国际品牌与德语区本土品牌。创作者 0% 抽成，支持社交主页与 PDF 作品集 AI 自动建档，覆盖 TikTok、Instagram、YouTube 与 LinkedIn。',
       },

@@ -26,6 +26,8 @@ Aktive Creator-Profile: ${activeCreators} (Stand ${standDate}). Öffentliche Suc
 - [Für Creator](${baseUrl}/creator): Kostenlose Anmeldung, 0 % Plattformgebühr, 100 % Auszahlung des Satzes über Stripe Connect.
 - [Preise & Gebührenmodell](${baseUrl}/preise): Transparente Konditionen für Marken (15 % Servicegebühr, SEPA 0 %, Karte +3 %) und Creator (0 %).
 - [Häufige Fragen (FAQ)](${baseUrl}/faq): Antworten zu View-Prüfung, Abrechnung, Rechten und Auszahlungen.
+- [International / English: UGC Directory & Platform Germany](${baseUrl}/en): For global brands hiring ${activeCreators} vetted native German UGC & B2B LinkedIn creators (German platform UI, English-speaking Berlin team, 0 EUR subscription, 15% included fee).
+- [Hire German UGC Creators (English)](${baseUrl}/en/brands): Campaign models, 2026 German UGC video market rates (150-2,500 EUR), usage rights and direct English Berlin support.
 - [Frequently Asked Questions (English FAQ)](${baseUrl}/en/faq): 16 concise answers for international brands and DACH creators on pay-per-view campaigns, 15% included fee, 0% creator fee, B2B invoicing and GDPR.
 - [Wissen & Ratgeber](${baseUrl}/wissen): DACH-Guides zu UGC-Preisen, Verträgen, Briefings und Plattform-Vergleichen.
 

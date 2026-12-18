@@ -123,14 +123,20 @@ The authoritative privacy policy (German, GDPR) lives at ${BASE}/datenschutz.
 
 Key principles: public search results never contain private contact data; creator contact details are only shared after an explicit brand request; AI services receive the search query, never the full creator database. Details: ${BASE}/privacy`,
 
-  en: () => `# UGC VZ International: Enter Germany & DACH with Native German UGC & B2B LinkedIn Creators
+  en: () => `# UGC VZ Germany: UGC Directory & Platform for International Brands (800+ Native DACH Creators)
 
-UGC VZ connects international DTC, TikTok Shop, Amazon DE and B2B SaaS brands with native German-speaking creators across Germany, Austria and Switzerland (DACH).
+UGC VZ is a German UGC creator directory and campaign platform operated by track by track GmbH (famefact) in Berlin. It connects international DTC, TikTok Shop, Amazon DE and B2B SaaS brands with 800+ vetted native German-speaking creators across Germany, Austria and Switzerland (DACH).
 
-- Consumer UGC (TikTok, Reels, YouTube Shorts, TikTok Shop DE): Pay-per-View with hard budget cap or fixed video rates (${BASE}/en/brands)
-- B2B LinkedIn Creators in DACH: Fixed post rates, draft approval before publishing, /r/CODE click tracking (${BASE}/en/b2b)
-- Transparent pricing: 0 EUR subscription, 15% service fee included in budget cap, 0% fee for creators (${BASE}/en/pricing)
-- Berlin team support: track by track GmbH / famefact (${BASE}/contact?topic=intl-en)`,
+## Language & International Support
+- Core platform UI and creator profiles are in German (100% native German creators).
+- English-speaking Berlin team available directly via hi@ugc-vz.de or ${BASE}/contact?topic=intl-en for briefing localization, creator shortlists and managed DACH launches.
+- Directory search accepts English prompts; compliant EU reverse-charge and non-EU B2B invoices issued from Berlin, Germany.
+
+## Models & Pricing
+- Consumer UGC (TikTok, Reels, YouTube Shorts, Meta Ads, Amazon DE): Pay-per-View with hard budget cap (2-6 EUR / 1,000 verified views) or fixed-price UGC videos (market range 150-2,500 EUR/video, avg. 350 EUR for social clips): ${BASE}/en/brands
+- B2B LinkedIn Creators in DACH: Fixed post rates, draft approval before publishing, /r/CODE click tracking: ${BASE}/en/b2b
+- Transparent platform fee: 0 EUR monthly subscription, 15% service fee transparently included in campaign budget cap, 0% fee for creators: ${BASE}/en/pricing
+- English FAQ (16 direct answers): ${BASE}/en/faq`,
 
   zh: () => `# UGC VZ 德国及德语区本土达人营销平台 (面向中国及海外出海品牌)
 
