@@ -8,6 +8,7 @@ import {
 } from '@/app/lib/creator-session';
 import { isTrustedSameOrigin } from '@/app/lib/brand-session';
 import { hashCreatorOtp } from '@/app/lib/creator-login-email';
+import { isAppReviewTestEmail, verifyAppReviewOtpWithLockout } from '@/app/lib/app-review-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -94,6 +95,61 @@ export async function POST(request: NextRequest) {
         );
       }
       creatorId = String(rows[0].creator_id);
+    } else if (email && isAppReviewTestEmail(email)) {
+      if (!code) {
+        return NextResponse.json(
+          { success: false, error: 'Bitte gib deinen 6-stelligen Code ein oder nutze den Anmeldelink.' },
+          { status: 400 },
+        );
+      }
+
+      const [reviewCreator] = (await sql.query(
+        `SELECT p.id
+         FROM creator_private_contacts c
+         JOIN creator_profiles p ON p.id = c.creator_id
+         WHERE lower(btrim(c.email)) = lower($1)
+           AND p.status IN ('active', 'pending_verification')
+         ORDER BY CASE WHEN p.status = 'active' THEN 0 ELSE 1 END, p.updated_at DESC
+         LIMIT 1`,
+        [email],
+      )) as unknown as Array<{ id: string }>;
+
+      if (!reviewCreator) {
+        return NextResponse.json(
+          { success: false, error: 'Test-Creator-Profil für diese E-Mail nicht gefunden.' },
+          { status: 400 },
+        );
+      }
+
+      const reviewCheck = await verifyAppReviewOtpWithLockout(sql, {
+        creatorId: String(reviewCreator.id),
+        email,
+        code,
+      });
+
+      if (reviewCheck.status === 'locked') {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Zu viele fehlgeschlagene Anmeldeversuche. Der Test-Zugang ist vorübergehend gesperrt.',
+            retryAfterSec: reviewCheck.retryAfterSec,
+          },
+          { status: 429, headers: { 'Retry-After': String(reviewCheck.retryAfterSec) } },
+        );
+      }
+
+      if (reviewCheck.status !== 'ok') {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Der 6-stellige Code stimmt nicht. Bitte prüfe deine Eingabe.',
+            remainingAttempts: reviewCheck.remainingAttempts,
+          },
+          { status: 400 },
+        );
+      }
+
+      creatorId = String(reviewCreator.id);
     } else if (email && /^\d{6}$/.test(code)) {
       const [latest] = (await sql.query(
         `SELECT t.id, t.creator_id, t.otp_code_hash, t.otp_attempts

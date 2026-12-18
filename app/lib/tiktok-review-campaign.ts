@@ -117,7 +117,7 @@ export async function ensureInternalTikTokReviewCampaign(
            compensation_model = 'tkp',
            tkp_eur_cents = 0,
            total_budget_eur = 0,
-           platforms = ARRAY['tiktok']::text[],
+           platforms = ARRAY['tiktok', 'instagram']::text[],
            updated_at = now()
        WHERE id = $1`,
       [existingForCreator.id],
@@ -165,7 +165,7 @@ export async function ensureInternalTikTokReviewCampaign(
          visibility, status, source_lead_public_id
        ) VALUES (
          $1, $2, $3, $4, $5, $6,
-         ARRAY['tiktok']::text[], $7, 'tkp', NULL,
+         ARRAY['tiktok', 'instagram']::text[], $7, 'tkp', NULL,
          0, 0, $8, $9,
          'invite_only', 'active', $10
        )
@@ -175,9 +175,9 @@ export async function ensureInternalTikTokReviewCampaign(
         brandId,
         INTERNAL_TIKTOK_REVIEW_CAMPAIGN_TITLE,
         INTERNAL_TIKTOK_REVIEW_BRAND_NAME,
-        'Interne Pay-per-View-Testkampagne für das TikTok-App-Review. Sichtbar ausschließlich für dein eigenes Creator-Konto. Es erfolgt keine echte Auszahlung (0 € Budget / 0 € TKP) – eingereichte öffentliche TikTok-Clips synchronisieren echte Aufrufzahlen über die offizielle TikTok Display API (video.list).',
-        'Interner Test · TikTok App Review',
-        '1 öffentlicher TikTok-Clip zur Demonstration der offiziellen View-Messung',
+        'Interne Pay-per-View-Testkampagne für das TikTok- und Instagram-App-Review. Sichtbar ausschließlich für dein eigenes Creator-Konto. Es erfolgt keine echte Auszahlung (0 € Budget / 0 € TKP) – eingereichte öffentliche TikTok-Clips und Instagram-Reels synchronisieren echte Aufrufzahlen über die offiziellen Plattform-APIs.',
+        'Interner Test · App Review (TikTok & Instagram)',
+        '1 öffentlicher TikTok-Clip oder Instagram-Reel zur Demonstration der offiziellen View-Messung',
         'Interner Funktionstest ohne Nutzungsrechte und ohne Vergütung',
         'Interner Test (ohne Auszahlung)',
         marker,

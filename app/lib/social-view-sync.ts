@@ -3,7 +3,6 @@ import {
   decryptSocialToken,
   encryptSocialToken,
   getMetaGraphApiVersion,
-  isInstagramFacebookBusinessLogin,
   isTikTokOAuthConfigured,
   isYouTubeApiConfigured,
 } from '@/app/lib/social-oauth';
@@ -317,7 +316,6 @@ export async function fetchInstagramMediaMetrics(
   accessToken: string,
   fetchFn: FetchLike = fetch,
   options: {
-    mode?: 'facebook_business' | 'instagram_direct';
     igUserId?: string | null;
     graphVersion?: string;
   } = {},
@@ -325,21 +323,16 @@ export async function fetchInstagramMediaMetrics(
   if (!accessToken.trim()) {
     return { ok: false, skippedUnconfigured: true, error: 'instagram_token_missing' };
   }
-  const mode = options.mode || 'instagram_direct';
   const graphVersion = options.graphVersion || getMetaGraphApiVersion();
-  const apiBase = mode === 'facebook_business'
-    ? `https://graph.facebook.com/${graphVersion}`
-    : 'https://graph.instagram.com';
+  const apiBase = `https://graph.facebook.com/${graphVersion}`;
 
-  if (mode === 'facebook_business' && !options.igUserId?.trim()) {
-    return { ok: false, skippedUnconfigured: true, error: 'instagram_business_account_id_missing' };
+  if (!options.igUserId?.trim()) {
+    return { ok: false, skippedUnconfigured: true, error: 'instagram_account_id_missing' };
   }
 
   try {
     let nextUrl: string | null = (() => {
-      const mediaPath = mode === 'facebook_business'
-        ? `${apiBase}/${encodeURIComponent(options.igUserId!.trim())}/media`
-        : `${apiBase}/me/media`;
+      const mediaPath = `${apiBase}/${encodeURIComponent(options.igUserId!.trim())}/media`;
       const url = new URL(mediaPath);
       url.searchParams.set('fields', 'id,permalink,media_type,like_count,comments_count');
       url.searchParams.set('limit', '50');
@@ -763,13 +756,7 @@ export async function syncActiveCampaignSubmissionViews(
         if (!accessToken) {
           result = { ok: false, skippedUnconfigured: true, error: 'instagram_oauth_not_connected' };
         } else {
-          const scope = (row.oauth_scope || '').toLowerCase();
-          const useFacebookBusiness =
-            scope.startsWith('facebook_business:')
-            || scope.includes('instagram_manage_insights')
-            || (isInstagramFacebookBusinessLogin() && Boolean(row.provider_account_id));
           result = await fetchInstagramMediaMetrics(shortcode, accessToken, fetchFn, {
-            mode: useFacebookBusiness ? 'facebook_business' : 'instagram_direct',
             igUserId: row.provider_account_id,
           });
         }
