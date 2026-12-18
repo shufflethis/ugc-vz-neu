@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import BreadcrumbSchema from '@/app/components/BreadcrumbSchema';
+import JsonLdScript from '@/app/wissen/[slug]/JsonLdScript';
 import { NICHE_INDEX, nichePath } from '@/app/lib/niche-index';
 import { SUFFIX, getPageCompetitors } from '@/app/lib/competitors';
 import { getPublishedPosts } from '@/app/lib/content-repository';
@@ -55,6 +57,7 @@ const INTERNATIONAL_LINKS = [
   { href: '/en/b2b', label: 'English: German B2B LinkedIn Creators' },
   { href: '/en/pricing', label: 'English: Transparent Pricing' },
   { href: '/en/creator', label: 'English: For Creators in DACH' },
+  { href: '/en/faq', label: 'English: Frequently Asked Questions (FAQ)' },
   { href: '/zh', label: '中文: 中国品牌出海德国达人平台' },
   { href: '/zh/brands', label: '中文: 德国本土 UGC 达人投放' },
   { href: '/zh/b2b', label: '中文: 德国 B2B LinkedIn 行业达人' },
@@ -66,8 +69,27 @@ export default function AllPagesSitemapPage() {
   const competitors = getPageCompetitors();
   const posts = getPublishedPosts();
 
+  const collectionSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Alle Seiten auf UGC VZ',
+    url: 'https://ugc-vz.de/alle-seiten',
+    description:
+      'Vollständige Übersicht aller Seiten, Branchen, Plattform-Vergleiche, Tools und Wissensartikel von UGC VZ.',
+    inLanguage: 'de-DE',
+    isPartOf: { '@type': 'WebSite', '@id': 'https://ugc-vz.de/#website', url: 'https://ugc-vz.de', name: 'UGC VZ' },
+    publisher: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization', name: 'UGC VZ' },
+  };
+
   return (
     <div className="min-h-screen bg-[#F5F7FA] px-5 py-16 text-[#202124] sm:px-8 sm:py-24">
+      <BreadcrumbSchema
+        items={[
+          { name: 'Home', url: 'https://ugc-vz.de' },
+          { name: 'Alle Seiten', url: 'https://ugc-vz.de/alle-seiten' },
+        ]}
+      />
+      <JsonLdScript data={collectionSchema} />
       <div className="mx-auto max-w-[1200px]">
         <header className="max-w-2xl">
           <p className="text-sm font-medium text-[#5C6470]">Seitenverzeichnis</p>

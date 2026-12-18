@@ -12,9 +12,9 @@ export const revalidate = 3600;
 
 export const metadata: Metadata = pageMetadata({
   path: '/brands/ugc-kosten-rechner',
-  title: 'UGC Kosten Rechner 2026: Video- & Nutzungsrechte-Budget kalkulieren',
+  title: 'UGC Kosten Rechner 2026: Video- & Rechte-Budget',
   description:
-    'Kostenloser UGC Kosten Rechner für Deutschland: Kalkuliere Videopreise, Zusatz-Hooks, Rohmaterial und Paid-Ads-Nutzungsrechte auf Basis echter Creator-Daten.',
+    'Kostenloser UGC Kosten Rechner für Deutschland: Videopreise (150-2.500 €), Zusatz-Hooks, Rohmaterial und Paid-Ads-Nutzungsrechte sofort kalkulieren.',
 });
 
 const faqs = [
@@ -31,7 +31,7 @@ const faqs = [
   {
     question: 'Wie rechnet UGC VZ gegenüber klassischen Marktplätzen ab?',
     answer:
-      'UGC VZ verlangt kein Monatsabo. Für View-Kampagnen im Marken-Konto gilt ein festes Budget-Limit (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator). Bei direkten Einzelproduktionen über die Creator-Suche zahlst du 0 % Vermittlungsprovision und vereinbarst Honorar und Rechte direkt mit dem Creator.',
+      'UGC VZ verlangt kein Monatsabo und keine Einrichtungsgebühr. Für Kampagnen im Marken-Konto (View-Kampagnen mit Budget-Obergrenze, Einzelvideos zum Festpreis oder Retainer) sind 15 % Servicegebühr bereits im Marken-Budget enthalten; Creator zahlen 0 % Plattformgebühr.',
   },
 ];
 
@@ -60,6 +60,19 @@ async function loadBenchmarks(): Promise<NichePriceBenchmark[]> {
 
 export default async function UgcKostenRechnerPage() {
   const benchmarks = await loadBenchmarks();
+  const webAppSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'UGC Kosten Rechner für Deutschland (UGC VZ)',
+    url: 'https://ugc-vz.de/brands/ugc-kosten-rechner',
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'All',
+    inLanguage: 'de-DE',
+    description:
+      'Kostenloser interaktiver Budgetrechner für UGC-Videos (150 bis 2.500 €), Zusatz-Hooks, Rohmaterial und Paid-Ads-Nutzungsrechte auf Basis realer Creator-Profile.',
+    provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization', name: 'UGC VZ' },
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+  };
   const faqSchema = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -79,6 +92,7 @@ export default async function UgcKostenRechnerPage() {
           { name: 'UGC Kosten Rechner', url: 'https://ugc-vz.de/brands/ugc-kosten-rechner' },
         ]}
       />
+      <JsonLdScript data={webAppSchema} />
       <JsonLdScript data={faqSchema} />
 
       <div className="mx-auto max-w-5xl space-y-12">

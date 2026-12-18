@@ -37,6 +37,25 @@ const PRICING_FAQS = [
 export default function PreisePage() {
   const promo = getActivePromo(new Date());
 
+  const serviceSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: 'UGC VZ Plattformpreise & Gebührenmodell',
+    serviceType: 'UGC Creator Kampagnen-Plattform',
+    url: 'https://ugc-vz.de/preise',
+    description:
+      'Kein Monatsabo, 15 % Servicegebühr transparent im Marken-Budget enthalten, 0 % Plattformgebühr für Creator. View-Kampagnen mit Budget-Obergrenze, Einzelvideos und Retainer.',
+    provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization', name: 'UGC VZ' },
+    areaServed: ['DE', 'AT', 'CH'],
+    offers: {
+      '@type': 'Offer',
+      name: 'Marken- und Creator-Konto ohne Monatsabo',
+      price: '0',
+      priceCurrency: 'EUR',
+      description: 'Kostenloses Konto ohne Grundgebühr. 15 % Servicegebühr im Kampagnenbudget enthalten, 0 % Gebühr für Creator.',
+    },
+  };
+
   const faqSchema = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -58,6 +77,7 @@ export default function PreisePage() {
           { name: 'Preise', url: 'https://ugc-vz.de/preise' },
         ]}
       />
+      <JsonLdScript data={serviceSchema} />
       <JsonLdScript data={faqSchema} />
 
       <div className="mx-auto max-w-5xl px-4 pb-24 pt-14 sm:px-8 sm:pt-20">

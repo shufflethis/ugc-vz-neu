@@ -4,6 +4,7 @@ import Link from 'next/link';
 import SearchBox from './SearchBox';
 import FAQSchema from './FAQSchema';
 import BreadcrumbSchema from './BreadcrumbSchema';
+import JsonLdScript from '../wissen/[slug]/JsonLdScript';
 import {
   cleanCreatorCity,
   extractCardTags,
@@ -132,6 +133,17 @@ export default async function NichePage({ niche }: { niche: Niche }) {
   const share = (count: number) => (stats.count ? Math.round((count / stats.count) * 100) : 0);
   const related = niche.related.map(nicheBySlug).filter((n): n is Niche => Boolean(n));
 
+  const serviceSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: `${niche.h1} (UGC VZ)`,
+    serviceType: `UGC Creator Verzeichnis ${niche.chip}`,
+    url: `https://ugc-vz.de${path}`,
+    description: niche.description,
+    provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization', name: 'UGC VZ' },
+    areaServed: ['DE', 'AT', 'CH'],
+  };
+
   return (
     <div className="min-h-screen text-ink px-4 sm:px-8 md:px-16 lg:px-24 pt-10 pb-16 sm:pt-14">
       <BreadcrumbSchema items={[
@@ -139,6 +151,7 @@ export default async function NichePage({ niche }: { niche: Niche }) {
         { name: 'Für Marken', url: 'https://ugc-vz.de/brands' },
         { name: niche.chip, url: `https://ugc-vz.de${path}` },
       ]} />
+      <JsonLdScript data={serviceSchema} />
       <FAQSchema faqItems={faq} />
       <div className="max-w-5xl mx-auto">
         <div className="text-center"><Link href="/brands" className="inline-flex items-center gap-2 rounded-full border border-hairline bg-white/80 px-3 py-1.5 text-xs font-semibold text-ink-soft backdrop-blur hover:text-ink sm:text-sm"><span className="h-1.5 w-1.5 rounded-full bg-geo-violet" aria-hidden="true" />UGC VZ für Marken</Link></div>

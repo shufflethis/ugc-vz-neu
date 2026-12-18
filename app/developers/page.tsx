@@ -3,15 +3,17 @@
 // alle Endpunkte sind oeffentlich; das steht hier auch explizit so.
 import Link from 'next/link';
 import { Metadata } from 'next';
+import BreadcrumbSchema from '@/app/components/BreadcrumbSchema';
+import JsonLdScript from '@/app/wissen/[slug]/JsonLdScript';
 
 export const metadata: Metadata = {
-  title: 'Developer & KI-Agenten: API, MCP und A2A | UGC VZ',
+  title: 'Developer & KI-Agenten: API, MCP & A2A',
   description:
-    'Öffentliche Schnittstellen des UGC VZ Creator-Verzeichnisses: REST-API mit OpenAPI 3.1, MCP-Server für Claude & ChatGPT, A2A Agent Card. Kein API-Key nötig.',
+    'Öffentliche Schnittstellen des UGC VZ Creator-Verzeichnisses: REST-API (OpenAPI 3.1), MCP-Server für Claude & ChatGPT, WebMCP und A2A. Ohne API-Key.',
   alternates: { canonical: 'https://ugc-vz.de/developers' },
   openGraph: {
-    title: 'UGC VZ für Developer & KI-Agenten',
-    description: 'REST-API, MCP-Server und A2A-Endpunkt des UGC-Creator-Verzeichnisses. Kein API-Key nötig.',
+    title: 'Developer & KI-Agenten: API, MCP & A2A | UGC VZ',
+    description: 'REST-API, MCP-Server, WebMCP und A2A-Endpunkt des UGC-Creator-Verzeichnisses. Kein API-Key nötig.',
     url: 'https://ugc-vz.de/developers',
     siteName: 'UGC VZ',
     locale: 'de_DE',
@@ -24,8 +26,27 @@ const code = 'block overflow-x-auto rounded-xl bg-void p-4 text-sm leading-6 tex
 const h2 = 'text-2xl font-bold mb-4';
 
 export default function DevelopersPage() {
+  const apiSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebAPI',
+    name: 'UGC VZ Public Creator Directory API, MCP & A2A',
+    url: 'https://ugc-vz.de/developers',
+    documentation: 'https://ugc-vz.de/openapi.json',
+    description:
+      'Öffentliche Schnittstellen des UGC VZ Creator-Verzeichnisses (REST/OpenAPI 3.1, MCP-Server, WebMCP und A2A) ohne API-Key.',
+    provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization', name: 'UGC VZ' },
+    termsOfService: 'https://ugc-vz.de/agb',
+  };
+
   return (
     <div className="px-4 sm:px-8 md:px-16 lg:px-24 pb-24 text-ink">
+      <BreadcrumbSchema
+        items={[
+          { name: 'Home', url: 'https://ugc-vz.de' },
+          { name: 'Developer & KI-Agenten', url: 'https://ugc-vz.de/developers' },
+        ]}
+      />
+      <JsonLdScript data={apiSchema} />
       <div className="max-w-4xl mx-auto py-14">
         <p className="text-sm font-bold uppercase tracking-[0.15em] text-geo-violet">Developer-Portal</p>
         <h1 className="mt-3 text-4xl font-bold">UGC VZ für Developer &amp; KI-Agenten</h1>
