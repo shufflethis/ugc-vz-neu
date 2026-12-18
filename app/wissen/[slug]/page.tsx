@@ -95,6 +95,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
     },
     publisher: {
       '@type': 'Organization',
+      '@id': 'https://ugc-vz.de/#organization',
       name: 'UGC VZ',
       url: 'https://ugc-vz.de',
       logo: { '@type': 'ImageObject', url: 'https://ugc-vz.de/ugc-vz-logo.webp' },

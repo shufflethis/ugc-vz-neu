@@ -8,40 +8,86 @@ import { CREATOR_COUNT_LABEL } from '../../lib/creator-count';
 
 export const metadata: Metadata = pageMetadata({
   path: '/brands/ugc-plattform-deutschland',
-  title: 'UGC Plattform Deutschland',
-  description:
-    `UGC VZ ist die UGC Plattform für Deutschland: ${CREATOR_COUNT_LABEL} DACH-Creator finden, View-Kampagnen mit Budget-Deckel im Marken-Konto starten oder Einzelvideos beauftragen. Ohne Monatsabo.`,
+  title: 'UGC Plattform Deutschland: UGC Creator & Videos',
+  description: `UGC Plattform für Deutschland: ${CREATOR_COUNT_LABEL} Creator im DACH-Raum für effektive UGC-Videos & Werbevideos. View-Kampagnen oder Einzelvideos ohne Monatsabo.`,
 });
+
+const PLATFORM_MODELS = [
+  {
+    modell: 'UGC VZ (Marken-Konto & Verzeichnis)',
+    abo: 'Kein Monatsabo',
+    preis: 'View-Kampagne (Preis pro 1.000 Views) oder Einzelvideo zum Festpreis; 15 % Servicegebühr im Budget, 0 % für Creator',
+    auswahl: 'KI-Suche durchsuchen, Profile & Portfolios selbst prüfen oder Bewerbungen erhalten',
+    eignung: 'Marken in DACH, die skalierbar testen wollen ohne Plattform-Bindung',
+  },
+  {
+    modell: 'Stückpreis-Marktplätze (z. B. Speekly, stylink UGC)',
+    abo: 'Meist Paket- oder Stückpreise',
+    preis: 'Feste Paketpreise pro UGC-Video plus Aufpreise für Hooks, Rohmaterial und Laufzeiten',
+    auswahl: 'Standardisiertes Matching über Plattform-Briefing und Creator-Bewerbungen',
+    eignung: 'Teams mit klar definiertem Einzelvideo-Bedarf und wenig eigenem Auswahl-Aufwand',
+  },
+  {
+    modell: 'Abo-Plattformen (international)',
+    abo: 'Monatliche Grundgebühr',
+    preis: 'Laufendes SaaS-Abo zuzüglich Creator-Honoraren und ggf. Marktplatz-Gebühren',
+    auswahl: 'Große internationale Pools, oft geringerer Fokus auf deutschsprachige Content Creators',
+    eignung: 'Internationale Brands mit hohem monatlichem Dauervolumen in mehreren Märkten',
+  },
+  {
+    modell: 'UGC-Agentur (Full-Service)',
+    abo: 'Retainer oder Projektpauschale',
+    preis: 'Höherer Preisrahmen inklusive Strategie, Casting, Skripting und Kampagnenmanagement',
+    auswahl: 'Agentur übernimmt Casting, Steuerung und Qualitätssicherung komplett',
+    eignung: 'Unternehmen ohne interne Kapazität für Briefing, Feedback und Freigaben',
+  },
+];
 
 const faqs = [
   {
-    question: 'Was kostet eine UGC Plattform?',
+    question: 'Was ist eine UGC-Plattform und wofür nutzen Marken sie?',
     answer:
-      'Das hängt vom Modell ab. Viele Marktplätze verlangen ein Monatsabo oder Stückpreise pro Video. Bei UGC VZ gibt es kein Monatsabo: In deinem Marken-Konto legst du pro Kampagne ein festes Budget-Limit fest (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator). Unternehmen zahlen an UGC VZ, und UGC VZ zahlt die Creator nach Prüfung aus.',
+      'Eine UGC-Plattform verbindet Unternehmen mit Content Creators, die authentische Produktvideos, Testimonials und Werbevideos für TikTok, Instagram Reels und Paid Ads erstellen. Marken sparen manuelles Casting und steuern Briefing, Auswahl, Nutzungsrechte und Abrechnung an einem Ort.',
   },
   {
-    question: 'Wie schnell bekomme ich passende Creator vorgeschlagen?',
+    question: 'Was kostet eine UGC Plattform in Deutschland?',
     answer:
-      'Du beschreibst deine Kampagne in eigenen Worten, ein Sprachmodell strukturiert die Anfrage und du bekommst dazu passende Profile angezeigt. Die Auswahl triffst du selbst. Du kannst direkt im Marken-Konto eine Kampagne starten und ausgewählte Creator einladen.',
+      'Die Preisgestaltung hängt vom Modell ab. Viele Marktplätze arbeiten mit Monatsabo oder festen Stückpreisen pro Video. Bei UGC VZ gibt es kein Monatsabo: Im Marken-Konto legst du pro Kampagne eine feste Budget-Obergrenze fest (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator). Unternehmen zahlen an UGC VZ, und UGC VZ zahlt die Creator nach Prüfung aus.',
   },
   {
-    question: 'Brauche ich eine Agentur, um UGC zu produzieren?',
+    question: 'Welche UGC-Plattform ist die beste für den DACH-Raum?',
     answer:
-      'Nein. Suche und Marken-Konto auf UGC VZ funktionieren komplett im Self-Service ohne Agentur. Wer Kampagnenmanagement abgeben möchte, kann das optional als kostenpflichtige Agenturleistung dazubuchen.',
+      'Das hängt vom Ziel ab. Für schnelle Einzelvideos mit Standard-Ablauf kommen Stückpreis-Marktplätze infrage; für internationale Kampagnen größere Abo-Pools. Wenn du ohne Monatsabo DACH-Creator nach echten Arbeitsproben selbst auswählen, View-Kampagnen mit Budget-Deckel fahren oder Einzelvideos ohne Bindung beauftragen willst, ist UGC VZ darauf ausgelegt.',
   },
   {
-    question: 'Wem gehören die Nutzungsrechte an einem UGC Video?',
+    question: 'Wie schnell kann ich passende UGC Creator finden und beauftragen?',
     answer:
-      'Zunächst dem Creator, der es produziert hat. Welche Rechte auf die Marke übergehen, regelt ihr vor Drehbeginn: Laufzeit, Kanäle, Märkte und ob Paid Ads eingeschlossen sind. Bei Kampagnen im Marken-Konto legst du den Rechteumfang direkt im Briefing fest; bei individuellen Absprachen nutzt du zum Beispiel unsere kostenlose Vertragsvorlage.',
+      'Du beschreibst deine Kampagne in eigenen Worten. Eine KI-gestützte Suche strukturiert die Anfrage und zeigt passende Profile aus dem DACH-Verzeichnis. Du prüfst Portfolio und Stil selbst, lädst Favoriten im kostenlosen Marken-Konto ein oder lässt passende Creators sich auf dein Briefing bewerben.',
   },
   {
-    question: 'Was unterscheidet UGC von Influencer Marketing?',
+    question: 'Wem gehören die Nutzungsrechte an einem UGC-Video?',
     answer:
-      'Beim Influencer Marketing kaufst du Reichweite: Der Creator veröffentlicht auf seinem eigenen Kanal. Bei UGC kaufst du Content: Du bekommst Videos, die du selbst ausspielst, meist als UGC Ads über deine eigenen Konten. Deshalb zählt bei UGC nicht die Followerzahl, sondern ob das Material zu deiner Markenidentität passt und in den ersten Sekunden funktioniert.',
+      'Zunächst dem Creator, der den Content produziert hat. Vor Drehbeginn regelt ihr schriftlich Laufzeit, Kanäle, Märkte und ob Paid Ads oder Spark Ads enthalten sind. Im Marken-Konto legst du den Rechteumfang direkt im Briefing fest; für individuelle Absprachen steht unsere kostenlose UGC-Vertragsvorlage bereit.',
+  },
+  {
+    question: 'Was unterscheidet UGC-Plattformen von klassischem Influencer Marketing?',
+    answer:
+      'Beim Influencer Marketing zahlst du primär für die Follower-Reichweite auf fremden Kanälen. Über eine UGC-Plattform kaufst du authentische Inhalte und Nutzungsrechte für deine eigenen Kanäle, Produktseiten und Performance-Ads. Entscheidend sind Glaubwürdigkeit, visuelle Qualität und starke Hooks statt hoher Followerzahlen.',
   },
 ];
 
 export default function UGCPlattformDeutschlandPage() {
+  const serviceSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: 'UGC Plattform Deutschland (UGC VZ)',
+    serviceType: 'UGC-Plattform und Creator-Verzeichnis',
+    description: `Kuratiertes UGC-Creator-Verzeichnis (${CREATOR_COUNT_LABEL} Profile) und Marken-Konto für View-Kampagnen, Einzelvideos und Retainer im DACH-Raum ohne Monatsabo.`,
+    provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization' },
+    areaServed: ['DE', 'AT', 'CH'],
+    url: 'https://ugc-vz.de/brands/ugc-plattform-deutschland',
+  };
+
   const faqSchema = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -61,128 +107,156 @@ export default function UGCPlattformDeutschlandPage() {
           { name: 'UGC Plattform Deutschland', url: 'https://ugc-vz.de/brands/ugc-plattform-deutschland' },
         ]}
       />
+      <JsonLdScript data={serviceSchema} />
       <JsonLdScript data={faqSchema} />
 
       <div className="max-w-5xl mx-auto">
         <Link href="/brands" className="text-sm text-ink-soft hover:text-ink">
-          UGC VZ für Marken
+          ← UGC VZ für Marken
         </Link>
 
-        <section className="py-14">
+        <section className="py-12 sm:py-14">
+          <p className="mb-4 inline-flex flex-wrap items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-1 text-xs font-semibold text-ink">
+            <span>{CREATOR_COUNT_LABEL} DACH-Creator</span>
+            <span>· Kein Monatsabo</span>
+            <span>· 15 % Marken-Servicegebühr im Budget, 0 % für Creator</span>
+          </p>
           <h1 className="text-4xl sm:text-5xl font-bold mb-6 text-ink">
-            UGC Plattform für Deutschland: Creator finden ohne Agentur
+            UGC Plattform Deutschland: Authentische UGC-Videos &amp; Creator
           </h1>
-          {/* Direktantwort zuerst: Suchmaschinen und AI-Systeme zitieren bevorzugt
-              einen ersten Absatz, der ohne den Rest der Seite verstaendlich ist. */}
+          {/* Direktantwort zuerst: eigenstaendig zitierfaehiger Faktenblock fuer SEO und GEO. */}
           <p className="text-xl text-ink-soft max-w-3xl mb-6 leading-relaxed">
-            UGC VZ verbindet ein <strong className="text-ink">kuratiertes Creator-Verzeichnis im DACH-Raum ({CREATOR_COUNT_LABEL} Profile)</strong> mit
-            einem eigenen <strong className="text-ink">Marken-Konto für Kampagnen, Beitragsprüfung, zentrale Abrechnung und Live-Reporting</strong>.
-            Ohne Pflicht-Abo entscheidest du pro Kampagne, ob du nach geprüften Views (Preis pro 1.000 Views mit festem Budget-Limit)
-            oder gezielt einzelne Produktvideos und Produkttests zum Festpreis umsetzt.
+            Eine <strong className="text-ink">UGC Plattform</strong> verbindet Unternehmen mit spezialisierten Content Creators, die authentische Produktvideos und Werbevideos für soziale Medien erstellen.{' '}
+            <strong className="text-ink">UGC VZ</strong> kombiniert ein kuratiertes Verzeichnis mit{' '}
+            <strong className="text-ink">{CREATOR_COUNT_LABEL} aktiven DACH-Profilen</strong> und ein kostenloses Marken-Konto ohne Monatsabo: Marken starten View-Kampagnen (Preis pro 1.000 geprüfte Views mit fester Budget-Obergrenze), buchen Einzelvideos zum Festpreis oder vereinbaren laufende Monats-Retainer.
           </p>
           <div className="max-w-3xl">
-            <SearchBox initialQuery="UGC Creator für Produktvideo auf TikTok" />
+            <SearchBox initialQuery="UGC Creator für authentisches Produktvideo auf TikTok und Instagram Reels" />
           </div>
         </section>
 
-        <article className="max-w-3xl space-y-12 pb-8">
+        <article className="max-w-4xl space-y-12 pb-8">
           <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Was ist eine UGC Plattform überhaupt?</h2>
+            <h2 className="text-3xl font-bold text-ink mb-4">Was ist eine UGC-Plattform und was bedeutet User Generated Content?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Eine UGC Plattform bringt Marken und Content Creator zusammen, die nutzergenerierte Inhalte produzieren,
-              also Videos und Fotos, die aussehen wie eine ehrliche Empfehlung und nicht wie ein Werbespot. Der Begriff
-              User Generated Content stammt ursprünglich aus einer Zeit, in der damit echte Kundenbewertungen und
-              Community-Beiträge gemeint waren. Im Marketing beschreibt UGC heute etwas Spezifischeres: Content, den
-              Creator im Auftrag einer Marke erstellen, der aber die visuelle Sprache organischer Beiträge übernimmt.
+              Eine UGC-Plattform (Plattform für nutzergenerierte Inhalte) bringt Brands und Content Creators zusammen, die Videos und Fotos produzieren, die visuell wie ehrliche Empfehlungen statt wie klassische Werbespots wirken. Ursprünglich meinte der Begriff <strong className="text-ink">User Generated Content (UGC)</strong> unbezahlte Kundenbewertungen und organische Community-Beiträge. Im modernen Performance Marketing beschreibt UGC vor allem authentische Inhalte, die spezialisierte UGC Creators im Auftrag einer Brand nach einem Briefing erstellen.
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Technisch lösen UGC-Plattformen dabei verschiedene Aufgaben. Klassische <strong className="text-ink">Festpreis-Marktplätze</strong> verkaufen fertige Einzelclips nach Stückpreis. <strong className="text-ink">Abo-Plattformen</strong> binden Marken über monatliche Grundgebühren. UGC VZ verbindet beide Welten ohne Monatsabo: ein <strong className="text-ink">Marken-Konto für View-Kampagnen mit festem Budget-Deckel und Einzelvideos zum Festpreis</strong> sowie ein <strong className="text-ink">kuratiertes Creator-Verzeichnis im DACH-Raum</strong>.
+              Im Unterschied zu klassischen Influencern verkaufst du über eine Plattform für UGC nicht fremde Follower-Reichweite, sondern das fertige Video samt vereinbarter Nutzungsrechte. Marken setzen diese Creatives organisch auf TikTok und Instagram, als effektive Werbevideos in Paid Ads (z. B. Meta Ads und TikTok Spark Ads), auf Produktdetailseiten oder in E-Mail-Kampagnen ein.
             </p>
           </section>
 
           <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Wie funktioniert die Plattform für nutzergenerierte Inhalte?</h2>
-            <p className="text-ink-soft leading-relaxed mb-4">
-              Der Ablauf hat drei Schritte. Erstens beschreibst du deine Kampagne in normalen Sätzen: Produkt,
-              Zielgruppe, gewünschtes Format und Budgetrahmen. Ein Sprachmodell strukturiert diese Anfrage, damit sie gegen
-              die Profile im Verzeichnis abgeglichen werden kann. Was das Modell nicht tut: eine Entscheidung für dich
-              treffen. Es schlägt vor, die Auswahl triffst du.
+            <h2 className="text-3xl font-bold text-ink mb-4">UGC-Plattformen in Deutschland im Vergleich: Preisgestaltung und Modelle</h2>
+            <p className="text-ink-soft leading-relaxed mb-5">
+              Wer die besten UGC-Plattformen in Deutschland vergleicht, stößt auf vier grundlegende Modelle. Sie unterscheiden sich vor allem bei Monatsabo, Transparenz der Creator-Auswahl, Abrechnung und Rechteumfang.
             </p>
-            <p className="text-ink-soft leading-relaxed mb-4">
-              Zweitens siehst du dir die vorgeschlagenen Profile an. Creator hinterlegen bei der Registrierung ihr
-              Portfolio, ihre Themen, ihre Preisvorstellung und ihre Social-Links, sodass du vor der Einladung
-              einschätzen kannst, ob Stil und Preisniveau passen. Drittens lädst du deine ausgewählten Profile in dein
-              Marken-Konto ein oder startest dort eine offene Kampagne mit deinem Briefing.
-            </p>
-            <p className="text-ink-soft leading-relaxed">
-              Diese Reihenfolge ist bewusst so gebaut. In den öffentlichen Suchergebnissen stehen keine privaten
-              E-Mail-Adressen und Telefonnummern. Private Kontaktdaten werden getrennt von den öffentlichen
-              Creator-Profilen gespeichert und nicht ungefragt ausgespielt. Das schützt die Creator vor
-              ungefragter Massenansprache und sorgt dafür, dass die Menschen im Verzeichnis auch tatsächlich antworten.
+            <div className="overflow-x-auto rounded-2xl border border-hairline">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead className="bg-surface">
+                  <tr className="border-b border-hairline">
+                    <th className="p-3.5 font-semibold text-ink">Modell / Anbieter</th>
+                    <th className="p-3.5 font-semibold text-ink">Abo / Bindung</th>
+                    <th className="p-3.5 font-semibold text-ink">Preisgestaltung</th>
+                    <th className="p-3.5 font-semibold text-ink">Creator-Auswahl</th>
+                    <th className="p-3.5 font-semibold text-ink">Geeignet für</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PLATFORM_MODELS.map((row) => (
+                    <tr key={row.modell} className="border-b border-hairline last:border-b-0 align-top">
+                      <td className="p-3.5 font-semibold text-geo-violet">{row.modell}</td>
+                      <td className="p-3.5 text-ink-soft whitespace-nowrap">{row.abo}</td>
+                      <td className="p-3.5 text-ink-soft">{row.preis}</td>
+                      <td className="p-3.5 text-ink-soft">{row.auswahl}</td>
+                      <td className="p-3.5 text-ink-soft">{row.eignung}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-sm text-ink-soft mt-4 leading-relaxed">
+              Einen detaillierten, faktengeprüften Anbietervergleich mit Quelle und Prüfdatum pro Angabe (inkl. Speekly, Influee, stylink UGC, Boksi und weiteren) findest du unter{' '}
+              <Link href="/vergleich" className="font-semibold text-geo-violet underline hover:no-underline">
+                UGC-Plattformen im Vergleich
+              </Link>
+              .
             </p>
           </section>
 
           <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Was kostet UGC über diese Plattform?</h2>
+            <h2 className="text-3xl font-bold text-ink mb-4">Wie funktioniert eine Plattform für UGC mit KI-Suche und Marken-Konto?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Es gibt kein Monatsabo und keine versteckte Freischaltgebühr. Für Kampagnen im Marken-Konto legst du
-              ein festes Maximalbudget fest: 15 % Servicegebühr sind im Marken-Budget enthalten, 85 % fließen direkt in die
-              Creator-Auszahlungen (0 % Abzug für Creator). Unternehmen zahlen das Budget zentral an UGC VZ, und UGC VZ
-              zahlt die Creator nach bestandener Beitragsprüfung aus. Einzahlungen per SEPA / DE-IBAN sind kostenfrei, bei
-              Karte fallen 3 % Kartengebühr an. Alle Details stehen transparent auf{' '}
+              Der Ablauf bei UGC VZ verzichtet auf lange Sales-Calls und monatliche Grundgebühren und gliedert sich in drei klare Schritte:
+            </p>
+            <ol className="list-decimal pl-5 space-y-3 text-ink-soft leading-relaxed mb-4">
+              <li>
+                <strong className="text-ink">Bedarf beschreiben und Verzeichnis durchsuchen:</strong> Du gibst Produkt, Zielgruppe, Plattform (z. B. TikTok oder Instagram) und Format in eigenen Worten ein. Unsere KI strukturiert deine Suche gegen die 20 Kategorien im Verzeichnis. Die Entscheidung bleibt komplett bei deinem Team.
+              </li>
+              <li>
+                <strong className="text-ink">Portfolios prüfen und passende Creator auswählen:</strong> Jedes öffentliche Profil zeigt Themen, Portfolio-Beispiele, Social-Kanäle und Preisvorstellung. So prüfst du Stil, Sprache und visuelle Qualität, bevor Budget fließt.
+              </li>
+              <li>
+                <strong className="text-ink">Kampagne starten, Bewerbungen erhalten und Inhalte anfordern:</strong> Im kostenlosen Marken-Konto hinterlegst du dein Briefing, lädst Favoriten direkt ein oder öffnest eine Kampagne, auf die sich passende Creators bewerben. Nach Beitragsprüfung und Abnahme läuft die Auszahlung zentral über UGC VZ.
+              </li>
+            </ol>
+            <p className="text-ink-soft leading-relaxed">
+              Datenschutz ist dabei als festes Feature eingebaut: Private E-Mail-Adressen und Telefonnummern der Creator erscheinen niemals in öffentlichen Suchergebnissen. Das verhindert ungefragte Massenmails und hält die Antwortqualität hoch.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-3xl font-bold text-ink mb-4">Kosten für UGC über diese Plattform: Transparent ohne Monatsabo</h2>
+            <p className="text-ink-soft leading-relaxed mb-4">
+              Marken zahlen bei UGC VZ kein Monatsabo und keine Einrichtungsgebühr. Für jede Kampagne im Marken-Konto legst du eine verbindliche Budget-Obergrenze fest: <strong className="text-ink">15 % Servicegebühr</strong> sind bereits im Marken-Budget enthalten, <strong className="text-ink">85 % fließen direkt an die Creator</strong> (0 % Abzug für Creator). Unternehmen zahlen einmalig an UGC VZ, und UGC VZ übernimmt Beitragsprüfung, Reporting und die Gutschriften an alle teilnehmenden Creator. Aufladungen per SEPA sind kostenfrei, bei Kartenzahlung fallen 3 % Zahlungsgebühr an. Alle Konditionen stehen auf{' '}
               <Link href="/preise" className="underline hover:text-geo-violet">
                 ugc-vz.de/preise
               </Link>
               .
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Was ein einzelnes UGC-Video realistisch kostet, hängt von Format, Aufwand und Nutzungsrechten ab. Eine
-              ausführliche Einordnung findest du unter{' '}
+              Für die Budgetplanung einzelner Clips gilt im deutschen Markt eine typische Spanne von <strong className="text-ink">150 bis 2.500 Euro pro UGC-Video</strong> je nach Format, Länge und Nutzungsrechten. Eine ausführliche Aufschlüsselung mit interaktivem Kalkulator findest du unter{' '}
               <Link href="/brands/ugc-creator-preise" className="underline hover:text-geo-violet">
-                UGC Creator Preise
+                UGC Creator Preise &amp; Kostenrechner
               </Link>
-              . Optional lässt sich Kampagnenmanagement als bezahlte Agenturleistung dazubuchen.
+              . Optional kannst du das komplette Kampagnenmanagement als separate Agenturleistung dazubuchen.
             </p>
           </section>
 
           <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Welche Vorteile von UGC haben Marken gegenüber klassischer Werbung?</h2>
+            <h2 className="text-3xl font-bold text-ink mb-4">Welche Vorteile haben effektive UGC-Videos gegenüber klassischer Werbung?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Der praktische Vorteil ist das Format. Ein hochglanzpolierter Werbespot wird in einem Feed sofort als
-              Werbung erkannt und weggewischt. Ein UGC-Video sieht aus wie der Beitrag davor: Handkamera, echte Wohnung,
-              jemand, der ein Produkt in der Hand hält und erzählt, warum es taugt. Diese Glaubwürdigkeit ist der Grund,
-              warum authentische Inhalte auf sozialen Medien anders funktionieren als produzierte Spots.
+              <strong className="text-ink">1. Authentizität im Feed:</strong> Hochglanz-Werbespots werden in sozialen Medien binnen einer Sekunde als Anzeige erkannt und übersprungen. Authentische Inhalte im Stil organischer Beiträge (Handkamera, echte Alltagsumgebung, natürliche Sprache) halten die Aufmerksamkeit deutlich länger.
             </p>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Der zweite Vorteil ist Menge. Für Paid Social brauchst du nicht ein perfektes Video, sondern viele
-              Varianten: unterschiedliche Hooks in den ersten drei Sekunden, verschiedene Argumente, verschiedene
-              Gesichter. Mit UGC lässt sich diese Bandbreite produzieren, ohne für jede Variante ein Filmteam zu
-              buchen. Erst das macht sauberes Testen möglich, aus dem am Ende die Conversions kommen.
+              <strong className="text-ink">2. Skalierbare Creative-Tests:</strong> Performance-Marketing lebt von Varianten. Statt ein teures Filmteam für einen einzigen Spot zu buchen, lassen Marken über UGC Creators mehrere Hooks, Blickwinkel und Gesichter parallel erstellen und testen systematisch, welche Creatives die besten Conversions liefern.
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Der dritte Vorteil ist Zweitverwertung. Dasselbe Material lässt sich als organischer Beitrag, als UGC Ads,
-              auf Produktseiten und in E-Mails einsetzen. Wichtig ist nur, dass die Nutzungsrechte das abdecken. Sonst
-              hast du Content, den du nicht überall ausspielen darfst.
+              <strong className="text-ink">3. Mehrfachnutzung über alle Kanäle:</strong> Mit sauber vereinbarten Nutzungsrechten nutzt deine Brand dasselbe UGC-Video organisch, als bezahlte Anzeige auf TikTok und Meta, auf Produktseiten im E-Commerce und im Newsletter.
             </p>
           </section>
 
           <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Wie findest du passende Creator für deine Kampagne?</h2>
+            <h2 className="text-3xl font-bold text-ink mb-4">Welche Art von UGC-Video funktioniert auf TikTok, Instagram und als Spark Ads?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Fang beim Publikum an, nicht beim Creator. Wer soll das Video sehen, in welcher Situation, mit welchem
-              Vorwissen? Aus dieser Beschreibung ergibt sich fast von selbst, wer glaubwürdig darüber sprechen kann. Ein
-              Fitness-Produkt braucht jemanden, dem man das Training abnimmt; ein B2B-Tool jemanden, der die Arbeit
-              tatsächlich macht.
+              Vier bewährte Video-Formate decken den Großteil erfolgreicher Kooperationen im DACH-Raum ab:
             </p>
-            <p className="text-ink-soft leading-relaxed mb-4">
-              Danach kommen die harten Filter: Sprache und Markt, Format und Plattform, Ausstattung, Preisrahmen. Für
-              TikTok und Reels brauchst du vertikales Material und jemanden, der das Tempo dieser Formate beherrscht.
-              Für eine Produktvorstellung auf einer Landingpage darf es ruhiger und länger sein.
-            </p>
+            <ul className="list-disc pl-5 space-y-2.5 text-ink-soft leading-relaxed mb-4">
+              <li>
+                <strong className="text-ink">Problem-Lösung-Clip:</strong> Einstieg über eine konkrete Alltagsfrustration, gefolgt vom Produkt im Einsatz und dem spürbaren Ergebnis.
+              </li>
+              <li>
+                <strong className="text-ink">Unboxing &amp; Erster Eindruck:</strong> Zeigt Verpackung, Haptik und direkte Reaktion in den ersten Sekunden nach dem Auspacken, besonders stark in Kosmetik, Mode, Food und Gadgets.
+              </li>
+              <li>
+                <strong className="text-ink">Ehrliches Testimonial:</strong> Ein Creator erklärt ruhig und glaubwürdig, warum ein Produkt im eigenen Alltag funktioniert. Ideal für Landingpages und Retargeting.
+              </li>
+              <li>
+                <strong className="text-ink">Vergleich &amp; Demo:</strong> Vorher-Nachher oder zwei Lösungswege im direkten Vergleich ohne übertriebene Werbeversprechen.
+              </li>
+            </ul>
             <p className="text-ink-soft leading-relaxed">
-              Zuletzt: Sieh dir Arbeitsproben an, bevor du anfragst. Die Profile im Verzeichnis verlinken Portfolios und
-              Social-Kanäle. Fünf Minuten echtes Anschauen ersparen dir mehr Fehlbesetzungen als jede Filtereinstellung.
-              Eine ausführlichere Anleitung steht unter{' '}
+              Entscheidend für Paid Ads und TikTok Spark Ads bleiben die ersten drei Sekunden. Plane im Briefing pro UGC-Video am besten 2 bis 3 unterschiedliche Hooks ein, damit dein Media-Buying-Team denselben Hauptteil mit verschiedenen Einstiegen testen kann. Wie du gezielt passende Profile auswählst, zeigt unser Leitfaden{' '}
               <Link href="/brands/ugc-creator-finden" className="underline hover:text-geo-violet">
                 UGC Creator finden
               </Link>
@@ -191,86 +265,37 @@ export default function UGCPlattformDeutschlandPage() {
           </section>
 
           <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Was unterscheidet die UGC-Plattformen voneinander?</h2>
+            <h2 className="text-3xl font-bold text-ink mb-4">Nutzungsrechte, Spark Ads und rechtssichere Kooperationen</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Vier Fragen trennen die Anbieter zuverlässiger als jede Feature-Liste. Erstens: Zahlst du ein Monatsabo,
-              starke Aufschläge oder ein transparentes Kampagnenbudget? Zweitens: Bekommst du Einblick in echte Profile
-              und Arbeitsproben, bevor du Geld ausgibst? Drittens: Wie laufen Prüfung, Rechte und Zahlungsabwicklung?
-              Viertens: Wie groß ist das Verzeichnis, und wie viel davon ist im deutschsprachigen Raum tatsächlich aktiv?
+              Vor jeder Produktion sollten vier Punkte schriftlich geklärt sein: Nutzungsdauer (z. B. 6 oder 12 Monate), Kanäle (organisch, Website, Paid Social), geografischer Markt (z. B. DACH) und ob Whitelisting beziehungsweise Spark Ads über das Creator-Profil eingeschlossen sind. Ohne ausdrückliche Vereinbarung verbleiben wesentliche Nutzungsrechte nach § 31 UrhG beim Ersteller.
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Bei UGC VZ läuft die Zahlungsabwicklung für Kampagnen zentral über die Plattform: Unternehmen zahlen an
-              UGC VZ, und UGC VZ zahlt die Creator nach bestandener Prüfung aus. Gleichzeitig bleiben wir bei der Größe
-              ehrlich: Unser kuratiertes DACH-Verzeichnis mit {CREATOR_COUNT_LABEL} Profilen ist deutlich kleiner als
-              die internationalen Großverzeichnisse mancher Marktplätze. Wir haben die gängigen Anbieter deshalb sachlich
-              gegenübergestellt, mit Quelle und Prüfdatum pro Angabe:{' '}
-              <Link href="/vergleich" className="underline hover:text-geo-violet">
-                UGC-Plattformen im Vergleich
-              </Link>
-              .
-            </p>
-          </section>
-
-          <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Welche Art von UGC funktioniert auf TikTok und in Ads?</h2>
-            <p className="text-ink-soft leading-relaxed mb-4">
-              Am häufigsten laufen vier Muster. Das Testimonial, in dem jemand das Produkt benutzt und erklärt, was sich
-              dadurch ändert. Das Unboxing, das die ersten Sekunden nach dem Auspacken zeigt. Der Problem-Lösung-Clip,
-              der mit einer konkreten Alltagsfrustration einsteigt. Und der Vergleich zweier Herangehensweisen, der ohne
-              große Behauptung auskommt.
-            </p>
-            <p className="text-ink-soft leading-relaxed">
-              Entscheidend ist in allen vier Fällen der Anfang. Wer nicht in den ersten Sekunden einen Grund zum
-              Weiterschauen liefert, verliert das Publikum, bevor das Produkt überhaupt vorkommt. Deshalb lohnt es sich,
-              pro Kampagne mehrere Hooks für dasselbe Video einzuplanen: dieselbe Aussage, drei verschiedene Einstiege.
-              Das hältst du einfach direkt in deinem Briefing fest.
-            </p>
-          </section>
-
-          <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Wie sichern Marken sich die Nutzungsrechte?</h2>
-            <p className="text-ink-soft leading-relaxed mb-4">
-              Klär vier Punkte schriftlich, bevor gedreht wird: Wie lange darfst du das Material verwenden, auf welchen
-              Kanälen, in welchen Märkten und ob bezahlte Ausspielung eingeschlossen ist. Der letzte Punkt ist der teure.
-              Content nur organisch zu posten ist etwas anderes, als ihn ein Jahr lang als Paid Ad laufen zu lassen, und
-              die Preisdifferenz zwischen beiden ist erheblich.
-            </p>
-            <p className="text-ink-soft leading-relaxed">
-              In deinem Marken-Konto definierst du den gewünschten Rechteumfang direkt im Briefing, bevor ein Creator
-              mit der Produktion beginnt. So passen Laufzeit und Kanäle genau zu deiner Kampagne, statt dass du ein
-              vorgegebenes Standardpaket übernehmen musst. Für individuelle Zusatzabsprachen steht zusätzlich unsere
-              kostenlose{' '}
+              Im Marken-Konto von UGC VZ legst du den Rechteumfang direkt im Kampagnen-Briefing fest, bevor Creator mit der Erstellung beginnen. Für individuelle Einzelvereinbarungen kannst du zusätzlich unsere kostenlose{' '}
               <Link href="/brands/ugc-vertrag-vorlage" className="underline hover:text-geo-violet">
                 UGC-Vertragsvorlage
               </Link>{' '}
-              bereit.
+              nutzen.
             </p>
           </section>
 
           <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Für wen lohnt sich dieses Modell und für wen nicht?</h2>
+            <h2 className="text-3xl font-bold text-ink mb-4">Für welche Brand lohnt sich eine UGC-Plattform und wann eher eine Agentur?</h2>
             <p className="text-ink-soft leading-relaxed mb-4">
-              Es passt gut, wenn du selbst gestalten willst: eigenes Briefing, eigene Creator-Auswahl, feste
-              Budget-Obergrenze und zentrale Abrechnung ohne Monatsabo. Die Zahlungsabwicklung läuft zentral über
-              UGC VZ: Du zahlst dein Budget an UGC VZ ein, und UGC VZ zahlt die Creator nach Prüfung der Beiträge aus.
-              Gerade bei mehreren Creatorn sparst du dir so den manuellen Abrechnungsaufwand mit einzelnen Rechnungen.
+              Eine Self-Service-Plattform wie UGC VZ passt ideal, wenn deine Brand eigenes Briefing, direkte Creator-Auswahl, feste Budget-Kontrolle und schnelle Iteration ohne Abo-Verpflichtung sucht. Gerade bei mehreren Creatorn gleichzeitig spart die zentrale Beitragsprüfung und Sammelabrechnung über UGC VZ deutlich interne Zeit im Vergleich zu manueller Direktakquise.
             </p>
             <p className="text-ink-soft leading-relaxed">
-              Weniger passend ist Self-Service, wenn im Team niemand Zeit für Briefing, Feedback oder die inhaltliche
-              Freigabe hat. Auch wenn Zahlung, Prüfung und Reporting über UGC VZ laufen, steuerst du Konzept und Auswahl
-              in deinem Marken-Konto selbst. Wer diese operative Arbeit komplett abgeben will, kann das
-              Kampagnenmanagement optional als Agenturleistung dazubuchen.
+              Eine klassische UGC-Agentur ist sinnvoller, wenn im Marketing-Team überhaupt keine Kapazität für Konzeption, Skripting, Feedbackschleifen oder Freigaben vorhanden ist. Auch für diesen Fall lässt sich bei UGC VZ auf Wunsch eine betreute Agentur-Umsetzung durch unser Team in Berlin separat vereinbaren.
             </p>
           </section>
 
           <section>
-            <h2 className="text-3xl font-bold text-ink mb-4">Häufig gestellte Fragen zu UGC</h2>
-            <div className="space-y-6">
-              {faqs.map((f) => (
-                <div key={f.question}>
-                  <h3 className="text-lg font-semibold text-ink mb-2">{f.question}</h3>
-                  <p className="text-ink-soft leading-relaxed">{f.answer}</p>
-                </div>
+            <h2 className="text-3xl font-bold text-ink mb-4">Häufig gestellte Fragen zu UGC-Plattformen</h2>
+            <div className="space-y-4">
+              {faqs.map((f, idx) => (
+                <details key={f.question} open={idx === 0} className="surface-card rounded-2xl p-5">
+                  <summary className="cursor-pointer font-semibold text-ink">{f.question}</summary>
+                  <p className="mt-3 text-ink-soft leading-relaxed text-sm sm:text-base">{f.answer}</p>
+                </details>
               ))}
             </div>
           </section>
@@ -279,50 +304,53 @@ export default function UGCPlattformDeutschlandPage() {
             <h2 className="text-2xl font-bold text-ink mb-4">Das Wichtigste in Kürze</h2>
             <ul className="space-y-3 text-ink-soft leading-relaxed list-disc list-inside">
               <li>
-                UGC VZ funktioniert <strong className="text-ink">ohne Monatsabo</strong>: View-Kampagnen mit festem Budget-Deckel und Einzelvideos im Marken-Konto (15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator).
+                <strong className="text-ink">Kein Monatsabo:</strong> View-Kampagnen mit Budget-Deckel, Einzelvideos zum Festpreis und Monats-Retainer in einem kostenlosen Marken-Konto (15 % Servicegebühr im Budget, 0 % für Creator).
               </li>
               <li>
-                Die <strong className="text-ink">Zahlungsabwicklung</strong> läuft zentral über UGC VZ: Unternehmen zahlen an UGC VZ, und UGC VZ zahlt die Creator nach bestandener Prüfung aus.
+                <strong className="text-ink">Fokus DACH-Markt:</strong> {CREATOR_COUNT_LABEL} kuratierte Creator-Profile mit Portfolios, Themen und Preisvorstellungen statt anonymer internationaler Massenpools.
               </li>
               <li>
-                {CREATOR_COUNT_LABEL} kuratierte Creator im deutschsprachigen Raum: kleiner als internationale Großverzeichnisse, dafür gezielt auf den DACH-Markt ausgerichtet.
+                <strong className="text-ink">Zentrale Abwicklung:</strong> Unternehmen zahlen an UGC VZ, Beitragsprüfung und Creator-Auszahlungen laufen gebündelt über die Plattform.
               </li>
               <li>
-                Im Marken-Konto steuerst du Briefing, Beitragsprüfung, Rechteumfang und Live-Reporting an einer Stelle.
+                <strong className="text-ink">Rechte &amp; Hooks vorab klären:</strong> Laufzeit, Kanäle, Paid Ads / Spark Ads und 2 bis 3 Hook-Varianten immer vor Drehbeginn im Briefing festhalten.
               </li>
               <li>
-                Nutzungsrechte vor dem Dreh schriftlich festhalten: Laufzeit, Kanäle, Märkte und ob Paid Ads eingeschlossen sind.
-              </li>
-              <li>
-                Für Paid Social lohnen mehrere Hooks pro Video, denn die ersten drei Sekunden entscheiden über die Aufmerksamkeit.
-              </li>
-              <li>
-                Wer feste Einzelvideo-Stückpreise oder internationalen Full-Service sucht, findet alle Alternativen im{' '}
+                <strong className="text-ink">Sachlicher Marktvergleich:</strong> Konditionen von Speekly, Influee, stylink UGC und weiteren Anbietern stehen quellengeprüft im{' '}
                 <Link href="/vergleich" className="underline hover:text-geo-violet">
-                  Anbietervergleich
-                </Link>{' '}
-                mit Quellen und Prüfdatum.
+                  UGC-Plattform-Vergleich
+                </Link>
+                .
               </li>
             </ul>
           </section>
 
-          <section className="grid sm:grid-cols-2 gap-4">
+          <section className="grid sm:grid-cols-3 gap-4">
             <Link
-              href="/brands"
+              href="/brands/ugc-creator-finden"
               className="surface-card rounded-lg p-6 hover:border-geo-violet transition-colors block"
             >
-              <span className="block text-lg font-semibold text-ink mb-1">Creator suchen</span>
+              <span className="block text-lg font-semibold text-ink mb-1">UGC Creator finden</span>
               <span className="block text-sm text-ink-soft">
-                Kampagne beschreiben und passende Profile aus dem Verzeichnis erhalten.
+                Verzeichnis nach Branche, Format und Portfolio durchsuchen.
               </span>
             </Link>
             <Link
-              href="/creator"
+              href="/brands/ugc-creator-preise"
               className="surface-card rounded-lg p-6 hover:border-geo-violet transition-colors block"
             >
-              <span className="block text-lg font-semibold text-ink mb-1">Als Creator anmelden</span>
+              <span className="block text-lg font-semibold text-ink mb-1">UGC Creator Preise</span>
               <span className="block text-sm text-ink-soft">
-                Kostenloses Profil mit Portfolio, Themen und Verfügbarkeit anlegen.
+                Marktpreisspannen von 150 bis 2.500 € und Kostenrechner prüfen.
+              </span>
+            </Link>
+            <Link
+              href="/creator/ugc-creator-werden"
+              className="surface-card rounded-lg p-6 hover:border-geo-violet transition-colors block"
+            >
+              <span className="block text-lg font-semibold text-ink mb-1">Als Creator starten</span>
+              <span className="block text-sm text-ink-soft">
+                Kostenloses Profil anlegen und ohne Gebühr auf Kampagnen bewerben.
               </span>
             </Link>
           </section>
