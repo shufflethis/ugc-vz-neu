@@ -4,7 +4,11 @@ import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { CREATOR_SESSION_COOKIE, verifySession } from '@/app/lib/creator-session';
 import {
   getCreatorTaxProfile,
+  isValidAtEuSmeId,
+  isValidAtVatId,
+  normalizeEuSmeId,
   normalizeIsoDate,
+  normalizeVatId,
   upsertCreatorTaxProfile,
   validateCreatorTaxProfileForPayout,
   type TaxCountry,
@@ -74,15 +78,55 @@ export async function PUT(request: NextRequest) {
     );
   }
 
+  const euSmeExemption = country === 'AT' && Boolean(body.euSmeExemption);
+  const rawVatId = String(body.vatId || '');
+  const rawEuSmeId = String(body.euSmeId || '');
+  const cleanVatId = normalizeVatId(rawVatId, country);
+  const cleanEuSmeId = euSmeExemption ? normalizeEuSmeId(rawEuSmeId) : '';
+
+  if (country === 'AT' && euSmeExemption && cleanEuSmeId && !isValidAtEuSmeId(cleanEuSmeId)) {
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          'Die EU-Kleinunternehmer-ID muss mit AT beginnen und auf -EX enden (z. B. ATU12345678-EX, über FinanzOnline vom Finanzamt vergeben).',
+      },
+      { status: 400 },
+    );
+  }
+  if (country === 'AT' && !euSmeExemption && cleanVatId) {
+    if (cleanVatId.endsWith('-EX')) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Eine Nummer mit der Endung -EX gehört zur EU-Kleinunternehmerregelung. Bitte wähle oben die Option „EU-Kleinunternehmerregelung (-EX)“.',
+        },
+        { status: 400 },
+      );
+    }
+    if (!isValidAtVatId(cleanVatId)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Bitte gib eine gültige österreichische UID-Nummer im Format ATU12345678 ein (oder lasse das Feld bis zur Vergabe noch leer).',
+        },
+        { status: 400 },
+      );
+    }
+  }
+
   try {
     const sql = getDatabase();
     const saved = await upsertCreatorTaxProfile(sql, {
       creatorId,
       legalName: String(body.legalName || ''),
       country,
-      smallBusiness: Boolean(body.smallBusiness),
+      smallBusiness: euSmeExemption ? true : Boolean(body.smallBusiness),
+      euSmeExemption,
+      euSmeId: cleanEuSmeId,
       taxNumber: String(body.taxNumber || ''),
-      vatId: String(body.vatId || ''),
+      vatId: cleanVatId,
       taxId: String(body.taxId || ''),
       dateOfBirth,
       street: String(body.street || ''),

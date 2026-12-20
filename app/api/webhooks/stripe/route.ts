@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
             const settled = await settleTopupIdempotently(sql, {
               providerRef: tx.id,
               brandId: String(wallet.brand_id),
-              amountCents: tx.net_amount,
+              grossBankTransferCents: tx.net_amount,
               method: 'bank_transfer',
             });
             if (settled.settledNow && settled.creditedCents > 0) {
@@ -177,12 +177,16 @@ export async function POST(request: NextRequest) {
                 );
                 if (contact?.email) {
                   const resend = new Resend(process.env.RESEND_API_KEY);
+                  const payoutGrossLabel = (creditNote.tax.grossCents / 100).toLocaleString('de-DE', {
+                    minimumFractionDigits: 2,
+                  });
+                  const vatSuffix = creditNote.tax.vatCents > 0 ? ' (inkl. 19 % USt.)' : '';
                   await resend.emails
                     .send({
                       from: process.env.RESEND_FROM || 'UGC VZ <hi@ugc-vz.de>',
                       to: String(contact.email),
                       subject: `Deine UGC VZ Gutschrift ${creditNote.number}`,
-                      text: `Hallo ${taxProfile.legalName},\n\ndeine Auszahlung über ${(finalized.amountCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} € wurde ausgeführt. Im Anhang findest du deine Gutschrift ${creditNote.number} (PDF inkl. ZUGFeRD-XML).\n\nViele Grüße\nUGC VZ`,
+                      text: `Hallo ${taxProfile.legalName},\n\ndeine Auszahlung über ${payoutGrossLabel} €${vatSuffix} wurde ausgeführt. Im Anhang findest du deine Gutschrift ${creditNote.number} (PDF inkl. ZUGFeRD-XML).\n\nViele Grüße\nUGC VZ`,
                       attachments: [
                         {
                           filename: `${creditNote.number}.pdf`,

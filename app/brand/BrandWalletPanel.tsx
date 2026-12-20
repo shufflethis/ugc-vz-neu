@@ -14,8 +14,10 @@ import {
 } from 'lucide-react';
 import BudgetBar from '@/app/components/motion/BudgetBar';
 import {
+  BRAND_BILLING_COUNTRY_OPTIONS,
   CARD_SURCHARGE_LABEL,
-  calculatePayInSurchargeCents,
+  calculateBrandTopupBreakdown,
+  isEuNonDeCountry,
   type PayInMethod,
 } from '@/app/lib/payments-ledger';
 import {
@@ -54,12 +56,20 @@ interface WalletResponse {
     virtualBic: string | null;
     virtualBankName: string | null;
     virtualAccountHolder: string | null;
+    billingCompany?: string;
+    billingCountry?: string;
+    billingVatId?: string;
+    billingStreet?: string;
+    billingPostalCode?: string;
+    billingCity?: string;
   };
   topups: Array<{
     id: string;
     amountCents: number;
     surchargeCents: number;
     surchargeLabel: string;
+    vatRateType?: string;
+    vatCents?: number;
     totalChargedCents: number;
     method: string;
     status: string;
@@ -97,12 +107,21 @@ export default function BrandWalletPanel() {
   const [amountEur, setAmountEur] = useState(1000);
   // Spec 8.9: SEPA-Lastschrift & Überweisung zuerst (0 % Aufschlag), Karte danach (+3 % Kartengebühr)
   const [method, setMethod] = useState<PayInMethod>('sepa_debit');
+  const [billingCompany, setBillingCompany] = useState('');
+  const [billingCountry, setBillingCountry] = useState('DE');
+  const [billingVatId, setBillingVatId] = useState('');
+  const [billingStreet, setBillingStreet] = useState('');
+  const [billingPostalCode, setBillingPostalCode] = useState('');
+  const [billingCity, setBillingCity] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [bankInfo, setBankInfo] = useState<{
     iban: string | null;
     bic: string | null;
     accountHolder: string | null;
+    grossAmountCents?: number;
+    netAmountCents?: number;
+    vatCents?: number;
     hint: string;
   } | null>(null);
 
@@ -124,6 +143,14 @@ export default function BrandWalletPanel() {
       const json = (await res.json()) as WalletResponse;
       if (res.ok && json.success) {
         setData(json);
+        if (json.wallet) {
+          setBillingCompany((prev) => prev || json.wallet.billingCompany || '');
+          if (json.wallet.billingCountry) setBillingCountry(json.wallet.billingCountry);
+          setBillingVatId((prev) => prev || json.wallet.billingVatId || '');
+          setBillingStreet((prev) => prev || json.wallet.billingStreet || '');
+          setBillingPostalCode((prev) => prev || json.wallet.billingPostalCode || '');
+          setBillingCity((prev) => prev || json.wallet.billingCity || '');
+        }
         if (json.billingProfile) {
           if (json.billingProfile.industryCategory && json.billingProfile.industryCategory !== 'standard') {
             setHrCategory(json.billingProfile.industryCategory);
@@ -149,7 +176,12 @@ export default function BrandWalletPanel() {
   const selectedHrMeta = INDUSTRY_CATEGORIES[hrCategory] || INDUSTRY_CATEGORIES.other_high_risk;
 
   const amountCents = Math.max(0, Math.round(amountEur * 100));
-  const surcharge = calculatePayInSurchargeCents(amountCents, method);
+  const topupBreakdown = calculateBrandTopupBreakdown(amountCents, method, {
+    country: billingCountry,
+    vatId: billingVatId,
+  });
+  const isEuNonDe = isEuNonDeCountry(billingCountry);
+  const isThirdCountry = billingCountry !== 'DE' && !isEuNonDe;
 
   const totalSpentCents = (data?.reservations || []).reduce(
     (sum, r) => sum + r.releasedCreatorCents + r.releasedFeeCents,
@@ -165,7 +197,18 @@ export default function BrandWalletPanel() {
       const res = await fetch('/api/brand/wallet/topup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amountCents, method }),
+        body: JSON.stringify({
+          amountCents,
+          method,
+          billing: {
+            company: billingCompany,
+            country: billingCountry,
+            vatId: billingVatId,
+            street: billingStreet,
+            postalCode: billingPostalCode,
+            city: billingCity,
+          },
+        }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -524,10 +567,10 @@ export default function BrandWalletPanel() {
 
           <div className="mt-4">
             <label htmlFor="wallet-topup-eur" className="block text-sm font-semibold text-[#202124]">
-              Betrag in Euro
+              Netto-Kampagnenguthaben in Euro
             </label>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {[500, 1000, 2500, 5000].map((preset) => (
+              {[500, 1000, 1500, 2500, 5000].map((preset) => (
                 <button
                   key={preset}
                   type="button"
@@ -552,6 +595,126 @@ export default function BrandWalletPanel() {
                 className="min-h-[40px] w-32 rounded-xl border border-[#DCE2EA] px-3 font-mono text-sm font-bold tabular-nums text-[#202124]"
               />
             </div>
+          </div>
+
+          {/* Rechnungsdaten & Self-Service USt.-Weiche (DE 19 %, EU Reverse Charge 0 %, Drittland 0 %) */}
+          <div className="mt-5 rounded-[16px] border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+            <p className="text-xs font-bold text-[#202124]">
+              Rechnungsdaten &amp; Umsatzsteuer-Weiche (track by track GmbH, Berlin)
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="brand-billing-country" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Rechnungsland *
+                </label>
+                <select
+                  id="brand-billing-country"
+                  value={billingCountry}
+                  onChange={(e) => setBillingCountry(e.target.value)}
+                  className="min-h-[40px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#202124]"
+                >
+                  {BRAND_BILLING_COUNTRY_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="brand-billing-company" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Firma / Rechnungsempfänger {isThirdCountry ? '*' : ''}
+                </label>
+                <input
+                  id="brand-billing-company"
+                  value={billingCompany}
+                  onChange={(e) => setBillingCompany(e.target.value)}
+                  placeholder="z. B. Muster GmbH"
+                  className="min-h-[40px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs text-[#202124]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="brand-billing-vat" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  {isEuNonDe
+                    ? 'EU-USt-IdNr. (für 0 % Reverse Charge)'
+                    : billingCountry === 'CH'
+                      ? 'Schweizer UID (optional, z. B. CHE-123.456.789 MWST)'
+                      : 'USt-IdNr. (optional)'}
+                </label>
+                <input
+                  id="brand-billing-vat"
+                  value={billingVatId}
+                  onChange={(e) => setBillingVatId(e.target.value)}
+                  placeholder={
+                    billingCountry === 'AT'
+                      ? 'ATU12345678'
+                      : isEuNonDe
+                        ? 'z. B. NL123456789B01 oder FR12345678901'
+                        : billingCountry === 'CH'
+                          ? 'CHE-123.456.789 MWST'
+                          : 'DE123456789 (optional)'
+                  }
+                  className="min-h-[40px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs text-[#202124]"
+                />
+              </div>
+              <div>
+                <label htmlFor="brand-billing-street" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Straße &amp; Hausnummer {isThirdCountry ? '*' : '(für Rechnung)'}
+                </label>
+                <input
+                  id="brand-billing-street"
+                  value={billingStreet}
+                  onChange={(e) => setBillingStreet(e.target.value)}
+                  placeholder="Musterstr. 1"
+                  className="min-h-[40px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs text-[#202124]"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label htmlFor="brand-billing-zip" className="mb-1 block text-xs font-semibold text-[#202124]">
+                    PLZ
+                  </label>
+                  <input
+                    id="brand-billing-zip"
+                    value={billingPostalCode}
+                    onChange={(e) => setBillingPostalCode(e.target.value)}
+                    placeholder="10115"
+                    className="min-h-[40px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs text-[#202124]"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label htmlFor="brand-billing-city" className="mb-1 block text-xs font-semibold text-[#202124]">
+                    Ort {isThirdCountry ? '*' : ''}
+                  </label>
+                  <input
+                    id="brand-billing-city"
+                    value={billingCity}
+                    onChange={(e) => setBillingCity(e.target.value)}
+                    placeholder={billingCountry === 'CH' ? 'Zürich' : billingCountry === 'AT' ? 'Wien' : 'Berlin'}
+                    className="min-h-[40px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs text-[#202124]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <p className="mt-3 text-[11px] leading-5 text-[#5C6470]">
+              {topupBreakdown.vatRateType === 'eu_reverse_charge' ? (
+                <span className="font-medium text-emerald-800">
+                  Reverse Charge (0 % USt.) aktiv: Beide USt-IdNrn. werden auf der Rechnung ausgewiesen.
+                </span>
+              ) : topupBreakdown.vatRateType === 'non_eu_export' ? (
+                <span className="font-medium text-emerald-800">
+                  Steuerfreie B2B-Drittlandsleistung (0 % USt., § 3a Abs. 2 UStG).
+                </span>
+              ) : topupBreakdown.euVatIdMissingFallback ? (
+                <span>
+                  Für 0 % Reverse Charge innerhalb der EU bitte oben deine gültige EU-USt-IdNr. eintragen – ohne USt-IdNr. fallen 19 % deutsche USt. an.
+                </span>
+              ) : (
+                <span>
+                  19 % deutsche Umsatzsteuer werden auf der B2B-Rechnung ausgewiesen; das Netto-Kampagnenguthaben landet 1:1 in deinem Wallet.
+                </span>
+              )}
+            </p>
           </div>
 
           <fieldset className="mt-5">
@@ -621,21 +784,33 @@ export default function BrandWalletPanel() {
 
           <dl className="mt-5 space-y-2 rounded-2xl bg-[#F5F7FA] p-4 text-sm">
             <div className="flex items-center justify-between">
-              <dt className="text-[#5C6470]">Kampagnenguthaben</dt>
-              <dd className="font-mono font-semibold tabular-nums text-[#202124]">{fmtEur(amountCents)}</dd>
+              <dt className="text-[#5C6470]">Kampagnenguthaben (netto)</dt>
+              <dd className="font-mono font-semibold tabular-nums text-[#202124]">{fmtEur(topupBreakdown.amountCents)}</dd>
             </div>
-            {surcharge.surchargeCents > 0 && (
+            {topupBreakdown.surchargeCents > 0 && (
               <div className="flex items-center justify-between">
-                <dt className="text-[#5C6470]">{CARD_SURCHARGE_LABEL} (3 %)</dt>
+                <dt className="text-[#5C6470]">{CARD_SURCHARGE_LABEL} (3 %, netto)</dt>
                 <dd className="font-mono font-semibold tabular-nums text-[#202124]">
-                  {fmtEur(surcharge.surchargeCents)}
+                  {fmtEur(topupBreakdown.surchargeCents)}
                 </dd>
               </div>
             )}
+            <div className="flex items-center justify-between">
+              <dt className="text-[#5C6470]">
+                {topupBreakdown.vatRateType === 'de_19'
+                  ? 'Umsatzsteuer (19 %)'
+                  : topupBreakdown.vatRateType === 'eu_reverse_charge'
+                    ? 'Umsatzsteuer (0 %, Reverse Charge)'
+                    : 'Umsatzsteuer (0 %, Drittland)'}
+              </dt>
+              <dd className="font-mono font-semibold tabular-nums text-[#202124]">
+                {fmtEur(topupBreakdown.vatCents)}
+              </dd>
+            </div>
             <div className="flex items-center justify-between border-t border-[#DCE2EA] pt-2">
-              <dt className="font-semibold text-[#202124]">Gesamtbetrag</dt>
+              <dt className="font-semibold text-[#202124]">Gesamtbetrag (brutto)</dt>
               <dd className="font-mono text-base font-bold tabular-nums text-[#202124]">
-                {fmtEur(surcharge.totalChargedCents)}
+                {fmtEur(topupBreakdown.totalChargedCents)}
               </dd>
             </div>
           </dl>
@@ -647,6 +822,17 @@ export default function BrandWalletPanel() {
               {(bankInfo?.bic || data?.wallet.virtualBic) && (
                 <p className="font-mono">BIC: {bankInfo?.bic || data?.wallet.virtualBic}</p>
               )}
+              <p className="mt-1.5 font-semibold text-[#202124]">
+                Zu überweisender Betrag (brutto):{' '}
+                <span className="font-mono">
+                  {fmtEur(bankInfo?.grossAmountCents ?? topupBreakdown.totalChargedCents)}
+                </span>
+                {topupBreakdown.vatCents > 0 && (
+                  <span className="font-normal text-[#5C6470]">
+                    {' '}({fmtEur(topupBreakdown.amountCents)} netto + {fmtEur(topupBreakdown.vatCents)} USt.)
+                  </span>
+                )}
+              </p>
               <p className="mt-1 font-medium text-[#5C6470]">
                 Empfängername exakt wie bei Stripe hinterlegt angeben:{' '}
                 <strong className="text-[#202124]">
@@ -664,7 +850,7 @@ export default function BrandWalletPanel() {
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-[#5C6470]">
-              Rechnung weist Servicegebühr und eventuelle Kartengebühr getrennt aus.
+              B2B-Rechnung weist Netto-Budget, Servicegebühr, eventuelle Kartengebühr und USt. sauber getrennt aus.
             </p>
             <button
               type="submit"
@@ -674,8 +860,8 @@ export default function BrandWalletPanel() {
               {submitting
                 ? 'Wird vorbereitet...'
                 : method === 'bank_transfer'
-                  ? 'Virtuelle IBAN anzeigen'
-                  : `Jetzt ${fmtEur(surcharge.totalChargedCents)} aufladen`}
+                  ? 'Rechnungsdaten speichern & IBAN anzeigen'
+                  : `Jetzt ${fmtEur(topupBreakdown.totalChargedCents)} aufladen`}
             </button>
           </div>
         </form>
@@ -734,11 +920,21 @@ export default function BrandWalletPanel() {
               <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                 <div>
                   <p className="font-semibold text-[#202124]">
-                    {t.invoiceNumber || 'Aufladung'} · {fmtEur(t.amountCents)}
+                    {t.invoiceNumber || 'Aufladung'} · {fmtEur(t.amountCents)} netto
+                    {t.totalChargedCents !== t.amountCents && (
+                      <span className="font-normal text-[#5C6470]"> ({fmtEur(t.totalChargedCents)} brutto)</span>
+                    )}
                   </p>
                   <p className="text-xs text-[#5C6470]">
                     {new Date(t.createdAt).toLocaleDateString('de-DE')}
                     {t.surchargeCents > 0 ? ` · inkl. ${fmtEur(t.surchargeCents)} ${t.surchargeLabel || CARD_SURCHARGE_LABEL}` : ' · 0 % Aufschlag'}
+                    {t.vatCents && t.vatCents > 0
+                      ? ` · inkl. ${fmtEur(t.vatCents)} USt.`
+                      : t.vatRateType === 'eu_reverse_charge'
+                        ? ' · Reverse Charge (0 % USt.)'
+                        : t.vatRateType === 'non_eu_export'
+                          ? ' · Drittland (0 % USt.)'
+                          : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">

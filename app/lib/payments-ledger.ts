@@ -21,6 +21,233 @@ export const INSTANT_PAYOUT_MIN_CENTS = 40;
 export const INSTANT_PAYOUT_MAX_CENTS = 999_900; // 9.999 EUR
 export const DEFAULT_CREATOR_MIN_PAYOUT_CENTS = Number(process.env.CREATOR_MIN_PAYOUT_CENTS || 2500);
 
+export type BrandVatRateType = 'de_19' | 'eu_reverse_charge' | 'non_eu_export' | 'legacy_0';
+
+export interface BrandBillingProfile {
+  company: string;
+  country: string;
+  vatId: string;
+  street: string;
+  postalCode: string;
+  city: string;
+}
+
+export interface BrandTopupBreakdown {
+  amountCents: number;
+  surchargeCents: number;
+  surchargeLabel: string;
+  taxBasisCents: number;
+  vatRateType: BrandVatRateType;
+  vatRateBps: number;
+  vatPercent: number;
+  vatCents: number;
+  totalChargedCents: number;
+  legalNote: string;
+  euVatIdMissingFallback: boolean;
+}
+
+export const BRAND_BILLING_COUNTRY_OPTIONS = [
+  { code: 'DE', label: 'Deutschland (19 % USt.)' },
+  { code: 'AT', label: 'Österreich (EU · Reverse Charge mit UID)' },
+  { code: 'CH', label: 'Schweiz (Drittland · 0 % USt.)' },
+  { code: 'NL', label: 'Niederlande (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'FR', label: 'Frankreich (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'ES', label: 'Spanien (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'IT', label: 'Italien (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'BE', label: 'Belgien (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'LU', label: 'Luxemburg (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'PL', label: 'Polen (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'IE', label: 'Irland (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'SE', label: 'Schweden (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'DK', label: 'Dänemark (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'FI', label: 'Finnland (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'CZ', label: 'Tschechien (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'PT', label: 'Portugal (EU · Reverse Charge mit USt-IdNr.)' },
+  { code: 'EU', label: 'Sonstiges EU-Land (Reverse Charge mit USt-IdNr.)' },
+  { code: 'GB', label: 'Vereinigtes Königreich / UK (Drittland · 0 % USt.)' },
+  { code: 'US', label: 'USA (Drittland · 0 % USt.)' },
+  { code: 'OTHER', label: 'Sonstiges Drittland (0 % USt.)' },
+] as const;
+
+const EU_NON_DE_COUNTRIES = new Set([
+  'AT', 'BE', 'BG', 'CY', 'CZ', 'DK', 'EE', 'ES', 'FI', 'FR',
+  'GR', 'EL', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT',
+  'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'EU',
+]);
+
+const EU_NON_DE_VAT_PREFIXES = new Set([
+  'AT', 'BE', 'BG', 'CY', 'CZ', 'DK', 'EE', 'EL', 'ES', 'FI',
+  'FR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL',
+  'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
+]);
+
+export function normalizeBrandBillingCountry(raw?: string | null): string {
+  const clean = String(raw || 'DE').trim().toUpperCase();
+  if (clean === 'OTHER') return 'OTHER';
+  if (/^[A-Z]{2}$/.test(clean)) return clean;
+  return 'DE';
+}
+
+export function isEuNonDeCountry(country: string): boolean {
+  return EU_NON_DE_COUNTRIES.has(normalizeBrandBillingCountry(country));
+}
+
+export function normalizeBrandVatId(raw?: string | null, country?: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  const c = normalizeBrandBillingCountry(country);
+  if (c === 'CH' || (!isEuNonDeCountry(c) && c !== 'DE')) {
+    return trimmed.replace(/\s+/g, ' ').toUpperCase();
+  }
+  return trimmed.replace(/\s+/g, '').toUpperCase();
+}
+
+export function isValidBrandEuVatId(raw: string, country?: string): boolean {
+  const clean = String(raw || '').replace(/\s+/g, '').toUpperCase();
+  if (!clean || clean.endsWith('-EX') || clean.startsWith('DE')) return false;
+  const prefix = clean.slice(0, 2);
+  if (!EU_NON_DE_VAT_PREFIXES.has(prefix)) return false;
+  if (prefix === 'AT') {
+    if (!/^ATU\d{8}$/.test(clean)) return false;
+  } else if (!/^[A-Z]{2}[A-Z0-9]{5,13}$/.test(clean)) {
+    return false;
+  }
+  if (country) {
+    const c = normalizeBrandBillingCountry(country);
+    if (c !== 'EU' && isEuNonDeCountry(c)) {
+      const expectedPrefix = c === 'GR' ? 'EL' : c;
+      if (prefix !== expectedPrefix) return false;
+    }
+  }
+  return true;
+}
+
+export function formatBrandBillingAddress(billing: Pick<BrandBillingProfile, 'street' | 'postalCode' | 'city' | 'country'>): string {
+  const cityPart = [billing.postalCode.trim(), billing.city.trim()].filter(Boolean).join(' ');
+  const parts = [billing.street.trim(), cityPart, billing.country.trim()].filter(Boolean);
+  return parts.join(', ');
+}
+
+export function calculateBrandTopupBreakdown(
+  amountCents: number,
+  method: PayInMethod,
+  billing?: Partial<Pick<BrandBillingProfile, 'country' | 'vatId'>>,
+): BrandTopupBreakdown {
+  const safeAmount = Math.max(0, Math.round(amountCents));
+  const surcharge = calculatePayInSurchargeCents(safeAmount, method);
+  const taxBasisCents = safeAmount + surcharge.surchargeCents;
+  const country = normalizeBrandBillingCountry(billing?.country || 'DE');
+  const cleanVatId = normalizeBrandVatId(billing?.vatId || '', country);
+
+  if (country === 'DE') {
+    const vatCents = Math.round(taxBasisCents * 0.19);
+    return {
+      amountCents: safeAmount,
+      surchargeCents: surcharge.surchargeCents,
+      surchargeLabel: surcharge.surchargeLabel,
+      taxBasisCents,
+      vatRateType: 'de_19',
+      vatRateBps: 1900,
+      vatPercent: 19,
+      vatCents,
+      totalChargedCents: taxBasisCents + vatCents,
+      legalNote: 'Enthält 19 % gesetzliche Umsatzsteuer gemäß § 12 Abs. 1 UStG.',
+      euVatIdMissingFallback: false,
+    };
+  }
+
+  if (isEuNonDeCountry(country)) {
+    if (isValidBrandEuVatId(cleanVatId, country)) {
+      return {
+        amountCents: safeAmount,
+        surchargeCents: surcharge.surchargeCents,
+        surchargeLabel: surcharge.surchargeLabel,
+        taxBasisCents,
+        vatRateType: 'eu_reverse_charge',
+        vatRateBps: 0,
+        vatPercent: 0,
+        vatCents: 0,
+        totalChargedCents: taxBasisCents,
+        legalNote:
+          'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 3a Abs. 2 UStG / Art. 196 MwStSystRL).',
+        euVatIdMissingFallback: false,
+      };
+    }
+    const vatCents = Math.round(taxBasisCents * 0.19);
+    return {
+      amountCents: safeAmount,
+      surchargeCents: surcharge.surchargeCents,
+      surchargeLabel: surcharge.surchargeLabel,
+      taxBasisCents,
+      vatRateType: 'de_19',
+      vatRateBps: 1900,
+      vatPercent: 19,
+      vatCents,
+      totalChargedCents: taxBasisCents + vatCents,
+      legalNote:
+        'Enthält 19 % gesetzliche Umsatzsteuer gemäß § 12 Abs. 1 UStG (ohne gültige EU-USt-IdNr. kein Reverse Charge).',
+      euVatIdMissingFallback: true,
+    };
+  }
+
+  // Drittland (CH, GB, US, OTHER, etc.): B2B-Leistungsort im Drittland (§ 3a Abs. 2 UStG) -> 0 %
+  return {
+    amountCents: safeAmount,
+    surchargeCents: surcharge.surchargeCents,
+    surchargeLabel: surcharge.surchargeLabel,
+    taxBasisCents,
+    vatRateType: 'non_eu_export',
+    vatRateBps: 0,
+    vatPercent: 0,
+    vatCents: 0,
+    totalChargedCents: taxBasisCents,
+    legalNote: 'Nicht steuerbare sonstige Leistung im Drittland (§ 3a Abs. 2 UStG).',
+    euVatIdMissingFallback: false,
+  };
+}
+
+/**
+ * Zerlegt eine eingehende Brutto-Überweisung auf die virtuelle DE-IBAN (Stripe customer_balance)
+ * anhand des gespeicherten Brand-Steuerprofils sauber in Netto-Wallet-Guthaben + USt.
+ */
+export function splitGrossBankTransferByBrandTax(
+  grossCents: number,
+  billing?: Partial<Pick<BrandBillingProfile, 'country' | 'vatId'>>,
+): BrandTopupBreakdown {
+  const safeGross = Math.max(0, Math.round(grossCents));
+  const probe = calculateBrandTopupBreakdown(10_000, 'bank_transfer', billing);
+  if (probe.vatRateType === 'de_19') {
+    const netCents = Math.round(safeGross / 1.19);
+    const vatCents = safeGross - netCents;
+    return {
+      amountCents: netCents,
+      surchargeCents: 0,
+      surchargeLabel: '',
+      taxBasisCents: netCents,
+      vatRateType: 'de_19',
+      vatRateBps: 1900,
+      vatPercent: 19,
+      vatCents,
+      totalChargedCents: safeGross,
+      legalNote: probe.legalNote,
+      euVatIdMissingFallback: probe.euVatIdMissingFallback,
+    };
+  }
+  return {
+    amountCents: safeGross,
+    surchargeCents: 0,
+    surchargeLabel: '',
+    taxBasisCents: safeGross,
+    vatRateType: probe.vatRateType,
+    vatRateBps: 0,
+    vatPercent: 0,
+    vatCents: 0,
+    totalChargedCents: safeGross,
+    legalNote: probe.legalNote,
+    euVatIdMissingFallback: false,
+  };
+}
+
 export interface BrandWalletSnapshot {
   brandId: string;
   stripeCustomerId: string | null;
@@ -31,6 +258,12 @@ export interface BrandWalletSnapshot {
   availableCents: number;
   reservedCents: number;
   currency: 'EUR';
+  billingCompany: string;
+  billingCountry: string;
+  billingVatId: string;
+  billingStreet: string;
+  billingPostalCode: string;
+  billingCity: string;
 }
 
 export interface CampaignReservationSnapshot {
@@ -59,6 +292,8 @@ export interface CreatorTaxProfile {
   legalName: string;
   country: TaxCountry;
   smallBusiness: boolean;
+  euSmeExemption: boolean;
+  euSmeId: string;
   taxNumber: string;
   vatId: string;
   taxId: string;
@@ -71,10 +306,56 @@ export interface CreatorTaxProfile {
 
 export interface PayoutPreview {
   amountCents: number;
+  vatCents: number;
+  grossAmountCents: number;
   platformFeeCents: 0;
   instantFeeCents: number;
   netPayoutCents: number;
   payoutSpeed: PayoutSpeed;
+}
+
+const AT_VAT_ID_RE = /^ATU\d{8}$/;
+const AT_EU_SME_ID_RE = /^AT[A-Z0-9]{4,16}-EX$/;
+
+const AT_CITY_HINT_RE =
+  /\b(österreich|oesterreich|austria|wien|vienna|graz|linz|salzburg|innsbruck|klagenfurt|villach|wels|st\.?\s*pölten|st\.?\s*poelten|dornbirn|bregenz|eisenstadt|steyr|feldkirch|wiener\s+neustadt|leoben|krems|traun)\b/i;
+const CH_CITY_HINT_RE =
+  /\b(schweiz|switzerland|suisse|zürich|zuerich|zurich|basel|bern|genf|genève|geneve|lausanne|luzern|lucerne|st\.?\s*gallen|winterthur|lugano|biel|thun|zug|aarau|chur|schaffhausen|fribourg|freiburg\s+im\s+üechtland)\b/i;
+
+export function normalizeVatId(raw: string, country: TaxCountry): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (country === 'CH') {
+    return trimmed.replace(/\s+/g, ' ').toUpperCase();
+  }
+  return trimmed.replace(/\s+/g, '').toUpperCase();
+}
+
+export function normalizeEuSmeId(raw: string): string {
+  return raw.replace(/\s+/g, '').toUpperCase();
+}
+
+export function isValidAtVatId(raw: string): boolean {
+  return AT_VAT_ID_RE.test(normalizeVatId(raw, 'AT'));
+}
+
+export function isValidAtEuSmeId(raw: string): boolean {
+  return AT_EU_SME_ID_RE.test(normalizeEuSmeId(raw));
+}
+
+export function inferSuggestedTaxCountry(
+  countryCode?: string | null,
+  city?: string | null,
+): TaxCountry {
+  const code = String(countryCode || '').trim().toUpperCase();
+  if (code === 'AT') return 'AT';
+  if (code === 'CH') return 'CH';
+  const cleanCity = String(city || '').trim();
+  if (cleanCity) {
+    if (AT_CITY_HINT_RE.test(cleanCity)) return 'AT';
+    if (CH_CITY_HINT_RE.test(cleanCity)) return 'CH';
+  }
+  return 'DE';
 }
 
 /**
@@ -102,31 +383,40 @@ export function calculatePayInSurchargeCents(
 
 /**
  * Spec 8.8 & 8.9: Creator-Plattformgebühr immer 0 %.
+ * Kampagnensätze sind Nettobeträge:
+ * - DE Regelbesteuerung (`country === 'DE' && !smallBusiness`): +19 % USt. auf Netto (= Brutto-Gutschrift & Auszahlung).
+ * - DE Kleinunternehmer (§ 19 UStG), AT (Reverse Charge & EU-KUG -EX) sowie CH (§ 13b Drittland): 0 % USt.
  * Optional Instant Payout (nur DE/AT): 1 % Stripe-Gebühr (min 0,40 €, max 9.999 € Auszahlung).
  */
 export function calculateCreatorPayoutPreview(
   amountCents: number,
   payoutSpeed: PayoutSpeed,
   country: TaxCountry = 'DE',
+  smallBusiness: boolean = true,
 ): PayoutPreview {
   const safeAmount = Math.max(0, Math.round(amountCents));
+  const vatCents = country === 'DE' && !smallBusiness ? Math.round(safeAmount * 0.19) : 0;
+  const grossAmountCents = safeAmount + vatCents;
+
   if (payoutSpeed === 'instant') {
     if (country !== 'DE' && country !== 'AT') {
       throw new Error('Instant Payout ist nur für Bankkonten in Deutschland und Österreich verfügbar.');
     }
-    if (safeAmount > INSTANT_PAYOUT_MAX_CENTS) {
+    if (grossAmountCents > INSTANT_PAYOUT_MAX_CENTS) {
       throw new Error('Instant Payout ist bis maximal 9.999,00 € pro Auszahlung möglich.');
     }
     const instantFeeCents = Math.max(
       INSTANT_PAYOUT_MIN_CENTS,
-      Math.round(safeAmount * INSTANT_PAYOUT_FEE_RATE),
+      Math.round(grossAmountCents * INSTANT_PAYOUT_FEE_RATE),
     );
-    const netPayoutCents = safeAmount - instantFeeCents;
+    const netPayoutCents = grossAmountCents - instantFeeCents;
     if (netPayoutCents <= 0) {
       throw new Error('Der Betrag ist für eine Instant-Auszahlung zu niedrig.');
     }
     return {
       amountCents: safeAmount,
+      vatCents,
+      grossAmountCents,
       platformFeeCents: 0,
       instantFeeCents,
       netPayoutCents,
@@ -136,9 +426,11 @@ export function calculateCreatorPayoutPreview(
 
   return {
     amountCents: safeAmount,
+    vatCents,
+    grossAmountCents,
     platformFeeCents: 0,
     instantFeeCents: 0,
-    netPayoutCents: safeAmount,
+    netPayoutCents: grossAmountCents,
     payoutSpeed: 'standard',
   };
 }
@@ -220,7 +512,7 @@ export function validateCreatorTaxProfileForPayout(
         'Vollständiger Name',
         'Anschrift',
         'Geburtsdatum (DAC7)',
-        'Steuer-ID (DAC7)',
+        'Steuer-ID / Steuernummer (DAC7)',
         'Steuernummer oder USt-IdNr.',
         'Zustimmung zum Gutschriftverfahren',
       ],
@@ -231,13 +523,32 @@ export function validateCreatorTaxProfileForPayout(
   if (!profile.street.trim() || !profile.postalCode.trim() || !profile.city.trim()) {
     missing.push('Vollständige Anschrift');
   }
-  if (!normalizeIsoDate(profile.dateOfBirth)) missing.push('Geburtsdatum (DAC7)');
-  if (!profile.taxId.trim()) missing.push('Steuer-ID (DAC7)');
-  if (profile.country === 'AT' && !profile.vatId.trim()) {
-    missing.push('USt-IdNr. (AT Reverse Charge)');
-  } else if (!profile.taxNumber.trim() && !profile.vatId.trim()) {
-    missing.push('Steuernummer oder USt-IdNr.');
+
+  if (profile.country === 'DE') {
+    if (!normalizeIsoDate(profile.dateOfBirth)) missing.push('Geburtsdatum (DAC7)');
+    if (!profile.taxId.trim()) missing.push('Persönliche Steuer-ID (DAC7)');
+    if (!profile.taxNumber.trim() && !profile.vatId.trim()) {
+      missing.push('Steuernummer oder USt-IdNr.');
+    }
+  } else if (profile.country === 'AT') {
+    if (!normalizeIsoDate(profile.dateOfBirth)) missing.push('Geburtsdatum (DAC7)');
+    if (!profile.taxId.trim() && !profile.taxNumber.trim()) {
+      missing.push('Österreichische Steuernummer (DAC7)');
+    }
+    if (profile.euSmeExemption) {
+      if (!profile.euSmeId.trim()) {
+        missing.push('EU-Kleinunternehmer-ID (-EX)');
+      } else if (!isValidAtEuSmeId(profile.euSmeId)) {
+        missing.push('Gültige EU-Kleinunternehmer-ID (Format AT...-EX)');
+      }
+    } else if (!profile.vatId.trim()) {
+      missing.push('Österreichische UID-Nummer (ATU...)');
+    } else if (!isValidAtVatId(profile.vatId)) {
+      missing.push('Gültige österreichische UID-Nummer (Format ATU12345678)');
+    }
   }
+  // CH (Drittland): kein EU-DAC7 erforderlich; Schweizer UID (CHE-...) ist optional zur Dokumentation.
+
   if (!profile.selfBillingAgreedAt) {
     missing.push('Zustimmung zum Gutschriftverfahren (§ 14 Abs. 2 UStG)');
   }
@@ -249,12 +560,25 @@ export async function ensureBrandWallet(sql: SqlClient, brandId: string): Promis
     `INSERT INTO brand_wallets (brand_id) VALUES ($1) ON CONFLICT (brand_id) DO NOTHING`,
     [brandId],
   );
-  const [row] = await sql.query(
-    `SELECT brand_id, stripe_customer_id, virtual_iban, virtual_bic, virtual_bank_name,
-            virtual_account_holder, available_cents, reserved_cents, currency
-     FROM brand_wallets WHERE brand_id = $1`,
-    [brandId],
-  );
+  let row: Record<string, unknown>;
+  try {
+    [row] = await sql.query(
+      `SELECT brand_id, stripe_customer_id, virtual_iban, virtual_bic, virtual_bank_name,
+              virtual_account_holder, available_cents, reserved_cents, currency,
+              billing_company, billing_country, billing_vat_id,
+              billing_street, billing_postal_code, billing_city
+       FROM brand_wallets WHERE brand_id = $1`,
+      [brandId],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    [row] = await sql.query(
+      `SELECT brand_id, stripe_customer_id, virtual_iban, virtual_bic, virtual_bank_name,
+              virtual_account_holder, available_cents, reserved_cents, currency
+       FROM brand_wallets WHERE brand_id = $1`,
+      [brandId],
+    );
+  }
   return {
     brandId: String(row.brand_id),
     stripeCustomerId: row.stripe_customer_id ? String(row.stripe_customer_id) : null,
@@ -265,7 +589,48 @@ export async function ensureBrandWallet(sql: SqlClient, brandId: string): Promis
     availableCents: Number(row.available_cents || 0),
     reservedCents: Number(row.reserved_cents || 0),
     currency: 'EUR',
+    billingCompany: String(row.billing_company || ''),
+    billingCountry: normalizeBrandBillingCountry(row.billing_country ? String(row.billing_country) : 'DE'),
+    billingVatId: String(row.billing_vat_id || ''),
+    billingStreet: String(row.billing_street || ''),
+    billingPostalCode: String(row.billing_postal_code || ''),
+    billingCity: String(row.billing_city || ''),
   };
+}
+
+export async function saveBrandBillingProfile(
+  sql: SqlClient,
+  brandId: string,
+  input: Partial<BrandBillingProfile>,
+): Promise<BrandWalletSnapshot> {
+  await ensureBrandWallet(sql, brandId);
+  const country = normalizeBrandBillingCountry(input.country || 'DE');
+  const vatId = normalizeBrandVatId(input.vatId || '', country).slice(0, 40);
+  try {
+    await sql.query(
+      `UPDATE brand_wallets
+       SET billing_company = $2,
+           billing_country = $3,
+           billing_vat_id = $4,
+           billing_street = $5,
+           billing_postal_code = $6,
+           billing_city = $7,
+           updated_at = now()
+       WHERE brand_id = $1`,
+      [
+        brandId,
+        String(input.company || '').trim().slice(0, 160),
+        country,
+        vatId,
+        String(input.street || '').trim().slice(0, 160),
+        String(input.postalCode || '').trim().slice(0, 20),
+        String(input.city || '').trim().slice(0, 120),
+      ],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+  }
+  return ensureBrandWallet(sql, brandId);
 }
 
 export async function recordWebhookEventOnce(
@@ -290,49 +655,96 @@ export async function createPendingTopup(
     amountCents: number;
     method: PayInMethod;
     providerRef: string;
+    billing?: Partial<BrandBillingProfile>;
   },
 ): Promise<{
   id: string;
   amountCents: number;
   surchargeCents: number;
   surchargeLabel: string;
+  vatRateType: BrandVatRateType;
+  vatRateBps: number;
+  vatCents: number;
   totalChargedCents: number;
   invoiceNumber: string;
 }> {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
     throw new Error('Aufladebetrag muss eine positive Ganzzahl in Cent sein.');
   }
-  await ensureBrandWallet(sql, input.brandId);
-  const { surchargeCents, surchargeLabel, totalChargedCents } = calculatePayInSurchargeCents(
-    input.amountCents,
-    input.method,
-  );
+  const wallet = await ensureBrandWallet(sql, input.brandId);
+  const billing: BrandBillingProfile = {
+    company: String(input.billing?.company ?? wallet.billingCompany ?? '').trim().slice(0, 160),
+    country: normalizeBrandBillingCountry(input.billing?.country ?? wallet.billingCountry ?? 'DE'),
+    vatId: normalizeBrandVatId(
+      input.billing?.vatId ?? wallet.billingVatId ?? '',
+      input.billing?.country ?? wallet.billingCountry ?? 'DE',
+    ).slice(0, 40),
+    street: String(input.billing?.street ?? wallet.billingStreet ?? '').trim().slice(0, 160),
+    postalCode: String(input.billing?.postalCode ?? wallet.billingPostalCode ?? '').trim().slice(0, 20),
+    city: String(input.billing?.city ?? wallet.billingCity ?? '').trim().slice(0, 120),
+  };
+  const breakdown = calculateBrandTopupBreakdown(input.amountCents, input.method, billing);
+  const billingAddress = formatBrandBillingAddress(billing).slice(0, 280);
   const year = new Date().getFullYear();
   const suffix = Math.floor(100000 + Math.random() * 900000);
   const invoiceNumber = `RE-${year}-${suffix}`;
 
-  const [row] = await sql.query(
-    `INSERT INTO wallet_topups (
-       brand_id, amount_cents, surcharge_cents, surcharge_label, total_charged_cents,
-       method, provider_ref, status, invoice_number
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8)
-     RETURNING id, amount_cents, surcharge_cents, surcharge_label, total_charged_cents, invoice_number`,
-    [
-      input.brandId,
-      input.amountCents,
-      surchargeCents,
-      surchargeLabel,
-      totalChargedCents,
-      input.method,
-      input.providerRef,
-      invoiceNumber,
-    ],
-  );
+  let row: Record<string, unknown>;
+  try {
+    [row] = await sql.query(
+      `INSERT INTO wallet_topups (
+         brand_id, amount_cents, surcharge_cents, surcharge_label,
+         vat_rate_type, vat_rate_bps, vat_cents,
+         billing_country, billing_vat_id, billing_company, billing_address,
+         total_charged_cents, method, provider_ref, status, invoice_number
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'pending', $15)
+       RETURNING id, amount_cents, surcharge_cents, surcharge_label, vat_rate_type, vat_rate_bps, vat_cents, total_charged_cents, invoice_number`,
+      [
+        input.brandId,
+        breakdown.amountCents,
+        breakdown.surchargeCents,
+        breakdown.surchargeLabel,
+        breakdown.vatRateType,
+        breakdown.vatRateBps,
+        breakdown.vatCents,
+        billing.country,
+        billing.vatId,
+        billing.company,
+        billingAddress,
+        breakdown.totalChargedCents,
+        input.method,
+        input.providerRef,
+        invoiceNumber,
+      ],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    [row] = await sql.query(
+      `INSERT INTO wallet_topups (
+         brand_id, amount_cents, surcharge_cents, surcharge_label, total_charged_cents,
+         method, provider_ref, status, invoice_number
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8)
+       RETURNING id, amount_cents, surcharge_cents, surcharge_label, total_charged_cents, invoice_number`,
+      [
+        input.brandId,
+        breakdown.amountCents,
+        breakdown.surchargeCents,
+        breakdown.surchargeLabel,
+        breakdown.totalChargedCents,
+        input.method,
+        input.providerRef,
+        invoiceNumber,
+      ],
+    );
+  }
   return {
     id: String(row.id),
     amountCents: Number(row.amount_cents),
     surchargeCents: Number(row.surcharge_cents),
     surchargeLabel: String(row.surcharge_label || ''),
+    vatRateType: (row.vat_rate_type ? String(row.vat_rate_type) : breakdown.vatRateType) as BrandVatRateType,
+    vatRateBps: row.vat_rate_bps !== undefined ? Number(row.vat_rate_bps) : breakdown.vatRateBps,
+    vatCents: row.vat_cents !== undefined ? Number(row.vat_cents) : breakdown.vatCents,
     totalChargedCents: Number(row.total_charged_cents),
     invoiceNumber: String(row.invoice_number),
   };
@@ -347,21 +759,35 @@ export async function settleTopupIdempotently(
     providerRef: string;
     brandId?: string;
     amountCents?: number;
+    grossBankTransferCents?: number;
     method?: PayInMethod;
   },
-): Promise<{ settledNow: boolean; brandId: string; creditedCents: number }> {
+): Promise<{ settledNow: boolean; brandId: string; creditedCents: number; vatCents: number }> {
   // 1. Versuche bestehendes pending Top-up atomar auf succeeded zu setzen
-  const updated = await sql.query(
-    `UPDATE wallet_topups
-     SET status = 'succeeded', settled_at = now()
-     WHERE provider_ref = $1 AND status = 'pending'
-     RETURNING brand_id, amount_cents`,
-    [input.providerRef],
-  );
+  let updated: Record<string, unknown>[];
+  try {
+    updated = await sql.query(
+      `UPDATE wallet_topups
+       SET status = 'succeeded', settled_at = now()
+       WHERE provider_ref = $1 AND status = 'pending'
+       RETURNING brand_id, amount_cents, vat_cents`,
+      [input.providerRef],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    updated = await sql.query(
+      `UPDATE wallet_topups
+       SET status = 'succeeded', settled_at = now()
+       WHERE provider_ref = $1 AND status = 'pending'
+       RETURNING brand_id, amount_cents`,
+      [input.providerRef],
+    );
+  }
 
   if (updated.length > 0) {
     const brandId = String(updated[0].brand_id);
     const amountCents = Number(updated[0].amount_cents);
+    const vatCents = Number(updated[0].vat_cents || 0);
     await ensureBrandWallet(sql, brandId);
     await sql.query(
       `UPDATE brand_wallets
@@ -369,7 +795,7 @@ export async function settleTopupIdempotently(
        WHERE brand_id = $2`,
       [amountCents, brandId],
     );
-    return { settledNow: true, brandId, creditedCents: amountCents };
+    return { settledNow: true, brandId, creditedCents: amountCents, vatCents };
   }
 
   // Prüfe, ob providerRef bereits existiert (z. B. doppelter Webhook!)
@@ -382,54 +808,102 @@ export async function settleTopupIdempotently(
       settledNow: false,
       brandId: String(existing[0].brand_id),
       creditedCents: 0,
+      vatCents: 0,
     };
   }
 
   // 2. Direkter Eingang (z. B. Überweisung auf virtuelle DE-IBAN via Stripe customer_balance)
-  if (!input.brandId || !input.amountCents || input.amountCents <= 0) {
+  const hasGrossBankTransfer =
+    typeof input.grossBankTransferCents === 'number' && input.grossBankTransferCents > 0;
+  if (!input.brandId || (!hasGrossBankTransfer && (!input.amountCents || input.amountCents <= 0))) {
     throw new Error('Unbekannte providerRef ohne brandId/amountCents.');
   }
   const method = input.method || 'bank_transfer';
-  const { surchargeCents, surchargeLabel, totalChargedCents } = calculatePayInSurchargeCents(
-    input.amountCents,
-    method,
-  );
+  const wallet = await ensureBrandWallet(sql, input.brandId);
+  const billing: BrandBillingProfile = {
+    company: wallet.billingCompany,
+    country: wallet.billingCountry,
+    vatId: wallet.billingVatId,
+    street: wallet.billingStreet,
+    postalCode: wallet.billingPostalCode,
+    city: wallet.billingCity,
+  };
+  const breakdown = hasGrossBankTransfer
+    ? splitGrossBankTransferByBrandTax(input.grossBankTransferCents!, billing)
+    : calculateBrandTopupBreakdown(input.amountCents!, method, billing);
+  const billingAddress = formatBrandBillingAddress(billing).slice(0, 280);
   const year = new Date().getFullYear();
   const suffix = Math.floor(100000 + Math.random() * 900000);
   const invoiceNumber = `RE-${year}-${suffix}`;
 
-  const inserted = await sql.query(
-    `INSERT INTO wallet_topups (
-       brand_id, amount_cents, surcharge_cents, surcharge_label, total_charged_cents,
-       method, provider_ref, status, invoice_number, settled_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'succeeded', $8, now())
-     ON CONFLICT (provider_ref) DO NOTHING
-     RETURNING brand_id, amount_cents`,
-    [
-      input.brandId,
-      input.amountCents,
-      surchargeCents,
-      surchargeLabel,
-      totalChargedCents,
-      method,
-      input.providerRef,
-      invoiceNumber,
-    ],
-  );
-
-  if (inserted.length === 0) {
-    return { settledNow: false, brandId: input.brandId, creditedCents: 0 };
+  let inserted: Record<string, unknown>[];
+  try {
+    inserted = await sql.query(
+      `INSERT INTO wallet_topups (
+         brand_id, amount_cents, surcharge_cents, surcharge_label,
+         vat_rate_type, vat_rate_bps, vat_cents,
+         billing_country, billing_vat_id, billing_company, billing_address,
+         total_charged_cents, method, provider_ref, status, invoice_number, settled_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'succeeded', $15, now())
+       ON CONFLICT (provider_ref) DO NOTHING
+       RETURNING brand_id, amount_cents`,
+      [
+        input.brandId,
+        breakdown.amountCents,
+        breakdown.surchargeCents,
+        breakdown.surchargeLabel,
+        breakdown.vatRateType,
+        breakdown.vatRateBps,
+        breakdown.vatCents,
+        billing.country,
+        billing.vatId,
+        billing.company,
+        billingAddress,
+        breakdown.totalChargedCents,
+        method,
+        input.providerRef,
+        invoiceNumber,
+      ],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    inserted = await sql.query(
+      `INSERT INTO wallet_topups (
+         brand_id, amount_cents, surcharge_cents, surcharge_label, total_charged_cents,
+         method, provider_ref, status, invoice_number, settled_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'succeeded', $8, now())
+       ON CONFLICT (provider_ref) DO NOTHING
+       RETURNING brand_id, amount_cents`,
+      [
+        input.brandId,
+        breakdown.amountCents,
+        breakdown.surchargeCents,
+        breakdown.surchargeLabel,
+        breakdown.totalChargedCents,
+        method,
+        input.providerRef,
+        invoiceNumber,
+      ],
+    );
   }
 
-  await ensureBrandWallet(sql, input.brandId);
+  if (inserted.length === 0) {
+    return { settledNow: false, brandId: input.brandId, creditedCents: 0, vatCents: 0 };
+  }
+
   await sql.query(
     `UPDATE brand_wallets
      SET available_cents = available_cents + $1, updated_at = now()
      WHERE brand_id = $2`,
-    [input.amountCents, input.brandId],
+    [breakdown.amountCents, input.brandId],
   );
 
-  return { settledNow: true, brandId: input.brandId, creditedCents: input.amountCents };
+  return {
+    settledNow: true,
+    brandId: input.brandId,
+    creditedCents: breakdown.amountCents,
+    vatCents: breakdown.vatCents,
+  };
 }
 
 /**
@@ -793,19 +1267,34 @@ export async function getCreatorTaxProfile(
   sql: SqlClient,
   creatorId: string,
 ): Promise<CreatorTaxProfile | null> {
-  const [row] = await sql.query(
-    `SELECT creator_id, legal_name, country, small_business, tax_number, vat_id,
-            tax_id, to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
-            street, postal_code, city, self_billing_agreed_at
-     FROM creator_tax_profiles WHERE creator_id = $1 LIMIT 1`,
-    [creatorId],
-  );
+  let row: Record<string, unknown> | undefined;
+  try {
+    [row] = await sql.query(
+      `SELECT creator_id, legal_name, country, small_business, eu_sme_exemption, eu_sme_id,
+              tax_number, vat_id, tax_id, to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+              street, postal_code, city, self_billing_agreed_at
+       FROM creator_tax_profiles WHERE creator_id = $1 LIMIT 1`,
+      [creatorId],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    [row] = await sql.query(
+      `SELECT creator_id, legal_name, country, small_business, tax_number, vat_id,
+              tax_id, to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+              street, postal_code, city, self_billing_agreed_at
+       FROM creator_tax_profiles WHERE creator_id = $1 LIMIT 1`,
+      [creatorId],
+    );
+  }
   if (!row) return null;
+  const country = (String(row.country || 'DE') as TaxCountry);
   return {
     creatorId: String(row.creator_id),
     legalName: String(row.legal_name || ''),
-    country: (String(row.country || 'DE') as TaxCountry),
+    country,
     smallBusiness: Boolean(row.small_business),
+    euSmeExemption: country === 'AT' && Boolean(row.eu_sme_exemption),
+    euSmeId: country === 'AT' ? String(row.eu_sme_id || '') : '',
     taxNumber: String(row.tax_number || ''),
     vatId: String(row.vat_id || ''),
     taxId: String(row.tax_id || ''),
@@ -819,42 +1308,98 @@ export async function getCreatorTaxProfile(
 
 export async function upsertCreatorTaxProfile(
   sql: SqlClient,
-  input: Omit<CreatorTaxProfile, 'selfBillingAgreedAt'> & { agreeSelfBilling?: boolean },
+  input: Omit<CreatorTaxProfile, 'selfBillingAgreedAt' | 'euSmeExemption' | 'euSmeId'> & {
+    euSmeExemption?: boolean;
+    euSmeId?: string;
+    agreeSelfBilling?: boolean;
+  },
 ): Promise<CreatorTaxProfile> {
   const country: TaxCountry = ['DE', 'AT', 'CH'].includes(input.country) ? input.country : 'DE';
-  await sql.query(
-    `INSERT INTO creator_tax_profiles (
-       creator_id, legal_name, country, small_business, tax_number, vat_id,
-       tax_id, date_of_birth, street, postal_code, city, self_billing_agreed_at, updated_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, CASE WHEN $12 THEN now() ELSE NULL END, now())
-     ON CONFLICT (creator_id) DO UPDATE SET
-       legal_name = EXCLUDED.legal_name,
-       country = EXCLUDED.country,
-       small_business = EXCLUDED.small_business,
-       tax_number = EXCLUDED.tax_number,
-       vat_id = EXCLUDED.vat_id,
-       tax_id = EXCLUDED.tax_id,
-       date_of_birth = EXCLUDED.date_of_birth,
-       street = EXCLUDED.street,
-       postal_code = EXCLUDED.postal_code,
-       city = EXCLUDED.city,
-       self_billing_agreed_at = COALESCE(creator_tax_profiles.self_billing_agreed_at, EXCLUDED.self_billing_agreed_at),
-       updated_at = now()`,
-    [
-      input.creatorId,
-      input.legalName.trim().slice(0, 160),
-      country,
-      Boolean(input.smallBusiness),
-      input.taxNumber.trim().slice(0, 60),
-      input.vatId.trim().slice(0, 40),
-      input.taxId.trim().slice(0, 40),
-      normalizeIsoDate(input.dateOfBirth),
-      input.street.trim().slice(0, 160),
-      input.postalCode.trim().slice(0, 20),
-      input.city.trim().slice(0, 120),
-      Boolean(input.agreeSelfBilling),
-    ],
-  );
+  const euSmeExemption = country === 'AT' && Boolean(input.euSmeExemption);
+  const euSmeId = euSmeExemption ? normalizeEuSmeId(input.euSmeId || '').slice(0, 40) : '';
+  const smallBusiness = euSmeExemption ? true : Boolean(input.smallBusiness);
+  const cleanTaxNumber = input.taxNumber.trim().slice(0, 60);
+  const cleanTaxId = (input.taxId.trim() || (country === 'AT' ? cleanTaxNumber : '')).slice(0, 40);
+  const cleanVatId = normalizeVatId(input.vatId || '', country).slice(0, 40);
+
+  try {
+    await sql.query(
+      `INSERT INTO creator_tax_profiles (
+         creator_id, legal_name, country, small_business, eu_sme_exemption, eu_sme_id,
+         tax_number, vat_id, tax_id, date_of_birth, street, postal_code, city,
+         self_billing_agreed_at, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::date, $11, $12, $13, CASE WHEN $14 THEN now() ELSE NULL END, now())
+       ON CONFLICT (creator_id) DO UPDATE SET
+         legal_name = EXCLUDED.legal_name,
+         country = EXCLUDED.country,
+         small_business = EXCLUDED.small_business,
+         eu_sme_exemption = EXCLUDED.eu_sme_exemption,
+         eu_sme_id = EXCLUDED.eu_sme_id,
+         tax_number = EXCLUDED.tax_number,
+         vat_id = EXCLUDED.vat_id,
+         tax_id = EXCLUDED.tax_id,
+         date_of_birth = EXCLUDED.date_of_birth,
+         street = EXCLUDED.street,
+         postal_code = EXCLUDED.postal_code,
+         city = EXCLUDED.city,
+         self_billing_agreed_at = COALESCE(creator_tax_profiles.self_billing_agreed_at, EXCLUDED.self_billing_agreed_at),
+         updated_at = now()`,
+      [
+        input.creatorId,
+        input.legalName.trim().slice(0, 160),
+        country,
+        smallBusiness,
+        euSmeExemption,
+        euSmeId,
+        cleanTaxNumber,
+        cleanVatId,
+        cleanTaxId,
+        normalizeIsoDate(input.dateOfBirth),
+        input.street.trim().slice(0, 160),
+        input.postalCode.trim().slice(0, 20),
+        input.city.trim().slice(0, 120),
+        Boolean(input.agreeSelfBilling),
+      ],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    if (euSmeExemption) {
+      throw new Error('Datenbank-Migration 033 für die EU-Kleinunternehmerregelung (-EX) steht noch aus.');
+    }
+    await sql.query(
+      `INSERT INTO creator_tax_profiles (
+         creator_id, legal_name, country, small_business, tax_number, vat_id,
+         tax_id, date_of_birth, street, postal_code, city, self_billing_agreed_at, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, CASE WHEN $12 THEN now() ELSE NULL END, now())
+       ON CONFLICT (creator_id) DO UPDATE SET
+         legal_name = EXCLUDED.legal_name,
+         country = EXCLUDED.country,
+         small_business = EXCLUDED.small_business,
+         tax_number = EXCLUDED.tax_number,
+         vat_id = EXCLUDED.vat_id,
+         tax_id = EXCLUDED.tax_id,
+         date_of_birth = EXCLUDED.date_of_birth,
+         street = EXCLUDED.street,
+         postal_code = EXCLUDED.postal_code,
+         city = EXCLUDED.city,
+         self_billing_agreed_at = COALESCE(creator_tax_profiles.self_billing_agreed_at, EXCLUDED.self_billing_agreed_at),
+         updated_at = now()`,
+      [
+        input.creatorId,
+        input.legalName.trim().slice(0, 160),
+        country,
+        smallBusiness,
+        cleanTaxNumber,
+        cleanVatId,
+        cleanTaxId,
+        normalizeIsoDate(input.dateOfBirth),
+        input.street.trim().slice(0, 160),
+        input.postalCode.trim().slice(0, 20),
+        input.city.trim().slice(0, 120),
+        Boolean(input.agreeSelfBilling),
+      ],
+    );
+  }
   const updated = await getCreatorTaxProfile(sql, input.creatorId);
   if (!updated) throw new Error('Steuerprofil konnte nicht gespeichert werden.');
   return updated;
@@ -904,9 +1449,10 @@ export async function reserveCreatorPayout(
     input.amountCents,
     input.payoutSpeed || 'standard',
     taxProfile.country,
+    taxProfile.smallBusiness,
   );
 
-  // Atomarer Abzug von available_cents -> pending_cents
+  // Atomarer Abzug von available_cents -> pending_cents (Netto-Guthaben)
   const debited = await sql.query(
     `UPDATE creator_balances
      SET available_cents = available_cents - $1,
@@ -920,20 +1466,40 @@ export async function reserveCreatorPayout(
     throw new Error('Dein auszahlbares Guthaben reicht für diesen Betrag nicht aus.');
   }
 
-  const [payout] = await sql.query(
-    `INSERT INTO creator_payouts (
-       creator_id, amount_cents, platform_fee_cents, instant_fee_cents,
-       net_payout_cents, payout_speed, status
-     ) VALUES ($1, $2, 0, $3, $4, $5, 'requested')
-     RETURNING id`,
-    [
-      input.creatorId,
-      preview.amountCents,
-      preview.instantFeeCents,
-      preview.netPayoutCents,
-      preview.payoutSpeed,
-    ],
-  );
+  let payout: Record<string, unknown>;
+  try {
+    [payout] = await sql.query(
+      `INSERT INTO creator_payouts (
+         creator_id, amount_cents, vat_cents, platform_fee_cents, instant_fee_cents,
+         net_payout_cents, payout_speed, status
+       ) VALUES ($1, $2, $3, 0, $4, $5, $6, 'requested')
+       RETURNING id`,
+      [
+        input.creatorId,
+        preview.amountCents,
+        preview.vatCents,
+        preview.instantFeeCents,
+        preview.netPayoutCents,
+        preview.payoutSpeed,
+      ],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    [payout] = await sql.query(
+      `INSERT INTO creator_payouts (
+         creator_id, amount_cents, platform_fee_cents, instant_fee_cents,
+         net_payout_cents, payout_speed, status
+       ) VALUES ($1, $2, 0, $3, $4, $5, 'requested')
+       RETURNING id`,
+      [
+        input.creatorId,
+        preview.amountCents,
+        preview.instantFeeCents,
+        preview.netPayoutCents,
+        preview.payoutSpeed,
+      ],
+    );
+  }
 
   return {
     payoutId: String(payout.id),

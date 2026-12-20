@@ -31,27 +31,55 @@ export async function GET(
 
   try {
     const sql = getDatabase();
-    const [topup] = await sql.query(
-      `SELECT id, brand_id, amount_cents, surcharge_cents, surcharge_label,
-              total_charged_cents, method, invoice_number, created_at
-       FROM wallet_topups
-       WHERE id = $1 AND brand_id = $2
-       LIMIT 1`,
-      [params.id, brandId],
-    );
+    let topup: Record<string, unknown> | undefined;
+    try {
+      [topup] = await sql.query(
+        `SELECT id, brand_id, amount_cents, surcharge_cents, surcharge_label,
+                vat_rate_type, vat_cents, billing_country, billing_vat_id,
+                billing_company, billing_address,
+                total_charged_cents, method, invoice_number, created_at
+         FROM wallet_topups
+         WHERE id = $1 AND brand_id = $2
+         LIMIT 1`,
+        [params.id, brandId],
+      );
+    } catch (err: unknown) {
+      if ((err as { code?: string })?.code !== '42703') throw err;
+      [topup] = await sql.query(
+        `SELECT id, brand_id, amount_cents, surcharge_cents, surcharge_label,
+                total_charged_cents, method, invoice_number, created_at
+         FROM wallet_topups
+         WHERE id = $1 AND brand_id = $2
+         LIMIT 1`,
+        [params.id, brandId],
+      );
+    }
     if (!topup) {
       return NextResponse.json({ success: false, error: 'Rechnung nicht gefunden.' }, { status: 404 });
     }
     const brand = await getBrandAccount(sql, brandId);
     const invoiceNumber = String(topup.invoice_number || `RE-${String(topup.id).slice(0, 8)}`);
+    const vatRateTypeRaw = topup.vat_rate_type ? String(topup.vat_rate_type) : undefined;
+    const vatRateType =
+      vatRateTypeRaw === 'de_19' ||
+      vatRateTypeRaw === 'eu_reverse_charge' ||
+      vatRateTypeRaw === 'non_eu_export' ||
+      vatRateTypeRaw === 'legacy_0'
+        ? vatRateTypeRaw
+        : undefined;
     const pdfBytes = await generateBrandTopupInvoicePdf({
       invoiceNumber,
       issuedAtIso: new Date(String(topup.created_at)).toISOString(),
-      brandCompany: brand?.companyName || brand?.contactName || '',
+      brandCompany: String(topup.billing_company || '') || brand?.companyName || brand?.contactName || '',
       brandEmail: brand?.email || '',
+      brandAddress: String(topup.billing_address || ''),
+      brandCountry: String(topup.billing_country || 'DE'),
+      brandVatId: String(topup.billing_vat_id || ''),
       amountCents: Number(topup.amount_cents),
       surchargeCents: Number(topup.surcharge_cents),
       surchargeLabel: String(topup.surcharge_label || 'Kartengebühr'),
+      vatRateType,
+      vatCents: topup.vat_cents !== undefined ? Number(topup.vat_cents) : undefined,
       totalChargedCents: Number(topup.total_charged_cents),
       methodLabel: METHOD_LABELS[String(topup.method)] || String(topup.method),
     });

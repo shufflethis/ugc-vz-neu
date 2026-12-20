@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { getDatabase } from '@/app/lib/database';
-import type { CreatorTaxProfile, TaxCountry } from '@/app/lib/payments-ledger';
+import type { BrandVatRateType, CreatorTaxProfile, TaxCountry } from '@/app/lib/payments-ledger';
 
 type SqlClient = ReturnType<typeof getDatabase>;
 
@@ -24,6 +24,7 @@ export interface CreditNoteTaxCalculation {
   vatCents: number;
   grossCents: number;
   smallBusiness: boolean;
+  euSmeExemption: boolean;
   taxCategoryCode: 'E' | 'S' | 'AE' | 'O';
   legalNote: string;
 }
@@ -39,6 +40,8 @@ export interface CreditNoteDocumentInput {
     city: string;
     country: TaxCountry;
     smallBusiness: boolean;
+    euSmeExemption?: boolean;
+    euSmeId?: string;
     taxNumber: string;
     vatId: string;
   };
@@ -90,16 +93,37 @@ function sanitizeWinAnsi(value: string): string {
     .replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
 }
 
+function wrapWinAnsiLines(value: string, maxChars: number): string[] {
+  const words = sanitizeWinAnsi(value).split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    if (!current) {
+      current = word;
+    } else if (current.length + 1 + word.length <= maxChars) {
+      current = `${current} ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [''];
+}
+
 /**
  * Umsatzsteuerlogik für Gutschriften (§ 14 Abs. 2 UStG) je Steuerprofil:
- * - DE Kleinunternehmer (§ 19 UStG): 0 %
- * - DE Regelbesteuerung: 19 %
- * - AT: 0 % Reverse Charge
- * - CH: 0 % nicht steuerbare Drittlandsleistung
+ * - DE Kleinunternehmer (§ 19 UStG): 0 % (Category E)
+ * - DE Regelbesteuerung: 19 % auf Netto (Category S)
+ * - AT EU-Kleinunternehmerregelung (§ 19 Abs. 4 UStG / Art. 284 MwStSystRL, -EX-ID): 0 % steuerfrei (Category E)
+ * - AT Standard / AT-Kleinunternehmer ohne EU-KUG (§ 6 Abs. 1 Z 27 UStG AT): 0 % Reverse Charge (§ 13b UStG / Art. 196 MwStSystRL, Category AE)
+ * - CH Drittland: 0 % Reverse Charge (§ 13b Abs. 2 Nr. 1 UStG, Leistungsort DE gemäß § 3a Abs. 2 UStG, keine EU-ZM, Category AE)
  */
 export function calculateCreditNoteTax(
   netCents: number,
-  profile: Pick<CreatorTaxProfile, 'country' | 'smallBusiness'>,
+  profile: Pick<CreatorTaxProfile, 'country' | 'smallBusiness'> & {
+    euSmeExemption?: boolean;
+  },
 ): CreditNoteTaxCalculation {
   const safeNet = Math.max(0, Math.round(netCents));
 
@@ -112,6 +136,7 @@ export function calculateCreditNoteTax(
         vatCents: 0,
         grossCents: safeNet,
         smallBusiness: true,
+        euSmeExemption: false,
         taxCategoryCode: 'E',
         legalNote: 'Kein Ausweis von Umsatzsteuer, da Kleinunternehmer gemäß § 19 UStG.',
       };
@@ -124,12 +149,26 @@ export function calculateCreditNoteTax(
       vatCents,
       grossCents: safeNet + vatCents,
       smallBusiness: false,
+      euSmeExemption: false,
       taxCategoryCode: 'S',
       legalNote: 'Enthält 19 % gesetzliche Umsatzsteuer gemäß § 12 Abs. 1 UStG.',
     };
   }
 
   if (profile.country === 'AT') {
+    if (profile.euSmeExemption) {
+      return {
+        netCents: safeNet,
+        vatRateType: '0',
+        vatPercent: 0,
+        vatCents: 0,
+        grossCents: safeNet,
+        smallBusiness: true,
+        euSmeExemption: true,
+        taxCategoryCode: 'E',
+        legalNote: 'Steuerfrei gemäß EU-Kleinunternehmerregelung (§ 19 Abs. 4 UStG / Art. 284 MwStSystRL).',
+      };
+    }
     return {
       netCents: safeNet,
       vatRateType: 'reverse_charge',
@@ -137,20 +176,22 @@ export function calculateCreditNoteTax(
       vatCents: 0,
       grossCents: safeNet,
       smallBusiness: Boolean(profile.smallBusiness),
+      euSmeExemption: false,
       taxCategoryCode: 'AE',
-      legalNote: 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).',
+      legalNote: 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG / Art. 196 MwStSystRL).',
     };
   }
 
   return {
     netCents: safeNet,
-    vatRateType: '0',
+    vatRateType: 'reverse_charge',
     vatPercent: 0,
     vatCents: 0,
     grossCents: safeNet,
     smallBusiness: Boolean(profile.smallBusiness),
-    taxCategoryCode: 'O',
-    legalNote: 'Nicht steuerbare sonstige Leistung im Drittland (Schweiz, § 3a Abs. 2 UStG).',
+    euSmeExemption: false,
+    taxCategoryCode: 'AE',
+    legalNote: 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b Abs. 2 Nr. 1 UStG, Drittland Schweiz).',
   };
 }
 
@@ -162,9 +203,23 @@ export function buildZugferdCreditNoteXml(
   tax: CreditNoteTaxCalculation,
 ): string {
   const issueYmd = formatDateYmd(input.issuedAtIso);
-  const sellerTaxId = input.creator.vatId || input.creator.taxNumber;
-  const sellerTaxScheme = input.creator.vatId ? 'VA' : 'FC';
+  let sellerTaxId = '';
+  let sellerTaxScheme: 'VA' | 'FC' = 'FC';
+  if (tax.euSmeExemption && input.creator.euSmeId) {
+    sellerTaxId = input.creator.euSmeId;
+    sellerTaxScheme = 'FC';
+  } else if (input.creator.country === 'CH') {
+    sellerTaxId = input.creator.vatId || input.creator.taxNumber;
+    sellerTaxScheme = 'FC';
+  } else {
+    sellerTaxId = input.creator.vatId || input.creator.taxNumber;
+    sellerTaxScheme = input.creator.vatId ? 'VA' : 'FC';
+  }
   const desc = input.description || `Creator-Vergütung geprüfte Kampagnen-Views (${input.period})`;
+  const euSmeNoteXml =
+    tax.euSmeExemption && input.creator.euSmeId
+      ? `\n    <ram:IncludedNote>\n      <ram:Content>KU-IdNr. (EU-Kleinunternehmerregelung): ${escapeXml(input.creator.euSmeId)}</ram:Content>\n    </ram:IncludedNote>`
+      : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
@@ -183,7 +238,7 @@ export function buildZugferdCreditNoteXml(
     </ram:IssueDateTime>
     <ram:IncludedNote>
       <ram:Content>${escapeXml(tax.legalNote)}</ram:Content>
-    </ram:IncludedNote>
+    </ram:IncludedNote>${euSmeNoteXml}
   </rsm:ExchangedDocument>
   <rsm:SupplyChainTradeTransaction>
     <ram:IncludedSupplyChainTradeLineItem>
@@ -268,6 +323,7 @@ export async function generateCreditNotePdfWithZugferd(
   const tax = calculateCreditNoteTax(input.netCents, {
     country: input.creator.country,
     smallBusiness: input.creator.smallBusiness,
+    euSmeExemption: Boolean(input.creator.euSmeExemption),
   });
   const xml = buildZugferdCreditNoteXml(input, tax);
 
@@ -333,11 +389,22 @@ export async function generateCreditNotePdfWithZugferd(
   page.drawText(`${PLATFORM_ISSUER.postalCode} ${PLATFORM_ISSUER.city} (${PLATFORM_ISSUER.country})`, { x: 310, y, size: 10, font, color: ink });
   y -= 15;
 
-  const creatorTaxLine = input.creator.vatId
-    ? `USt-IdNr.: ${input.creator.vatId}`
-    : input.creator.taxNumber
-      ? `Steuernummer: ${input.creator.taxNumber}`
-      : 'Steuernummer: hinterlegt';
+  const creatorTaxLine =
+    tax.euSmeExemption && input.creator.euSmeId
+      ? `KU-IdNr. (EU-KUG): ${input.creator.euSmeId}`
+      : input.creator.country === 'AT' && input.creator.vatId
+        ? `UID-Nummer: ${input.creator.vatId}`
+        : input.creator.country === 'CH'
+          ? input.creator.vatId
+            ? `UID (CH): ${input.creator.vatId}`
+            : input.creator.taxNumber
+              ? `Steuernummer (CH): ${input.creator.taxNumber}`
+              : 'Ansässig im Drittland (Schweiz)'
+          : input.creator.vatId
+            ? `USt-IdNr.: ${input.creator.vatId}`
+            : input.creator.taxNumber
+              ? `Steuernummer: ${input.creator.taxNumber}`
+              : 'Steuernummer: hinterlegt';
   page.drawText(sanitizeWinAnsi(creatorTaxLine), { x: left, y, size: 9, font, color: muted });
   page.drawText(`USt-IdNr.: ${PLATFORM_ISSUER.vatId}`, { x: 310, y, size: 9, font, color: muted });
 
@@ -376,10 +443,13 @@ export async function generateCreditNotePdfWithZugferd(
   page.drawText('Auszahlungsbetrag (Brutto):', { x: 310, y, size: 11, font: bold, color: ink });
   page.drawText(formatEur(tax.grossCents), { x: 455, y, size: 11, font: bold, color: ink });
 
-  // Pflichthinweise
+  // Pflichthinweise (sauber mehrzeilig umgebrochen)
   y -= 42;
-  page.drawText(sanitizeWinAnsi(tax.legalNote), { x: left, y, size: 9.5, font: bold, color: ink });
-  y -= 16;
+  for (const noteLine of wrapWinAnsiLines(tax.legalNote, 88)) {
+    page.drawText(noteLine, { x: left, y, size: 9.5, font: bold, color: ink });
+    y -= 14;
+  }
+  y -= 2;
   page.drawText('Erstellt im Gutschriftverfahren gemäß § 14 Abs. 2 Satz 2 UStG (ZUGFeRD XML eingebettet).', {
     x: left,
     y,
@@ -400,16 +470,22 @@ export async function generateCreditNotePdfWithZugferd(
 }
 
 /**
- * Erzeugt eine PDF-Rechnung für Marken-Aufladungen inkl. getrennter Zeile für Kartengebühr (Spec 8.9).
+ * Erzeugt eine PDF-Rechnung für Marken-Aufladungen inkl. getrennter Zeile für Kartengebühr (Spec 8.9)
+ * und gesetzlicher Umsatzsteuer-Ausweisung (DE 19 %, EU Reverse Charge 0 %, Drittland 0 %).
  */
 export async function generateBrandTopupInvoicePdf(input: {
   invoiceNumber: string;
   issuedAtIso: string;
   brandCompany: string;
   brandEmail: string;
+  brandAddress?: string;
+  brandCountry?: string;
+  brandVatId?: string;
   amountCents: number;
   surchargeCents: number;
   surchargeLabel: string;
+  vatRateType?: BrandVatRateType;
+  vatCents?: number;
   totalChargedCents: number;
   methodLabel: string;
   platformFeePercent?: number;
@@ -454,20 +530,39 @@ export async function generateBrandTopupInvoicePdf(input: {
   page.drawText(sanitizeWinAnsi(input.brandCompany || input.brandEmail), { x: left, y, size: 11, font: bold, color: ink });
   page.drawText(PLATFORM_ISSUER.company, { x: 310, y, size: 11, font: bold, color: ink });
   y -= 15;
-  page.drawText(sanitizeWinAnsi(input.brandEmail), { x: left, y, size: 9.5, font, color: muted });
+  if (input.brandAddress) {
+    page.drawText(sanitizeWinAnsi(input.brandAddress), { x: left, y, size: 9.5, font, color: ink });
+  } else {
+    page.drawText(sanitizeWinAnsi(input.brandEmail), { x: left, y, size: 9.5, font, color: muted });
+  }
   page.drawText(`${PLATFORM_ISSUER.street}, ${PLATFORM_ISSUER.postalCode} ${PLATFORM_ISSUER.city}`, { x: 310, y, size: 9.5, font, color: ink });
   y -= 14;
+  const recipientTaxLine = input.brandVatId
+    ? `USt-IdNr.: ${input.brandVatId}`
+    : input.brandAddress
+      ? input.brandEmail
+      : '';
+  if (recipientTaxLine) {
+    page.drawText(sanitizeWinAnsi(recipientTaxLine), { x: left, y, size: 9, font, color: muted });
+  }
   page.drawText(`USt-IdNr.: ${PLATFORM_ISSUER.vatId}`, { x: 310, y, size: 9, font, color: muted });
 
   y -= 38;
   page.drawRectangle({ x: left, y: y - 6, width: 495, height: 22, color: rgb(0.961, 0.969, 0.98) });
   page.drawText('Position', { x: left + 8, y, size: 9, font: bold, color: ink });
-  page.drawText('Betrag', { x: 455, y, size: 9, font: bold, color: ink });
+  page.drawText('Netto', { x: 455, y, size: 9, font: bold, color: ink });
   y -= 24;
 
   const feePct = input.platformFeePercent ?? 15;
   const feeShareCents = Math.round((input.amountCents * feePct) / 100);
   const creatorPoolCents = input.amountCents - feeShareCents;
+  const netSubtotalCents = input.amountCents + input.surchargeCents;
+  const vatCents =
+    typeof input.vatCents === 'number'
+      ? Math.max(0, Math.round(input.vatCents))
+      : Math.max(0, input.totalChargedCents - netSubtotalCents);
+  const vatRateType: BrandVatRateType =
+    input.vatRateType || (vatCents > 0 ? 'de_19' : 'legacy_0');
 
   page.drawText('Kampagnenguthaben UGC VZ (Creator-Pool)', { x: left + 8, y, size: 10, font, color: ink });
   page.drawText(formatEur(creatorPoolCents), { x: 455, y, size: 10, font, color: ink });
@@ -491,10 +586,42 @@ export async function generateBrandTopupInvoicePdf(input: {
   page.drawLine({ start: { x: 310, y }, end: { x: 545, y }, thickness: 1, color: line });
   y -= 18;
 
-  page.drawText('Gesamtbetrag:', { x: 310, y, size: 11, font: bold, color: ink });
+  page.drawText('Nettobetrag:', { x: 310, y, size: 10, font, color: ink });
+  page.drawText(formatEur(netSubtotalCents), { x: 455, y, size: 10, font, color: ink });
+  y -= 16;
+
+  const vatLabel =
+    vatRateType === 'de_19'
+      ? 'Umsatzsteuer (19 %):'
+      : vatRateType === 'eu_reverse_charge'
+        ? 'Umsatzsteuer (Reverse Charge):'
+        : vatRateType === 'non_eu_export'
+          ? 'Umsatzsteuer (0 %, Drittland):'
+          : 'Umsatzsteuer (0 %):';
+  page.drawText(vatLabel, { x: 310, y, size: 10, font, color: ink });
+  page.drawText(formatEur(vatCents), { x: 455, y, size: 10, font, color: ink });
+  y -= 18;
+
+  page.drawText('Gesamtbetrag (brutto):', { x: 310, y, size: 11, font: bold, color: ink });
   page.drawText(formatEur(input.totalChargedCents), { x: 455, y, size: 11, font: bold, color: ink });
 
+  const taxLegalNote =
+    vatRateType === 'de_19'
+      ? 'Enthält 19 % gesetzliche Umsatzsteuer gemäß § 12 Abs. 1 UStG.'
+      : vatRateType === 'eu_reverse_charge'
+        ? 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 3a Abs. 2 UStG / Art. 196 MwStSystRL).'
+        : vatRateType === 'non_eu_export'
+          ? 'Nicht steuerbare sonstige Leistung im Drittland (§ 3a Abs. 2 UStG).'
+          : '';
+
   y -= 36;
+  if (taxLegalNote) {
+    for (const noteLine of wrapWinAnsiLines(taxLegalNote, 88)) {
+      page.drawText(noteLine, { x: left, y, size: 9.5, font: bold, color: ink });
+      y -= 14;
+    }
+    y -= 2;
+  }
   page.drawText('Alle Beträge in EUR. Kampagnenguthaben wird bei regulierten Zahlungsdienstleistern verwahrt.', {
     x: left,
     y,
@@ -555,6 +682,9 @@ export async function issueCreditNoteForPayout(
         city: input.taxProfile.city,
         country: input.taxProfile.country,
         smallBusiness: Boolean(row.small_business),
+        euSmeExemption:
+          input.taxProfile.country === 'AT' && String(row.vat_rate_type) === '0',
+        euSmeId: input.taxProfile.euSmeId,
         taxNumber: input.taxProfile.taxNumber,
         vatId: input.taxProfile.vatId,
       },
@@ -587,6 +717,8 @@ export async function issueCreditNoteForPayout(
       city: input.taxProfile.city,
       country: input.taxProfile.country,
       smallBusiness: input.taxProfile.smallBusiness,
+      euSmeExemption: input.taxProfile.euSmeExemption,
+      euSmeId: input.taxProfile.euSmeId,
       taxNumber: input.taxProfile.taxNumber,
       vatId: input.taxProfile.vatId,
     },

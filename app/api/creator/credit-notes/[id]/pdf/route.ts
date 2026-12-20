@@ -23,7 +23,7 @@ export async function GET(
   try {
     const sql = getDatabase();
     const [note] = await sql.query(
-      `SELECT id, number, period, net_cents, small_business, issued_at
+      `SELECT id, number, period, net_cents, vat_rate_type, small_business, issued_at
        FROM credit_notes
        WHERE id = $1 AND creator_id = $2
        LIMIT 1`,
@@ -33,6 +33,7 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Gutschrift nicht gefunden.' }, { status: 404 });
     }
     const taxProfile = await getCreatorTaxProfile(sql, creatorId);
+    const creatorCountry = taxProfile?.country || 'DE';
     const generated = await generateCreditNotePdfWithZugferd({
       number: String(note.number),
       issuedAtIso: new Date(String(note.issued_at)).toISOString(),
@@ -42,8 +43,10 @@ export async function GET(
         street: taxProfile?.street || '',
         postalCode: taxProfile?.postalCode || '',
         city: taxProfile?.city || '',
-        country: taxProfile?.country || 'DE',
+        country: creatorCountry,
         smallBusiness: Boolean(note.small_business),
+        euSmeExemption: creatorCountry === 'AT' && String(note.vat_rate_type) === '0',
+        euSmeId: taxProfile?.euSmeId || '',
         taxNumber: taxProfile?.taxNumber || '',
         vatId: taxProfile?.vatId || '',
       },

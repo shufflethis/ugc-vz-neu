@@ -5,8 +5,14 @@ import { BRAND_SESSION_COOKIE, verifyBrandSession } from '@/app/lib/brand-sessio
 import { getBrandAccount } from '@/app/lib/brand-workspace';
 import { INDUSTRY_CATEGORIES, isHighRiskCategory } from '@/app/lib/high-risk-compliance';
 import {
-  calculatePayInSurchargeCents,
+  calculateBrandTopupBreakdown,
   createPendingTopup,
+  isEuNonDeCountry,
+  isValidBrandEuVatId,
+  normalizeBrandBillingCountry,
+  normalizeBrandVatId,
+  saveBrandBillingProfile,
+  type BrandBillingProfile,
   type PayInMethod,
 } from '@/app/lib/payments-ledger';
 import {
@@ -40,6 +46,7 @@ export async function POST(request: NextRequest) {
     amountEur?: number;
     amountCents?: number;
     method?: string;
+    billing?: Partial<BrandBillingProfile>;
   };
 
   const amountCents =
@@ -60,14 +67,51 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const feeBreakdown = calculatePayInSurchargeCents(amountCents, method);
-
   try {
     const sql = getDatabase();
     const brand = await getBrandAccount(sql, brandId);
     if (!brand) {
       return NextResponse.json({ success: false, error: 'Marken-Konto nicht gefunden.' }, { status: 404 });
     }
+
+    const billingCountry = normalizeBrandBillingCountry(body.billing?.country || 'DE');
+    const billingVatId = normalizeBrandVatId(body.billing?.vatId || '', billingCountry);
+    const billing: BrandBillingProfile = {
+      company: String(body.billing?.company ?? brand.companyName ?? brand.contactName ?? '').trim().slice(0, 160),
+      country: billingCountry,
+      vatId: billingVatId.slice(0, 40),
+      street: String(body.billing?.street || '').trim().slice(0, 160),
+      postalCode: String(body.billing?.postalCode || '').trim().slice(0, 20),
+      city: String(body.billing?.city || '').trim().slice(0, 120),
+    };
+
+    // Validierung EU-USt-IdNr. (falls angegeben, muss sie formal zum Land passen)
+    if (isEuNonDeCountry(billingCountry) && billing.vatId && !isValidBrandEuVatId(billing.vatId, billingCountry)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Bitte gib eine gültige EU-USt-IdNr. passend zum gewählten Land ein (z. B. ATU12345678) – oder lasse das Feld für Abrechnung mit 19 % USt. leer.',
+        },
+        { status: 400 },
+      );
+    }
+
+    // Für steuerfreie Drittlands-Abrechnung (CH/UK/US/...) sind Firma & Anschrift als B2B-Nachweis Pflicht
+    const isNonEuExport = billingCountry !== 'DE' && !isEuNonDeCountry(billingCountry);
+    if (isNonEuExport && (!billing.company || !billing.street || !billing.city)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Für steuerfreie B2B-Rechnungen ins Drittland (z. B. Schweiz) bitte Firma, Straße und Ort als Unternehmensnachweis angeben.',
+        },
+        { status: 400 },
+      );
+    }
+
+    await saveBrandBillingProfile(sql, brandId, billing);
+    const feeBreakdown = calculateBrandTopupBreakdown(amountCents, method, billing);
 
     // HARD STRIPE-SCHUTZSCHIRM: High-Risk / Restricted Businesses (Krypto, Peptide, CBD, iGaming)
     // duerfen niemals versehentlich ueber das Standard-Stripe-Connect-Konto abgerechnet werden!
@@ -94,7 +138,6 @@ export async function POST(request: NextRequest) {
           error:
             'Online-Aufladungen über Stripe Connect werden gerade freigeschaltet. Schreib uns an hi@ugc-vz.de, um dein Kampagnenguthaben sofort per Rechnung zu aktivieren.',
           preview: {
-            amountCents,
             ...feeBreakdown,
             method,
           },
@@ -109,16 +152,25 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         method: 'bank_transfer',
-        amountCents,
+        amountCents: feeBreakdown.amountCents,
         surchargeCents: 0,
         surchargeLabel: '',
-        totalChargedCents: amountCents,
+        vatRateType: feeBreakdown.vatRateType,
+        vatCents: feeBreakdown.vatCents,
+        totalChargedCents: feeBreakdown.totalChargedCents,
         bankTransfer: {
           iban: customer.virtualIban,
           bic: customer.virtualBic,
           bankName: customer.virtualBankName,
           accountHolder: customer.virtualAccountHolder,
-          hint: 'Empfängername exakt wie bei Stripe hinterlegt angeben. Gutschrift erfolgt automatisch nach Zahlungseingang.',
+          grossAmountCents: feeBreakdown.totalChargedCents,
+          netAmountCents: feeBreakdown.amountCents,
+          vatCents: feeBreakdown.vatCents,
+          vatRateType: feeBreakdown.vatRateType,
+          hint:
+            feeBreakdown.vatCents > 0
+              ? 'Bitte exakt den Brutto-Gesamtbetrag inkl. 19 % USt. überweisen. Das Netto-Kampagnenguthaben wird automatisch im Wallet gutgeschrieben.'
+              : 'Empfängername exakt wie bei Stripe hinterlegt angeben. Gutschrift erfolgt automatisch nach Zahlungseingang.',
         },
       });
     }
@@ -129,6 +181,7 @@ export async function POST(request: NextRequest) {
       brandId,
       amountCents,
       method,
+      billing,
       successUrl: `${origin}/brand?topup=success`,
       cancelUrl: `${origin}/brand?topup=cancelled`,
     });
@@ -138,6 +191,7 @@ export async function POST(request: NextRequest) {
       amountCents,
       method,
       providerRef: checkout.sessionId,
+      billing,
     });
 
     return NextResponse.json({
@@ -148,6 +202,8 @@ export async function POST(request: NextRequest) {
       amountCents: topup.amountCents,
       surchargeCents: topup.surchargeCents,
       surchargeLabel: topup.surchargeLabel,
+      vatRateType: topup.vatRateType,
+      vatCents: topup.vatCents,
       totalChargedCents: topup.totalChargedCents,
       checkoutUrl: checkout.checkoutUrl,
     });

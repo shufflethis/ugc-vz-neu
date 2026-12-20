@@ -6,6 +6,7 @@ import {
   DEFAULT_CREATOR_MIN_PAYOUT_CENTS,
   ensureCreatorBalance,
   getCreatorTaxProfile,
+  inferSuggestedTaxCountry,
   validateCreatorTaxProfileForPayout,
 } from '@/app/lib/payments-ledger';
 import { isStripeConfigured } from '@/app/lib/stripe-connect';
@@ -24,7 +25,7 @@ export async function GET() {
 
   try {
     const sql = getDatabase();
-    const [balance, taxProfile, payouts, creditNotes, settlements] = await Promise.all([
+    const [balance, taxProfile, payouts, creditNotes, settlements, profileRows] = await Promise.all([
       ensureCreatorBalance(sql, creatorId),
       getCreatorTaxProfile(sql, creatorId),
       sql.query(
@@ -55,27 +56,45 @@ export async function GET() {
          LIMIT 25`,
         [creatorId],
       ),
+      sql.query(
+        `SELECT country_code, city FROM creator_profiles WHERE id = $1 LIMIT 1`,
+        [creatorId],
+      ),
     ]);
+
+    const profileRow = profileRows[0];
+    const suggestedCountry = taxProfile?.country || inferSuggestedTaxCountry(
+      profileRow?.country_code ? String(profileRow.country_code) : null,
+      profileRow?.city ? String(profileRow.city) : null,
+    );
 
     return NextResponse.json({
       success: true,
       stripeConfigured: isStripeConfigured(),
       minPayoutCents: DEFAULT_CREATOR_MIN_PAYOUT_CENTS,
+      suggestedCountry,
       balance,
       taxProfile,
       taxValidation: validateCreatorTaxProfileForPayout(taxProfile),
-      payouts: payouts.map((p) => ({
-        id: String(p.id),
-        amountCents: Number(p.amount_cents),
-        platformFeeCents: Number(p.platform_fee_cents),
-        instantFeeCents: Number(p.instant_fee_cents),
-        netPayoutCents: Number(p.net_payout_cents),
-        payoutSpeed: String(p.payout_speed),
-        status: String(p.status),
-        creditNoteId: p.credit_note_id ? String(p.credit_note_id) : null,
-        createdAt: new Date(String(p.created_at)).toISOString(),
-        paidAt: p.paid_at ? new Date(String(p.paid_at)).toISOString() : null,
-      })),
+      payouts: payouts.map((p) => {
+        const amountCents = Number(p.amount_cents);
+        const instantFeeCents = Number(p.instant_fee_cents);
+        const netPayoutCents = Number(p.net_payout_cents);
+        const vatCents = Math.max(0, netPayoutCents + instantFeeCents - amountCents);
+        return {
+          id: String(p.id),
+          amountCents,
+          vatCents,
+          platformFeeCents: Number(p.platform_fee_cents),
+          instantFeeCents,
+          netPayoutCents,
+          payoutSpeed: String(p.payout_speed),
+          status: String(p.status),
+          creditNoteId: p.credit_note_id ? String(p.credit_note_id) : null,
+          createdAt: new Date(String(p.created_at)).toISOString(),
+          paidAt: p.paid_at ? new Date(String(p.paid_at)).toISOString() : null,
+        };
+      }),
       creditNotes: creditNotes.map((cn) => ({
         id: String(cn.id),
         number: String(cn.number),

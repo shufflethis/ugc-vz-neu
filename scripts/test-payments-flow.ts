@@ -5,6 +5,7 @@ import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import {
   calculateAffiliateCommissionCents,
+  calculateBrandTopupBreakdown,
   calculateCreatorPayoutPreview,
   calculatePayInSurchargeCents,
   closeCampaignReservation,
@@ -14,6 +15,10 @@ import {
   ensureCreatorBalance,
   finalizeCreatorPayoutPaid,
   getCreatorTaxProfile,
+  inferSuggestedTaxCountry,
+  isValidAtEuSmeId,
+  isValidAtVatId,
+  isValidBrandEuVatId,
   listCampaignAffiliateConversions,
   normalizeIsoDate,
   recordAndSettleAffiliateConversion,
@@ -21,9 +26,11 @@ import {
   reserveCampaignBudget,
   reserveCreatorPayout,
   revertCreatorPayoutFailed,
+  saveBrandBillingProfile,
   settleCountedSubmission,
   settleFixedVideoSubmission,
   settleTopupIdempotently,
+  splitGrossBankTransferByBrandTax,
   upsertCreatorTaxProfile,
   validateCreatorTaxProfileForPayout,
 } from '../app/lib/payments-ledger';
@@ -77,8 +84,16 @@ async function applyMigrations(db: PGlite) {
       try {
         await db.exec(stmt);
       } catch (err) {
-        // Ignore optional pgvector or RLS role issues in PGlite while strictly failing on 024, 026 & 027
-        if (file.startsWith('024_') || file.startsWith('026_') || file.startsWith('027_')) throw err;
+        // Ignore optional pgvector or RLS role issues in PGlite while strictly failing on 024, 026, 027, 033 & 034
+        if (
+          file.startsWith('024_') ||
+          file.startsWith('026_') ||
+          file.startsWith('027_') ||
+          file.startsWith('033_') ||
+          file.startsWith('034_')
+        ) {
+          throw err;
+        }
       }
     }
   }
@@ -104,18 +119,97 @@ async function run() {
   assert.equal(calculatePayInSurchargeCents(50_000, 'apple_pay').surchargeCents, 1_500);
   assert.equal(calculatePayInSurchargeCents(50_000, 'google_pay').surchargeCents, 1_500);
 
-  // 2. Creator Payout Preview Tests (0 % Plattformgebühr, 1 % Instant DE/AT)
-  const stdPreview = calculateCreatorPayoutPreview(10_000, 'standard', 'DE');
+  // 2. Creator Payout Preview Tests (0 % Plattformgebühr, Netto + 19 % USt. bei DE Regelbesteuerung, 1 % Instant DE/AT)
+  const stdPreview = calculateCreatorPayoutPreview(10_000, 'standard', 'DE', true);
   assert.equal(stdPreview.platformFeeCents, 0);
+  assert.equal(stdPreview.vatCents, 0);
+  assert.equal(stdPreview.grossAmountCents, 10_000);
   assert.equal(stdPreview.instantFeeCents, 0);
   assert.equal(stdPreview.netPayoutCents, 10_000);
 
-  const instantPreview = calculateCreatorPayoutPreview(10_000, 'instant', 'AT');
+  const deRegStdPreview = calculateCreatorPayoutPreview(10_000, 'standard', 'DE', false);
+  assert.equal(deRegStdPreview.vatCents, 1_900);
+  assert.equal(deRegStdPreview.grossAmountCents, 11_900);
+  assert.equal(deRegStdPreview.netPayoutCents, 11_900);
+
+  const deRegInstantPreview = calculateCreatorPayoutPreview(10_000, 'instant', 'DE', false);
+  assert.equal(deRegInstantPreview.vatCents, 1_900);
+  assert.equal(deRegInstantPreview.grossAmountCents, 11_900);
+  assert.equal(deRegInstantPreview.instantFeeCents, 119);
+  assert.equal(deRegInstantPreview.netPayoutCents, 11_781);
+
+  const instantPreview = calculateCreatorPayoutPreview(10_000, 'instant', 'AT', false);
   assert.equal(instantPreview.platformFeeCents, 0);
+  assert.equal(instantPreview.vatCents, 0);
   assert.equal(instantPreview.instantFeeCents, 100);
   assert.equal(instantPreview.netPayoutCents, 9_900);
 
+  const chPreview = calculateCreatorPayoutPreview(10_000, 'standard', 'CH', false);
+  assert.equal(chPreview.vatCents, 0);
+  assert.equal(chPreview.netPayoutCents, 10_000);
+
   assert.throws(() => calculateCreatorPayoutPreview(10_000, 'instant', 'CH'), /Deutschland und Österreich/);
+
+  // 2b. DACH Country Inference & AT UID / EU-KUG (-EX) Validators
+  assert.equal(inferSuggestedTaxCountry('DE', 'Wien'), 'AT');
+  assert.equal(inferSuggestedTaxCountry('DE', 'Graz, Österreich'), 'AT');
+  assert.equal(inferSuggestedTaxCountry('DE', 'Zürich'), 'CH');
+  assert.equal(inferSuggestedTaxCountry('AT', ''), 'AT');
+  assert.equal(inferSuggestedTaxCountry('CH', ''), 'CH');
+  assert.equal(inferSuggestedTaxCountry('DE', 'Berlin'), 'DE');
+  assert.equal(isValidAtVatId('atu 12345678'), true);
+  assert.equal(isValidAtVatId('ATU12345678-EX'), false);
+  assert.equal(isValidAtVatId('ATU1234'), false);
+  assert.equal(isValidAtEuSmeId('ATU12345678-EX'), true);
+  assert.equal(isValidAtEuSmeId('at 1234567-ex'), true);
+  assert.equal(isValidAtEuSmeId('ATU12345678'), false);
+
+  // 2c. Brand Self-Service VAT Weiche (DE 19%, EU B2B Reverse Charge mit USt-IdNr., EU Fallback 19%, Drittland 0%)
+  assert.equal(isValidBrandEuVatId('ATU12345678', 'AT'), true);
+  assert.equal(isValidBrandEuVatId('ATU12345678-EX', 'AT'), false);
+  assert.equal(isValidBrandEuVatId('DE814954842', 'AT'), false);
+  assert.equal(isValidBrandEuVatId('NL123456789B01', 'NL'), true);
+  assert.equal(isValidBrandEuVatId('NL123456789B01', 'AT'), false);
+
+  const brandDeSepa = calculateBrandTopupBreakdown(150_000, 'sepa_debit', { country: 'DE' });
+  assert.equal(brandDeSepa.vatRateType, 'de_19');
+  assert.equal(brandDeSepa.vatCents, 28_500);
+  assert.equal(brandDeSepa.totalChargedCents, 178_500);
+
+  const brandDeCard = calculateBrandTopupBreakdown(150_000, 'card', { country: 'DE' });
+  assert.equal(brandDeCard.surchargeCents, 4_500);
+  assert.equal(brandDeCard.taxBasisCents, 154_500);
+  assert.equal(brandDeCard.vatCents, 29_355);
+  assert.equal(brandDeCard.totalChargedCents, 183_855);
+
+  const brandAtRc = calculateBrandTopupBreakdown(150_000, 'sepa_debit', {
+    country: 'AT',
+    vatId: 'atu 12345678',
+  });
+  assert.equal(brandAtRc.vatRateType, 'eu_reverse_charge');
+  assert.equal(brandAtRc.vatCents, 0);
+  assert.equal(brandAtRc.totalChargedCents, 150_000);
+
+  const brandAtNoUid = calculateBrandTopupBreakdown(150_000, 'sepa_debit', { country: 'AT', vatId: '' });
+  assert.equal(brandAtNoUid.vatRateType, 'de_19');
+  assert.equal(brandAtNoUid.euVatIdMissingFallback, true);
+  assert.equal(brandAtNoUid.vatCents, 28_500);
+  assert.equal(brandAtNoUid.totalChargedCents, 178_500);
+
+  const brandCh = calculateBrandTopupBreakdown(150_000, 'sepa_debit', { country: 'CH' });
+  assert.equal(brandCh.vatRateType, 'non_eu_export');
+  assert.equal(brandCh.vatCents, 0);
+  assert.equal(brandCh.totalChargedCents, 150_000);
+
+  // Virtual DE-IBAN Gross->Net Split (1.785 EUR brutto -> exakt 1.500 EUR netto + 285 EUR USt.)
+  const splitDeBank = splitGrossBankTransferByBrandTax(178_500, { country: 'DE' });
+  assert.equal(splitDeBank.amountCents, 150_000);
+  assert.equal(splitDeBank.vatCents, 28_500);
+  assert.equal(splitDeBank.totalChargedCents, 178_500);
+
+  const splitChBank = splitGrossBankTransferByBrandTax(150_000, { country: 'CH' });
+  assert.equal(splitChBank.amountCents, 150_000);
+  assert.equal(splitChBank.vatCents, 0);
 
   // 3. PGlite Integration & Concurrency Tests
   const db = new PGlite();
@@ -173,16 +267,20 @@ async function run() {
 
   const pending = await createPendingTopup(sql, {
     brandId,
-    amountCents: 150_000, // 1.500 EUR
+    amountCents: 150_000, // 1.500 EUR netto
     method: 'card',
     providerRef: 'cs_test_1',
   });
-  assert.equal(pending.surchargeCents, 4_500); // 3 % Kartengebühr
-  assert.equal(pending.totalChargedCents, 154_500);
+  assert.equal(pending.surchargeCents, 4_500); // 3 % Kartengebühr (netto)
+  assert.equal(pending.vatRateType, 'de_19');
+  assert.equal(pending.vatCents, 29_355); // 19 % USt. auf 1.545,00 EUR
+  assert.equal(pending.totalChargedCents, 183_855);
 
   const firstSettle = await settleTopupIdempotently(sql, { providerRef: 'cs_test_1' });
   const duplicateSettle = await settleTopupIdempotently(sql, { providerRef: 'cs_test_1' });
   assert.equal(firstSettle.settledNow, true);
+  assert.equal(firstSettle.creditedCents, 150_000, 'Wallet must receive exact net budget');
+  assert.equal(firstSettle.vatCents, 29_355);
   assert.equal(duplicateSettle.settledNow, false);
 
   let wallet = await ensureBrandWallet(sql, brandId);
@@ -374,28 +472,42 @@ async function run() {
   assert.ok(issued.xml.includes('<ram:TypeCode>389</ram:TypeCode>'), 'ZUGFeRD XML must use TypeCode 389 (Self-billed Gutschrift)');
   assert.ok(issued.xml.includes('DE814954842'), 'ZUGFeRD XML must contain buyer VAT ID');
 
-  // 5. All 4 DACH VAT Tax Cases for Gutschriften
+  // 5. All 5 DACH VAT Tax Cases for Gutschriften (inkl. AT Reverse Charge, AT EU-KUG -EX & CH § 13b)
   const deSmall = calculateCreditNoteTax(10_000, { country: 'DE', smallBusiness: true });
   assert.equal(deSmall.vatRateType, '0');
   assert.equal(deSmall.vatCents, 0);
   assert.equal(deSmall.grossCents, 10_000);
+  assert.equal(deSmall.taxCategoryCode, 'E');
   assert.ok(deSmall.legalNote.includes('§ 19 UStG'));
 
   const deRegular = calculateCreditNoteTax(10_000, { country: 'DE', smallBusiness: false });
   assert.equal(deRegular.vatRateType, '19');
   assert.equal(deRegular.vatCents, 1_900);
   assert.equal(deRegular.grossCents, 11_900);
+  assert.equal(deRegular.taxCategoryCode, 'S');
 
-  const atReverse = calculateCreditNoteTax(10_000, { country: 'AT', smallBusiness: false });
+  const atReverse = calculateCreditNoteTax(10_000, { country: 'AT', smallBusiness: true, euSmeExemption: false });
   assert.equal(atReverse.vatRateType, 'reverse_charge');
   assert.equal(atReverse.vatCents, 0);
+  assert.equal(atReverse.grossCents, 10_000);
   assert.equal(atReverse.taxCategoryCode, 'AE');
   assert.ok(atReverse.legalNote.includes('Reverse Charge'));
+  assert.ok(atReverse.legalNote.includes('Art. 196'));
 
-  const chThird = calculateCreditNoteTax(10_000, { country: 'CH', smallBusiness: false });
-  assert.equal(chThird.vatRateType, '0');
-  assert.equal(chThird.vatCents, 0);
-  assert.equal(chThird.taxCategoryCode, 'O');
+  const atEuSme = calculateCreditNoteTax(10_000, { country: 'AT', smallBusiness: true, euSmeExemption: true });
+  assert.equal(atEuSme.vatRateType, '0');
+  assert.equal(atEuSme.vatCents, 0);
+  assert.equal(atEuSme.grossCents, 10_000);
+  assert.equal(atEuSme.euSmeExemption, true);
+  assert.equal(atEuSme.taxCategoryCode, 'E');
+  assert.ok(atEuSme.legalNote.includes('§ 19 Abs. 4 UStG'));
+
+  const chReverse = calculateCreditNoteTax(10_000, { country: 'CH', smallBusiness: false });
+  assert.equal(chReverse.vatRateType, 'reverse_charge');
+  assert.equal(chReverse.vatCents, 0);
+  assert.equal(chReverse.grossCents, 10_000);
+  assert.equal(chReverse.taxCategoryCode, 'AE');
+  assert.ok(chReverse.legalNote.includes('§ 13b Abs. 2 Nr. 1 UStG'));
 
   const regPdf = await generateCreditNotePdfWithZugferd({
     number: 'GS-2026-000002',
@@ -416,20 +528,365 @@ async function run() {
   assert.equal(regPdf.tax.grossCents, 11_900);
   assert.equal(Buffer.from(regPdf.pdfBytes).subarray(0, 5).toString('ascii'), '%PDF-');
 
-  // 6. Brand Invoice PDF with separate Kartengebühr line
+  const atEuSmePdf = await generateCreditNotePdfWithZugferd({
+    number: 'GS-2026-000003',
+    issuedAtIso: '2026-12-20T12:00:00Z',
+    period: '2026-12',
+    creator: {
+      legalName: 'Martina Bozsar',
+      street: 'Mariahilfer Str. 10',
+      postalCode: '1060',
+      city: 'Wien',
+      country: 'AT',
+      smallBusiness: true,
+      euSmeExemption: true,
+      euSmeId: 'ATU12345678-EX',
+      taxNumber: '12-345/6789',
+      vatId: '',
+    },
+    netCents: 10_000,
+  });
+  assert.equal(atEuSmePdf.tax.vatRateType, '0');
+  assert.equal(atEuSmePdf.tax.taxCategoryCode, 'E');
+  assert.ok(atEuSmePdf.xml.includes('ATU12345678-EX'), 'ZUGFeRD XML must embed AT -EX ID');
+  assert.ok(atEuSmePdf.xml.includes('schemeID="FC"'), 'EU-KUG -EX ID must use FC schemeID instead of VA');
+  assert.equal(Buffer.from(atEuSmePdf.pdfBytes).subarray(0, 5).toString('ascii'), '%PDF-');
+
+  const chPdf = await generateCreditNotePdfWithZugferd({
+    number: 'GS-2026-000004',
+    issuedAtIso: '2026-12-20T12:00:00Z',
+    period: '2026-12',
+    creator: {
+      legalName: 'Lukas Schweizer',
+      street: 'Bahnhofstr. 5',
+      postalCode: '8001',
+      city: 'Zürich',
+      country: 'CH',
+      smallBusiness: true,
+      taxNumber: '',
+      vatId: 'CHE-123.456.789',
+    },
+    netCents: 10_000,
+  });
+  assert.equal(chPdf.tax.vatRateType, 'reverse_charge');
+  assert.equal(chPdf.tax.taxCategoryCode, 'AE');
+  assert.ok(chPdf.xml.includes('schemeID="FC"'), 'CH UID must use FC schemeID');
+  assert.equal(Buffer.from(chPdf.pdfBytes).subarray(0, 5).toString('ascii'), '%PDF-');
+
+  // 5b. DB Integration Tests (Mig 033): AT Reverse Charge, AT EU-KUG (-EX), CH Drittland & DE 19% Netto+USt Match
+  const atCreatorId = creatorIds[2];
+  const chCreatorId = creatorIds[3];
+  const deRegCreatorId = creatorIds[4];
+
+  for (const [cid, acct] of [
+    [atCreatorId, 'acct_at_test'],
+    [chCreatorId, 'acct_ch_test'],
+    [deRegCreatorId, 'acct_dereg_test'],
+  ] as const) {
+    await ensureCreatorBalance(sql, cid);
+    await sql.query(
+      `UPDATE creator_balances
+       SET stripe_connect_account_id = $1, stripe_onboarding_status = 'verified', available_cents = 20000
+       WHERE creator_id = $2`,
+      [acct, cid],
+    );
+  }
+
+  // AT Kleinunternehmerin (Standard Reverse Charge): ohne ATU -> blockiert, mit ATU -> erlaubt
+  const atDraft = await upsertCreatorTaxProfile(sql, {
+    creatorId: atCreatorId,
+    legalName: 'Martina Bozsar',
+    country: 'AT',
+    smallBusiness: true,
+    euSmeExemption: false,
+    euSmeId: '',
+    taxNumber: '12-345/6789',
+    vatId: '',
+    taxId: '12-345/6789',
+    dateOfBirth: '1994-05-15',
+    street: 'Mariahilfer Str. 10',
+    postalCode: '1060',
+    city: 'Wien',
+    agreeSelfBilling: true,
+  });
+  const atDraftVal = validateCreatorTaxProfileForPayout(atDraft);
+  assert.equal(atDraftVal.valid, false);
+  assert.ok(atDraftVal.missingFields.some((f) => f.includes('ATU')));
+
+  const atRcSaved = await upsertCreatorTaxProfile(sql, {
+    ...atDraft,
+    vatId: 'atu 12345678',
+    agreeSelfBilling: true,
+  });
+  assert.equal(atRcSaved.vatId, 'ATU12345678');
+  assert.equal(validateCreatorTaxProfileForPayout(atRcSaved).valid, true);
+
+  // AT EU-Kleinunternehmerregelung (-EX): ohne normale UID erlaubt, braucht gültige -EX-ID
+  const atEuMissing = await upsertCreatorTaxProfile(sql, {
+    ...atDraft,
+    euSmeExemption: true,
+    euSmeId: '',
+    vatId: '',
+    agreeSelfBilling: true,
+  });
+  assert.equal(validateCreatorTaxProfileForPayout(atEuMissing).valid, false);
+
+  const atEuValid = await upsertCreatorTaxProfile(sql, {
+    ...atDraft,
+    euSmeExemption: true,
+    euSmeId: 'atu 87654321-ex',
+    vatId: '',
+    agreeSelfBilling: true,
+  });
+  assert.equal(atEuValid.euSmeExemption, true);
+  assert.equal(atEuValid.euSmeId, 'ATU87654321-EX');
+  assert.equal(validateCreatorTaxProfileForPayout(atEuValid).valid, true);
+
+  const atEuReserved = await reserveCreatorPayout(sql, {
+    creatorId: atCreatorId,
+    amountCents: 5_000,
+    payoutSpeed: 'standard',
+  });
+  assert.equal(atEuReserved.preview.vatCents, 0);
+  assert.equal(atEuReserved.preview.netPayoutCents, 5_000);
+  await finalizeCreatorPayoutPaid(sql, {
+    payoutId: atEuReserved.payoutId,
+    providerTransferRef: 'tr_at_eu_1',
+    providerPayoutRef: 'po_at_eu_1',
+  });
+  const atEuNote = await issueCreditNoteForPayout(sql, {
+    payoutId: atEuReserved.payoutId,
+    creatorId: atCreatorId,
+    amountCents: 5_000,
+    taxProfile: atEuValid,
+    period: '2026-12',
+  });
+  assert.equal(atEuNote.tax.vatRateType, '0');
+  assert.equal(atEuNote.tax.euSmeExemption, true);
+  assert.ok(atEuNote.xml.includes('ATU87654321-EX'));
+  // Idempotent re-fetch preserves EU-KUG tax regime
+  const atEuNoteReplay = await issueCreditNoteForPayout(sql, {
+    payoutId: atEuReserved.payoutId,
+    creatorId: atCreatorId,
+    amountCents: 5_000,
+    taxProfile: atEuValid,
+    period: '2026-12',
+  });
+  assert.equal(atEuNoteReplay.tax.euSmeExemption, true);
+  assert.ok(atEuNoteReplay.tax.legalNote.includes('§ 19 Abs. 4 UStG'));
+
+  // CH Drittland: ohne EU-DAC7 & ohne UID valide, Gutschrift nutzt § 13b Reverse Charge
+  const chSaved = await upsertCreatorTaxProfile(sql, {
+    creatorId: chCreatorId,
+    legalName: 'Lukas Schweizer',
+    country: 'CH',
+    smallBusiness: true,
+    euSmeExemption: false,
+    euSmeId: '',
+    taxNumber: '',
+    vatId: '',
+    taxId: '',
+    dateOfBirth: null,
+    street: 'Bahnhofstr. 5',
+    postalCode: '8001',
+    city: 'Zürich',
+    agreeSelfBilling: true,
+  });
+  assert.equal(validateCreatorTaxProfileForPayout(chSaved).valid, true, 'CH creator must not require EU-DAC7 taxId/DOB or EU UID');
+  const chReserved = await reserveCreatorPayout(sql, {
+    creatorId: chCreatorId,
+    amountCents: 5_000,
+    payoutSpeed: 'standard',
+  });
+  assert.equal(chReserved.preview.vatCents, 0);
+  await finalizeCreatorPayoutPaid(sql, {
+    payoutId: chReserved.payoutId,
+    providerTransferRef: 'tr_ch_1',
+    providerPayoutRef: 'po_ch_1',
+  });
+  const chNote = await issueCreditNoteForPayout(sql, {
+    payoutId: chReserved.payoutId,
+    creatorId: chCreatorId,
+    amountCents: 5_000,
+    taxProfile: chSaved,
+    period: '2026-12',
+  });
+  assert.equal(chNote.tax.vatRateType, 'reverse_charge');
+  assert.equal(chNote.tax.taxCategoryCode, 'AE');
+  assert.ok(chNote.tax.legalNote.includes('§ 13b Abs. 2 Nr. 1 UStG'));
+
+  // DE 19 % Regelbesteuerung: Netto-Guthaben 100 EUR -> Stripe zahlt 119 EUR brutto, Gutschrift weist exakt 119 EUR brutto aus!
+  const deRegSaved = await upsertCreatorTaxProfile(sql, {
+    creatorId: deRegCreatorId,
+    legalName: 'Max Regelbesteuert',
+    country: 'DE',
+    smallBusiness: false,
+    euSmeExemption: false,
+    euSmeId: '',
+    taxNumber: '143/123/45678',
+    vatId: 'DE299999999',
+    taxId: '98765432109',
+    dateOfBirth: '1990-01-10',
+    street: 'Hauptstr. 1',
+    postalCode: '80331',
+    city: 'München',
+    agreeSelfBilling: true,
+  });
+  const deRegBalBefore = (await ensureCreatorBalance(sql, deRegCreatorId)).availableCents;
+  const deRegReserved = await reserveCreatorPayout(sql, {
+    creatorId: deRegCreatorId,
+    amountCents: 10_000,
+    payoutSpeed: 'standard',
+  });
+  assert.equal(deRegReserved.preview.amountCents, 10_000);
+  assert.equal(deRegReserved.preview.vatCents, 1_900);
+  assert.equal(deRegReserved.preview.grossAmountCents, 11_900);
+  assert.equal(deRegReserved.preview.netPayoutCents, 11_900, 'Stripe payout for DE 19% must equal gross (net + 19% VAT)');
+  assert.equal(
+    (await ensureCreatorBalance(sql, deRegCreatorId)).availableCents,
+    deRegBalBefore - 10_000,
+    'Creator balance must debit net amount only',
+  );
+  const [deRegPayoutRow] = await sql.query(
+    `SELECT amount_cents, vat_cents, net_payout_cents FROM creator_payouts WHERE id = $1`,
+    [deRegReserved.payoutId],
+  );
+  assert.equal(Number(deRegPayoutRow.amount_cents), 10_000);
+  assert.equal(Number(deRegPayoutRow.vat_cents), 1_900);
+  assert.equal(Number(deRegPayoutRow.net_payout_cents), 11_900);
+
+  const deRegPaid = await finalizeCreatorPayoutPaid(sql, {
+    payoutId: deRegReserved.payoutId,
+    providerTransferRef: 'tr_dereg_1',
+    providerPayoutRef: 'po_dereg_1',
+  });
+  const deRegNote = await issueCreditNoteForPayout(sql, {
+    payoutId: deRegReserved.payoutId,
+    creatorId: deRegCreatorId,
+    amountCents: deRegPaid.amountCents,
+    taxProfile: deRegSaved,
+    period: '2026-12',
+  });
+  assert.equal(deRegNote.tax.netCents, 10_000);
+  assert.equal(deRegNote.tax.vatCents, 1_900);
+  assert.equal(deRegNote.tax.grossCents, 11_900);
+  assert.equal(deRegNote.tax.grossCents, deRegReserved.preview.netPayoutCents, 'Gutschrift gross must exactly match Stripe payout');
+
+  // 6. Brand Invoice PDFs (DE 19%, EU Reverse Charge, CH Drittland) + Virtual DE-IBAN Gross->Net Settlement (Mig 034)
   const brandInvoicePdf = await generateBrandTopupInvoicePdf({
     invoiceNumber: 'RE-2026-123456',
     issuedAtIso: '2026-11-26T12:00:00Z',
     brandCompany: 'Marke GmbH',
     brandEmail: 'finance@marke.de',
+    brandAddress: 'Friedrichstr. 10, 10117 Berlin, DE',
+    brandCountry: 'DE',
     amountCents: 100_000,
     surchargeCents: 3_000,
     surchargeLabel: 'Kartengebühr',
-    totalChargedCents: 103_000,
+    vatRateType: 'de_19',
+    vatCents: 19_570,
+    totalChargedCents: 122_570,
     methodLabel: 'Kreditkarte',
     platformFeePercent: 15,
   });
   assert.equal(Buffer.from(brandInvoicePdf).subarray(0, 5).toString('ascii'), '%PDF-');
+
+  const brandAtRcPdf = await generateBrandTopupInvoicePdf({
+    invoiceNumber: 'RE-2026-123457',
+    issuedAtIso: '2026-12-20T12:00:00Z',
+    brandCompany: 'Alpen Marke GmbH',
+    brandEmail: 'billing@alpenmarke.at',
+    brandAddress: 'Kärntner Str. 1, 1010 Wien, AT',
+    brandCountry: 'AT',
+    brandVatId: 'ATU12345678',
+    amountCents: 150_000,
+    surchargeCents: 0,
+    surchargeLabel: '',
+    vatRateType: 'eu_reverse_charge',
+    vatCents: 0,
+    totalChargedCents: 150_000,
+    methodLabel: 'SEPA-Lastschrift',
+    platformFeePercent: 15,
+  });
+  assert.equal(Buffer.from(brandAtRcPdf).subarray(0, 5).toString('ascii'), '%PDF-');
+
+  const brandChPdf = await generateBrandTopupInvoicePdf({
+    invoiceNumber: 'RE-2026-123458',
+    issuedAtIso: '2026-12-20T12:00:00Z',
+    brandCompany: 'Helvetia Brand AG',
+    brandEmail: 'ap@helvetia.ch',
+    brandAddress: 'Bahnhofstr. 12, 8001 Zürich, CH',
+    brandCountry: 'CH',
+    brandVatId: 'CHE-123.456.789 MWST',
+    amountCents: 150_000,
+    surchargeCents: 0,
+    surchargeLabel: '',
+    vatRateType: 'non_eu_export',
+    vatCents: 0,
+    totalChargedCents: 150_000,
+    methodLabel: 'Überweisung (virtuelle DE-IBAN)',
+    platformFeePercent: 15,
+  });
+  assert.equal(Buffer.from(brandChPdf).subarray(0, 5).toString('ascii'), '%PDF-');
+
+  // Virtual DE-IBAN Settlement DB integration: DE Brand wires 1.785 EUR brutto -> wallet gets 1.500 EUR netto + 285 EUR USt.
+  const [deBankBrand] = await sql.query(
+    `INSERT INTO brand_accounts (email, contact_name, company_name)
+     VALUES ('bank@demarke.de', 'Lena', 'DE Bank Marke GmbH') RETURNING id`,
+  );
+  const deBankBrandId = String(deBankBrand.id);
+  await saveBrandBillingProfile(sql, deBankBrandId, {
+    company: 'DE Bank Marke GmbH',
+    country: 'DE',
+    vatId: 'DE111222333',
+    street: 'Torstr. 5',
+    postalCode: '10119',
+    city: 'Berlin',
+  });
+  const deBankSettled = await settleTopupIdempotently(sql, {
+    providerRef: 'ccbt_de_1',
+    brandId: deBankBrandId,
+    grossBankTransferCents: 178_500,
+    method: 'bank_transfer',
+  });
+  assert.equal(deBankSettled.settledNow, true);
+  assert.equal(deBankSettled.creditedCents, 150_000);
+  assert.equal(deBankSettled.vatCents, 28_500);
+  assert.equal((await ensureBrandWallet(sql, deBankBrandId)).availableCents, 150_000);
+
+  // Virtual DE-IBAN Settlement DB integration: AT Brand with valid UID wires 1.500 EUR -> Reverse Charge, 1.500 EUR netto, 0 USt.
+  const [atBankBrand] = await sql.query(
+    `INSERT INTO brand_accounts (email, contact_name, company_name)
+     VALUES ('bank@atmarke.at', 'Franz', 'AT Marke GmbH') RETURNING id`,
+  );
+  const atBankBrandId = String(atBankBrand.id);
+  await saveBrandBillingProfile(sql, atBankBrandId, {
+    company: 'AT Marke GmbH',
+    country: 'AT',
+    vatId: 'ATU99887766',
+    street: 'Ringstr. 1',
+    postalCode: '1010',
+    city: 'Wien',
+  });
+  const atBankSettled = await settleTopupIdempotently(sql, {
+    providerRef: 'ccbt_at_1',
+    brandId: atBankBrandId,
+    grossBankTransferCents: 150_000,
+    method: 'bank_transfer',
+  });
+  assert.equal(atBankSettled.settledNow, true);
+  assert.equal(atBankSettled.creditedCents, 150_000);
+  assert.equal(atBankSettled.vatCents, 0);
+  const [atTopupRow] = await sql.query(
+    `SELECT amount_cents, vat_rate_type, vat_cents, total_charged_cents, billing_country, billing_vat_id
+     FROM wallet_topups WHERE provider_ref = 'ccbt_at_1'`,
+  );
+  assert.equal(Number(atTopupRow.amount_cents), 150_000);
+  assert.equal(atTopupRow.vat_rate_type, 'eu_reverse_charge');
+  assert.equal(Number(atTopupRow.vat_cents), 0);
+  assert.equal(Number(atTopupRow.total_charged_cents), 150_000);
+  assert.equal(atTopupRow.billing_country, 'AT');
+  assert.equal(atTopupRow.billing_vat_id, 'ATU99887766');
 
   // 7. Dual Stripe Webhook Secrets (Account + Connect webhook on same endpoint)
   process.env.STRIPE_SECRET_KEY = 'sk_test_dummy_for_webhook_verification_only';

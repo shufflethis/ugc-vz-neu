@@ -2,9 +2,11 @@ import Stripe from 'stripe';
 import type { getDatabase } from '@/app/lib/database';
 import {
   CARD_SURCHARGE_LABEL,
-  calculatePayInSurchargeCents,
+  calculateBrandTopupBreakdown,
   ensureBrandWallet,
   ensureCreatorBalance,
+  type BrandBillingProfile,
+  type BrandVatRateType,
   type PayInMethod,
   type PayoutSpeed,
   type TaxCountry,
@@ -106,21 +108,27 @@ export async function ensureStripeBrandCustomerAndVirtualIban(
 }
 
 /**
- * Erzeugt eine Stripe Checkout Session für SEPA-Lastschrift (0 % Gebühr) oder Karte inkl. Apple/Google Pay (+3 % Kartengebühr als eigene Zeile).
+ * Erzeugt eine Stripe Checkout Session für SEPA-Lastschrift (0 % Gebühr) oder Karte inkl. Apple/Google Pay (+3 % Kartengebühr)
+ * zzgl. gesetzlicher Umsatzsteuer je nach Brand-Rechnungsland (DE 19 %, EU B2B Reverse Charge 0 %, Drittland 0 %).
  */
 export async function createBrandCheckoutTopupSession(input: {
   stripeCustomerId: string;
   brandId: string;
   amountCents: number;
   method: Exclude<PayInMethod, 'bank_transfer'>;
+  billing?: Partial<Pick<BrandBillingProfile, 'country' | 'vatId'>>;
   successUrl: string;
   cancelUrl: string;
-}): Promise<{ sessionId: string; checkoutUrl: string; surchargeCents: number; totalChargedCents: number }> {
+}): Promise<{
+  sessionId: string;
+  checkoutUrl: string;
+  surchargeCents: number;
+  vatCents: number;
+  vatRateType: BrandVatRateType;
+  totalChargedCents: number;
+}> {
   const stripe = getStripeClient();
-  const { surchargeCents, totalChargedCents } = calculatePayInSurchargeCents(
-    input.amountCents,
-    input.method,
-  );
+  const breakdown = calculateBrandTopupBreakdown(input.amountCents, input.method, input.billing);
 
   const allowedPaymentMethodTypes: Stripe.Checkout.SessionCreateParams.AllowedPaymentMethodType[] =
     input.method === 'sepa_debit'
@@ -134,25 +142,40 @@ export async function createBrandCheckoutTopupSession(input: {
       quantity: 1,
       price_data: {
         currency: 'eur',
-        unit_amount: input.amountCents,
+        unit_amount: breakdown.amountCents,
         product_data: {
-          name: 'UGC VZ Kampagnenguthaben',
-          description: 'Guthaben für geprüfte Creator-Kampagnen (inkl. Servicegebühr)',
+          name: 'UGC VZ Kampagnenguthaben (netto)',
+          description: 'Guthaben für geprüfte Creator-Kampagnen (inkl. Servicegebühr, netto)',
         },
       },
     },
   ];
 
   // Spec 8.9: Kartengebühr 3 % als eigene, klar benannte Zeile ausweisen!
-  if (surchargeCents > 0) {
+  if (breakdown.surchargeCents > 0) {
     lineItems.push({
       quantity: 1,
       price_data: {
         currency: 'eur',
-        unit_amount: surchargeCents,
+        unit_amount: breakdown.surchargeCents,
         product_data: {
-          name: `${CARD_SURCHARGE_LABEL} (3 %)`,
+          name: `${CARD_SURCHARGE_LABEL} (3 %, netto)`,
           description: 'Zahlungsgebühr bei Kartenzahlung (SEPA & Überweisung sind kostenfrei)',
+        },
+      },
+    });
+  }
+
+  // Gesetzliche Umsatzsteuer (19 % bei DE bzw. EU ohne gültige USt-IdNr.) als eigene Zeile
+  if (breakdown.vatCents > 0) {
+    lineItems.push({
+      quantity: 1,
+      price_data: {
+        currency: 'eur',
+        unit_amount: breakdown.vatCents,
+        product_data: {
+          name: `Umsatzsteuer (${breakdown.vatPercent} %)`,
+          description: 'Gesetzliche deutsche Umsatzsteuer gemäß § 12 Abs. 1 UStG',
         },
       },
     });
@@ -167,8 +190,10 @@ export async function createBrandCheckoutTopupSession(input: {
     cancel_url: input.cancelUrl,
     metadata: {
       ugc_vz_brand_id: input.brandId,
-      topup_amount_cents: String(input.amountCents),
-      topup_surcharge_cents: String(surchargeCents),
+      topup_amount_cents: String(breakdown.amountCents),
+      topup_surcharge_cents: String(breakdown.surchargeCents),
+      topup_vat_cents: String(breakdown.vatCents),
+      topup_vat_rate_type: breakdown.vatRateType,
       topup_method: input.method,
     },
   });
@@ -180,8 +205,10 @@ export async function createBrandCheckoutTopupSession(input: {
   return {
     sessionId: session.id,
     checkoutUrl: session.url,
-    surchargeCents,
-    totalChargedCents,
+    surchargeCents: breakdown.surchargeCents,
+    vatCents: breakdown.vatCents,
+    vatRateType: breakdown.vatRateType,
+    totalChargedCents: breakdown.totalChargedCents,
   };
 }
 

@@ -12,6 +12,7 @@ interface PayoutDashboardData {
   success: boolean;
   stripeConfigured: boolean;
   minPayoutCents: number;
+  suggestedCountry?: TaxCountry;
   balance: {
     stripeConnectAccountId: string | null;
     stripeOnboardingStatus: 'not_started' | 'pending' | 'verified' | 'restricted';
@@ -23,6 +24,8 @@ interface PayoutDashboardData {
     legalName: string;
     country: TaxCountry;
     smallBusiness: boolean;
+    euSmeExemption: boolean;
+    euSmeId: string;
     taxNumber: string;
     vatId: string;
     taxId: string;
@@ -81,6 +84,8 @@ export default function CreatorPayoutPanel() {
   const [legalName, setLegalName] = useState('');
   const [country, setCountry] = useState<TaxCountry>('DE');
   const [smallBusiness, setSmallBusiness] = useState(true);
+  const [euSmeExemption, setEuSmeExemption] = useState(false);
+  const [euSmeId, setEuSmeId] = useState('');
   const [taxNumber, setTaxNumber] = useState('');
   const [vatId, setVatId] = useState('');
   const [taxId, setTaxId] = useState('');
@@ -103,9 +108,14 @@ export default function CreatorPayoutPanel() {
           setLegalName(json.taxProfile.legalName);
           setCountry(json.taxProfile.country);
           setSmallBusiness(json.taxProfile.smallBusiness);
+          setEuSmeExemption(Boolean(json.taxProfile.euSmeExemption));
+          setEuSmeId(json.taxProfile.euSmeId || '');
           setTaxNumber(json.taxProfile.taxNumber);
           setVatId(json.taxProfile.vatId);
-          setTaxId(json.taxProfile.taxId);
+          setTaxId(
+            json.taxProfile.taxId ||
+              (json.taxProfile.country === 'AT' ? json.taxProfile.taxNumber : ''),
+          );
           setDateOfBirth(
             json.taxProfile.dateOfBirth && /^\d{4}-\d{2}-\d{2}$/.test(json.taxProfile.dateOfBirth)
               ? json.taxProfile.dateOfBirth
@@ -115,6 +125,8 @@ export default function CreatorPayoutPanel() {
           setPostalCode(json.taxProfile.postalCode);
           setCity(json.taxProfile.city);
           setAgreeSelfBilling(Boolean(json.taxProfile.selfBillingAgreedAt));
+        } else if (json.suggestedCountry) {
+          setCountry(json.suggestedCountry);
         }
       }
     } finally {
@@ -125,6 +137,13 @@ export default function CreatorPayoutPanel() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const handleCountryChange = (next: TaxCountry) => {
+    setCountry(next);
+    if (next !== 'AT') {
+      setEuSmeExemption(false);
+    }
+  };
 
   const handleSaveTax = async (e: FormEvent) => {
     e.preventDefault();
@@ -138,8 +157,10 @@ export default function CreatorPayoutPanel() {
         body: JSON.stringify({
           legalName,
           country,
-          smallBusiness,
-          taxNumber,
+          smallBusiness: country === 'AT' && euSmeExemption ? true : smallBusiness,
+          euSmeExemption: country === 'AT' ? euSmeExemption : false,
+          euSmeId: country === 'AT' && euSmeExemption ? euSmeId : '',
+          taxNumber: country === 'AT' ? taxId : taxNumber,
           vatId,
           taxId,
           dateOfBirth,
@@ -153,7 +174,11 @@ export default function CreatorPayoutPanel() {
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'Steuerprofil konnte nicht gespeichert werden.');
       }
-      setStatusMessage('Steuer- und DAC7-Daten gespeichert.');
+      setStatusMessage(
+        json.validation?.valid
+          ? 'Steuer- und DAC7-Daten vollständig gespeichert.'
+          : 'Zwischenstand gespeichert. Du kannst fehlende Angaben vor deiner ersten Auszahlung ergänzen.',
+      );
       await loadData();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Fehler beim Speichern.');
@@ -217,19 +242,28 @@ export default function CreatorPayoutPanel() {
   }
 
   const availableCents = data?.balance.availableCents || 0;
-  const canInstant = country === 'DE' || country === 'AT';
+  const effectiveCountry = data?.taxProfile?.country ?? country;
+  const effectiveSmallBusiness = data?.taxProfile?.smallBusiness ?? smallBusiness;
+  const canInstant = effectiveCountry === 'DE' || effectiveCountry === 'AT';
   let preview = null;
   if (availableCents > 0) {
     try {
       preview = calculateCreatorPayoutPreview(
         availableCents,
         canInstant ? payoutSpeed : 'standard',
-        country,
+        effectiveCountry,
+        effectiveSmallBusiness,
       );
     } catch {
       preview = null;
     }
   }
+
+  const hasStripeAccount = Boolean(data?.balance.stripeConnectAccountId);
+  const needsCountrySaveBeforeStripe =
+    !hasStripeAccount && (!data?.taxProfile || data.taxProfile.country !== country);
+  const stripeCountryMismatch =
+    hasStripeAccount && Boolean(data?.taxProfile) && data?.taxProfile?.country !== country;
 
   const accountableUrl = process.env.NEXT_PUBLIC_ACCOUNTABLE_URL;
 
@@ -256,7 +290,7 @@ export default function CreatorPayoutPanel() {
       {/* 3 Guthaben-Kacheln */}
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
         <div className="rounded-[16px] border border-[#DCE2EA] bg-white p-4">
-          <p className="text-xs font-medium text-[#5C6470]">Auszahlbar</p>
+          <p className="text-xs font-medium text-[#5C6470]">Auszahlbar (netto)</p>
           <p className="mt-2 inline-block rounded-md bg-[#EBF2FA] px-2 py-0.5 font-mono text-xl font-bold tabular-nums text-[#202124]">
             {fmtEur(availableCents)}
           </p>
@@ -268,7 +302,7 @@ export default function CreatorPayoutPanel() {
           </p>
         </div>
         <div className="rounded-[16px] border border-[#DCE2EA] bg-white p-4">
-          <p className="text-xs font-medium text-[#5C6470]">Bereits ausgezahlt</p>
+          <p className="text-xs font-medium text-[#5C6470]">Bereits ausgezahlt (netto)</p>
           <p className="mt-2 font-mono text-xl font-bold tabular-nums text-[#202124]">
             {fmtEur(data?.balance.paidOutCents || 0)}
           </p>
@@ -317,7 +351,26 @@ export default function CreatorPayoutPanel() {
           </span>
         </div>
 
+        <p className="mt-1.5 text-xs leading-5 text-[#5C6470]">
+          Wähle zuerst dein Land – Felder und Steuerhinweise passen sich automatisch für Deutschland, Österreich und die Schweiz an. Du kannst dich auch ohne fertige Steuerdaten bereits auf Kampagnen bewerben.
+        </p>
+
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="tax-country" className="mb-1 block text-xs font-semibold text-[#202124]">
+              Land / Steuerlicher Sitz *
+            </label>
+            <select
+              id="tax-country"
+              value={country}
+              onChange={(e) => handleCountryChange(e.target.value as TaxCountry)}
+              className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3 text-sm"
+            >
+              <option value="DE">Deutschland (DE)</option>
+              <option value="AT">Österreich (AT · Reverse Charge / EU-KUG)</option>
+              <option value="CH">Schweiz (CH · Drittland / § 13b UStG)</option>
+            </select>
+          </div>
           <div>
             <label htmlFor="tax-legal-name" className="mb-1 block text-xs font-semibold text-[#202124]">
               Vollständiger Name / Firma *
@@ -329,70 +382,260 @@ export default function CreatorPayoutPanel() {
               className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
             />
           </div>
-          <div>
-            <label htmlFor="tax-country" className="mb-1 block text-xs font-semibold text-[#202124]">
-              Land *
-            </label>
-            <select
-              id="tax-country"
-              value={country}
-              onChange={(e) => setCountry(e.target.value as TaxCountry)}
-              className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3 text-sm"
-            >
-              <option value="DE">Deutschland (DE)</option>
-              <option value="AT">Österreich (AT · Reverse Charge)</option>
-              <option value="CH">Schweiz (CH · Drittland)</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="tax-dob" className="mb-1 block text-xs font-semibold text-[#202124]">
-              Geburtsdatum (DAC7 Pflicht) *
-            </label>
-            <input
-              id="tax-dob"
-              type="date"
-              autoComplete="bday"
-              value={dateOfBirth}
-              onChange={(e) => setDateOfBirth(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="tax-id" className="mb-1 block text-xs font-semibold text-[#202124]">
-              Persönliche Steuer-ID (DAC7) *
-            </label>
-            <input
-              id="tax-id"
-              value={taxId}
-              onChange={(e) => setTaxId(e.target.value)}
-              placeholder="11-stellige Steuer-ID"
-              className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="tax-number" className="mb-1 block text-xs font-semibold text-[#202124]">
-              Steuernummer
-            </label>
-            <input
-              id="tax-number"
-              value={taxNumber}
-              onChange={(e) => setTaxNumber(e.target.value)}
-              placeholder="z. B. 12/345/67890"
-              className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="tax-vat" className="mb-1 block text-xs font-semibold text-[#202124]">
-              USt-IdNr. {country === 'AT' ? '(Pflicht für AT)' : '(falls vorhanden)'}
-            </label>
-            <input
-              id="tax-vat"
-              value={vatId}
-              onChange={(e) => setVatId(e.target.value)}
-              placeholder={country === 'AT' ? 'ATU12345678' : 'DE123456789'}
-              className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
-            />
-          </div>
+
+          {/* AT: Auswahl zwischen Reverse Charge (Standard, auch fuer AT-Kleinunternehmer) und EU-KUG (-EX) */}
+          {country === 'AT' && (
+            <div className="sm:col-span-2 rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+              <p className="text-xs font-bold text-[#202124]">
+                Umsatzsteuer-Regelung für Österreich (Leistung an track by track GmbH, Berlin)
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label
+                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs transition ${
+                    !euSmeExemption
+                      ? 'border-[#06458F] bg-white shadow-sm'
+                      : 'border-[#DCE2EA] bg-white/60 hover:bg-white'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="at-tax-regime"
+                    checked={!euSmeExemption}
+                    onChange={() => setEuSmeExemption(false)}
+                    className="mt-0.5 h-4 w-4 accent-[#06458F]"
+                  />
+                  <span>
+                    <strong className="block text-[#202124]">
+                      Reverse Charge mit UID (Standard)
+                    </strong>
+                    <span className="mt-1 block leading-5 text-[#5C6470]">
+                      Für regelbesteuerte Unternehmen <strong>und österreichische Kleinunternehmer (§ 6 Abs. 1 Z 27 UStG AT)</strong>. 0 % USt. auf der Gutschrift; erfordert eine UID (<code>ATU...</code>, Antrag über FinanzOnline / Formular U 15 – dein Kleinunternehmerstatus im Inland bleibt unberührt).
+                    </span>
+                  </span>
+                </label>
+
+                <label
+                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs transition ${
+                    euSmeExemption
+                      ? 'border-[#06458F] bg-white shadow-sm'
+                      : 'border-[#DCE2EA] bg-white/60 hover:bg-white'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="at-tax-regime"
+                    checked={euSmeExemption}
+                    onChange={() => {
+                      setEuSmeExemption(true);
+                      setSmallBusiness(true);
+                    }}
+                    className="mt-0.5 h-4 w-4 accent-[#06458F]"
+                  />
+                  <span>
+                    <strong className="block text-[#202124]">
+                      EU-Kleinunternehmerregelung (-EX)
+                    </strong>
+                    <span className="mt-1 block leading-5 text-[#5C6470]">
+                      Nur wählen, wenn du dich über FinanzOnline explizit für die grenzüberschreitende EU-Kleinunternehmerregelung für Deutschland registriert und eine <strong><code>-EX</code>-Nummer</strong> erhalten hast (§ 19 Abs. 4 UStG DE). Kein Reverse Charge, keine ZM.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* CH: Klarer Hinweis fuer Schweizer Creator */}
+          {country === 'CH' && (
+            <div className="sm:col-span-2 rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4 text-xs leading-5 text-[#5C6470]">
+              <strong className="text-[#202124]">Hinweis Schweiz (Drittland):</strong> Deine Vergütung wird netto (0 % USt.) im Reverse-Charge-Verfahren abgerechnet (§ 13b Abs. 2 Nr. 1 UStG, keine EU-ZM). Falls du eine Schweizer UID (<code>CHE-...</code>) hast, trage sie gerne zur Dokumentation ein. Für Schweizer Ansässige gilt keine EU-DAC7-Pflicht.
+            </div>
+          )}
+
+          {/* DE-spezifische Steuerfelder */}
+          {country === 'DE' && (
+            <>
+              <div>
+                <label htmlFor="tax-dob" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Geburtsdatum (DAC7 Pflicht) *
+                </label>
+                <input
+                  id="tax-dob"
+                  type="date"
+                  autoComplete="bday"
+                  value={dateOfBirth}
+                  onChange={(e) => setDateOfBirth(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="tax-id" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Persönliche Steuer-ID (DAC7) *
+                </label>
+                <input
+                  id="tax-id"
+                  value={taxId}
+                  onChange={(e) => setTaxId(e.target.value)}
+                  placeholder="11-stellige Steuer-ID"
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="tax-number" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Steuernummer
+                </label>
+                <input
+                  id="tax-number"
+                  value={taxNumber}
+                  onChange={(e) => setTaxNumber(e.target.value)}
+                  placeholder="z. B. 12/345/67890"
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="tax-vat" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  USt-IdNr. (falls vorhanden)
+                </label>
+                <input
+                  id="tax-vat"
+                  value={vatId}
+                  onChange={(e) => setVatId(e.target.value)}
+                  placeholder="DE123456789"
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+            </>
+          )}
+
+          {/* AT-spezifische Steuerfelder */}
+          {country === 'AT' && (
+            <>
+              <div>
+                <label htmlFor="tax-dob" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Geburtsdatum (DAC7 Pflicht) *
+                </label>
+                <input
+                  id="tax-dob"
+                  type="date"
+                  autoComplete="bday"
+                  value={dateOfBirth}
+                  onChange={(e) => setDateOfBirth(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="tax-id" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Österreichische Steuernummer (DAC7 TIN) *
+                </label>
+                <input
+                  id="tax-id"
+                  value={taxId}
+                  onChange={(e) => setTaxId(e.target.value)}
+                  placeholder="9-stellig, z. B. 12-345/6789"
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+              {euSmeExemption ? (
+                <>
+                  <div>
+                    <label htmlFor="tax-eu-sme-id" className="mb-1 block text-xs font-semibold text-[#202124]">
+                      EU-Kleinunternehmer-ID (-EX) *
+                    </label>
+                    <input
+                      id="tax-eu-sme-id"
+                      value={euSmeId}
+                      onChange={(e) => setEuSmeId(e.target.value)}
+                      placeholder="z. B. ATU12345678-EX"
+                      className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tax-vat" className="mb-1 block text-xs font-semibold text-[#202124]">
+                      Österreichische UID-Nummer (optional)
+                    </label>
+                    <input
+                      id="tax-vat"
+                      value={vatId}
+                      onChange={(e) => setVatId(e.target.value)}
+                      placeholder="ATU12345678 (optional)"
+                      className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="sm:col-span-2">
+                  <label htmlFor="tax-vat" className="mb-1 block text-xs font-semibold text-[#202124]">
+                    Österreichische UID-Nummer (Pflicht für AT Reverse Charge) *
+                  </label>
+                  <input
+                    id="tax-vat"
+                    value={vatId}
+                    onChange={(e) => setVatId(e.target.value)}
+                    placeholder="ATU12345678"
+                    className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                  />
+                  <span className="mt-1 block text-[11px] text-[#5C6470]">
+                    Noch beantragt? Du kannst dein Profil jetzt schon speichern und die UID-Nummer vor deiner ersten Auszahlung nachtragen.
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* CH-spezifische Steuerfelder */}
+          {country === 'CH' && (
+            <>
+              <div>
+                <label htmlFor="tax-vat" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Schweizer UID (falls vorhanden)
+                </label>
+                <input
+                  id="tax-vat"
+                  value={vatId}
+                  onChange={(e) => setVatId(e.target.value)}
+                  placeholder="z. B. CHE-123.456.789 MWST"
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="tax-number" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Kantonale Steuernummer (optional)
+                </label>
+                <input
+                  id="tax-number"
+                  value={taxNumber}
+                  onChange={(e) => setTaxNumber(e.target.value)}
+                  placeholder="Optional"
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="tax-dob" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  Geburtsdatum (optional)
+                </label>
+                <input
+                  id="tax-dob"
+                  type="date"
+                  autoComplete="bday"
+                  value={dateOfBirth}
+                  onChange={(e) => setDateOfBirth(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="tax-id" className="mb-1 block text-xs font-semibold text-[#202124]">
+                  AHV-Nummer / Steuer-ID (optional)
+                </label>
+                <input
+                  id="tax-id"
+                  value={taxId}
+                  onChange={(e) => setTaxId(e.target.value)}
+                  placeholder="z. B. 756.1234.5678.90"
+                  className="min-h-[44px] w-full rounded-xl border border-[#DCE2EA] px-3 text-sm"
+                />
+              </div>
+            </>
+          )}
+
           <div className="sm:col-span-2 grid gap-4 sm:grid-cols-3">
             <div className="sm:col-span-1">
               <label htmlFor="tax-street" className="mb-1 block text-xs font-semibold text-[#202124]">
@@ -432,14 +675,42 @@ export default function CreatorPayoutPanel() {
 
         <div className="mt-4 space-y-2.5 text-xs text-[#5C6470]">
           {country === 'DE' && (
-            <label className="flex cursor-pointer items-center gap-2.5">
+            <label className="flex cursor-pointer items-start gap-2.5">
               <input
                 type="checkbox"
                 checked={smallBusiness}
                 onChange={(e) => setSmallBusiness(e.target.checked)}
-                className="h-4 w-4 accent-[#06458F]"
+                className="mt-0.5 h-4 w-4 accent-[#06458F]"
               />
-              <span>Kleinunternehmer gemäß § 19 UStG (kein Ausweis von 19 % Umsatzsteuer)</span>
+              <span>
+                Kleinunternehmer gemäß § 19 UStG (0 % Umsatzsteuer). Ohne Haken rechnen wir als Regelbesteuerung deine Netto-Vergütung zzgl. 19 % Umsatzsteuer ab.
+              </span>
+            </label>
+          )}
+          {country === 'AT' && !euSmeExemption && (
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={smallBusiness}
+                onChange={(e) => setSmallBusiness(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#06458F]"
+              />
+              <span>
+                Ich bin österreichische:r Kleinunternehmer:in gemäß § 6 Abs. 1 Z 27 UStG AT (informativer Hinweis – die Abrechnung nach Deutschland erfolgt im Reverse Charge mit 0 % USt.).
+              </span>
+            </label>
+          )}
+          {country === 'CH' && (
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={smallBusiness}
+                onChange={(e) => setSmallBusiness(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#06458F]"
+              />
+              <span>
+                Ich bin in der Schweiz nicht MWST-pflichtig (Jahresumsatz unter CHF 100.000).
+              </span>
             </label>
           )}
           <label className="flex cursor-pointer items-start gap-2.5">
@@ -455,6 +726,19 @@ export default function CreatorPayoutPanel() {
           </label>
         </div>
 
+        {data?.taxProfile && !data.taxValidation.valid && data.taxValidation.missingFields.length > 0 && (
+          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            <strong>Noch offen vor deiner ersten Auszahlung:</strong>{' '}
+            {data.taxValidation.missingFields.join(', ')}.
+          </p>
+        )}
+
+        {stripeCountryMismatch && (
+          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            Dein Stripe-Auszahlungskonto wurde bereits für <strong>{data?.taxProfile?.country}</strong> angelegt. Bei einem dauerhaften Wohnsitzwechsel schreib uns bitte kurz an hi@ugc-vz.de.
+          </p>
+        )}
+
         <div className="mt-4 flex justify-end">
           <button
             type="submit"
@@ -466,7 +750,7 @@ export default function CreatorPayoutPanel() {
         </div>
       </form>
 
-      {/* Schritt 2 & 3: Stripe Onboarding (erst bei Auszahlung!) + Auszahlungs-Vorschau */}
+      {/* Schritt 2 & 3: Stripe Onboarding (erst nach gespeichertem Land!) + Auszahlungs-Vorschau */}
       <div className="mt-6 grid gap-5 lg:grid-cols-2">
         <div className="rounded-[20px] border border-[#DCE2EA] bg-white p-5">
           <h3 className="font-display text-lg font-bold text-[#202124]">
@@ -475,6 +759,11 @@ export default function CreatorPayoutPanel() {
           <p className="mt-1.5 text-xs leading-5 text-[#5C6470]">
             Die Verifizierung deines SEPA-Bankkontos (DE, AT, CH) läuft direkt über Stripe und wird erst vor deiner ersten Auszahlung benötigt.
           </p>
+          {needsCountrySaveBeforeStripe && (
+            <p className="mt-2.5 rounded-lg bg-[#F5F7FA] px-3 py-2 text-xs text-[#5C6470]">
+              Bitte speichere zuerst dein ausgewähltes Land (<strong>{country}</strong>) in Schritt 1, damit dein Stripe-Konto für das richtige Land eingerichtet wird.
+            </p>
+          )}
           <div className="mt-4 flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#202124]">
               <ShieldCheck size={15} className="text-[#1F9D55]" aria-hidden="true" />
@@ -483,8 +772,8 @@ export default function CreatorPayoutPanel() {
             <button
               type="button"
               onClick={handleStartStripeOnboarding}
-              disabled={startingStripe}
-              className="btn-press inline-flex min-h-[42px] items-center rounded-full border border-[#06458F] px-4 text-xs font-semibold text-[#202124] hover:bg-[#F5F7FA] disabled:opacity-60"
+              disabled={startingStripe || needsCountrySaveBeforeStripe}
+              className="btn-press inline-flex min-h-[42px] items-center rounded-full border border-[#06458F] px-4 text-xs font-semibold text-[#202124] hover:bg-[#F5F7FA] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {startingStripe ? 'Weiterleitung...' : 'Bankkonto über Stripe verifizieren'}
             </button>
@@ -524,13 +813,19 @@ export default function CreatorPayoutPanel() {
 
           <dl className="mt-4 space-y-1.5 rounded-xl bg-[#F5F7FA] p-3.5 text-xs">
             <div className="flex justify-between">
-              <dt className="text-[#5C6470]">Betrag</dt>
+              <dt className="text-[#5C6470]">Vergütung (netto)</dt>
               <dd className="font-mono font-semibold tabular-nums">{fmtEur(availableCents)}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-[#5C6470]">Plattformgebühr UGC VZ</dt>
               <dd className="font-mono font-semibold tabular-nums text-[#1F9D55]">0,00 €</dd>
             </div>
+            {preview && preview.vatCents > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-[#5C6470]">Umsatzsteuer (19 %, Regelbesteuerung DE)</dt>
+                <dd className="font-mono font-semibold tabular-nums">+{fmtEur(preview.vatCents)}</dd>
+              </div>
+            )}
             {preview && preview.instantFeeCents > 0 && (
               <div className="flex justify-between">
                 <dt className="text-[#5C6470]">Stripe Instant-Gebühr (1 %)</dt>
@@ -538,7 +833,7 @@ export default function CreatorPayoutPanel() {
               </div>
             )}
             <div className="flex justify-between border-t border-[#DCE2EA] pt-1.5 text-sm font-bold text-[#202124]">
-              <dt>Auszahlungsbetrag</dt>
+              <dt>Auszahlungsbetrag{preview && preview.vatCents > 0 ? ' (brutto)' : ''}</dt>
               <dd className="font-mono tabular-nums">{fmtEur(preview ? preview.netPayoutCents : availableCents)}</dd>
             </div>
           </dl>

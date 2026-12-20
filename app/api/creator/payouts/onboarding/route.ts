@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { CREATOR_SESSION_COOKIE, verifySession } from '@/app/lib/creator-session';
-import { getCreatorTaxProfile } from '@/app/lib/payments-ledger';
+import { ensureCreatorBalance, getCreatorTaxProfile } from '@/app/lib/payments-ledger';
 import { createCreatorOnboardingLink, isStripeConfigured } from '@/app/lib/stripe-connect';
 
 export const runtime = 'nodejs';
@@ -41,7 +41,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Keine E-Mail-Adresse im Profil hinterlegt.' }, { status: 400 });
     }
 
-    const taxProfile = await getCreatorTaxProfile(sql, creatorId);
+    const [taxProfile, balance] = await Promise.all([
+      getCreatorTaxProfile(sql, creatorId),
+      ensureCreatorBalance(sql, creatorId),
+    ]);
+    if (!taxProfile && !balance.stripeConnectAccountId) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'tax_profile_required',
+          error:
+            'Bitte speichere zuerst Schritt 1 (mindestens dein Land im Steuerprofil), bevor du dein Bankkonto über Stripe verifizierst.',
+        },
+        { status: 400 },
+      );
+    }
     const country = taxProfile?.country || 'DE';
     const origin = request.nextUrl.origin;
 

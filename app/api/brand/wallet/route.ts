@@ -64,16 +64,34 @@ export async function GET() {
       latestComplianceRequest,
     };
 
-    const [topups, reservations] = await Promise.all([
-      sql.query(
-        `SELECT id, amount_cents, surcharge_cents, surcharge_label, total_charged_cents,
-                method, status, invoice_number, created_at, settled_at
-         FROM wallet_topups
-         WHERE brand_id = $1
-         ORDER BY created_at DESC
-         LIMIT 25`,
-        [brandId],
-      ),
+    let topups: Record<string, unknown>[];
+    let reservations: Record<string, unknown>[];
+    [topups, reservations] = await Promise.all([
+      (async () => {
+        try {
+          return await sql.query(
+            `SELECT id, amount_cents, surcharge_cents, surcharge_label,
+                    vat_rate_type, vat_cents, total_charged_cents,
+                    method, status, invoice_number, created_at, settled_at
+             FROM wallet_topups
+             WHERE brand_id = $1
+             ORDER BY created_at DESC
+             LIMIT 25`,
+            [brandId],
+          );
+        } catch (err: unknown) {
+          if ((err as { code?: string })?.code !== '42703') throw err;
+          return sql.query(
+            `SELECT id, amount_cents, surcharge_cents, surcharge_label, total_charged_cents,
+                    method, status, invoice_number, created_at, settled_at
+             FROM wallet_topups
+             WHERE brand_id = $1
+             ORDER BY created_at DESC
+             LIMIT 25`,
+            [brandId],
+          );
+        }
+      })(),
       sql.query(
         `SELECT r.campaign_id, c.public_id, c.title, r.budget_cap_cents, r.platform_fee_bps,
                 r.creator_pool_cap_cents, r.reserved_cents, r.released_creator_cents,
@@ -91,12 +109,17 @@ export async function GET() {
       success: true,
       stripeConfigured: isStripeConfigured(),
       billingProfile,
-      wallet,
+      wallet: {
+        ...wallet,
+        billingCompany: wallet.billingCompany || brand?.companyName || '',
+      },
       topups: topups.map((t) => ({
         id: String(t.id),
         amountCents: Number(t.amount_cents),
         surchargeCents: Number(t.surcharge_cents),
         surchargeLabel: String(t.surcharge_label || ''),
+        vatRateType: String(t.vat_rate_type || 'legacy_0'),
+        vatCents: Number(t.vat_cents || 0),
         totalChargedCents: Number(t.total_charged_cents),
         method: String(t.method),
         status: String(t.status),
