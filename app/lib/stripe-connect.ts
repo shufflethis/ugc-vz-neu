@@ -20,6 +20,14 @@ export function isStripeConfigured(): boolean {
   return Boolean(process.env.STRIPE_SECRET_KEY);
 }
 
+/**
+ * Virtuelle DE-IBAN (EU Bank Transfer / customer_balance) erst freischalten,
+ * sobald im Stripe-Dashboard unter Zahlungsmethoden EU/DE Bank Transfer aktiv ist.
+ */
+export function isVirtualIbanEnabled(): boolean {
+  return process.env.STRIPE_VIRTUAL_IBAN_ENABLED === 'true';
+}
+
 export function getStripeClient(): Stripe {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) {

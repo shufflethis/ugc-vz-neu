@@ -49,8 +49,13 @@ export async function POST(request: NextRequest) {
       case 'checkout.session.completed':
       case 'checkout.session.async_payment_succeeded': {
         const session = event.data.object as Stripe.Checkout.Session;
+        const brandId = session.metadata?.ugc_vz_brand_id;
+        // Multi-Projekt-Schutz: dieses Stripe-Konto bedient auch andere track-by-track-Projekte.
+        // Fremde Checkout-Sessions ohne ugc_vz_brand_id sauber mit 200 ignorieren statt 500!
+        if (!brandId) {
+          break;
+        }
         if (event.type === 'checkout.session.async_payment_succeeded' || session.payment_status === 'paid') {
-          const brandId = session.metadata?.ugc_vz_brand_id;
           const amountCents = Number(session.metadata?.topup_amount_cents || 0);
           const method = (session.metadata?.topup_method || 'sepa_debit') as PayInMethod;
           const settled = await settleTopupIdempotently(sql, {
@@ -74,6 +79,9 @@ export async function POST(request: NextRequest) {
       case 'checkout.session.async_payment_failed':
       case 'checkout.session.expired': {
         const session = event.data.object as Stripe.Checkout.Session;
+        if (!session.metadata?.ugc_vz_brand_id) {
+          break;
+        }
         await sql.query(
           `UPDATE wallet_topups
            SET status = 'failed'
@@ -136,6 +144,8 @@ export async function POST(request: NextRequest) {
 
       case 'account.updated': {
         const account = event.data.object as Stripe.Account;
+        const connectedAccountId = event.account || account.id;
+        if (!connectedAccountId) break;
         const verified = Boolean(account.payouts_enabled && account.details_submitted);
         const status = verified
           ? 'verified'
@@ -146,8 +156,14 @@ export async function POST(request: NextRequest) {
           `UPDATE creator_balances
            SET stripe_onboarding_status = $1, updated_at = now()
            WHERE stripe_connect_account_id = $2`,
-          [status, account.id],
+          [status, connectedAccountId],
         );
+        break;
+      }
+
+      case 'transfer.created':
+      case 'transfer.reversed': {
+        // Bewusst als 200 OK quittiert; Auszahlungs-Finalisierung & Gutschrift laufen ueber Connect payout.paid / payout.failed.
         break;
       }
 

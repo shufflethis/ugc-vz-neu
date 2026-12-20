@@ -4,7 +4,7 @@ import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { BRAND_SESSION_COOKIE, verifyBrandSession } from '@/app/lib/brand-session';
 import { getBrandAccount } from '@/app/lib/brand-workspace';
 import { ensureBrandWallet } from '@/app/lib/payments-ledger';
-import { isStripeConfigured } from '@/app/lib/stripe-connect';
+import { isStripeConfigured, isVirtualIbanEnabled } from '@/app/lib/stripe-connect';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -108,6 +108,7 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       stripeConfigured: isStripeConfigured(),
+      virtualIbanEnabled: isVirtualIbanEnabled(),
       billingProfile,
       wallet: {
         ...wallet,
@@ -147,6 +148,7 @@ export async function GET() {
       return NextResponse.json({
         success: true,
         stripeConfigured: isStripeConfigured(),
+        virtualIbanEnabled: isVirtualIbanEnabled(),
         migrationPending: true,
         wallet: {
           brandId,

@@ -33,6 +33,7 @@ import { trackUGCEvents } from '@/app/lib/analytics';
 interface WalletResponse {
   success: boolean;
   stripeConfigured: boolean;
+  virtualIbanEnabled?: boolean;
   migrationPending?: boolean;
   billingProfile?: {
     industryCategory: IndustryCategory;
@@ -176,6 +177,7 @@ export default function BrandWalletPanel() {
   const selectedHrMeta = INDUSTRY_CATEGORIES[hrCategory] || INDUSTRY_CATEGORIES.other_high_risk;
 
   const amountCents = Math.max(0, Math.round(amountEur * 100));
+  const virtualIbanAvailable = Boolean(data?.virtualIbanEnabled || data?.wallet.virtualIban);
   const topupBreakdown = calculateBrandTopupBreakdown(amountCents, method, {
     country: billingCountry,
     vatId: billingVatId,
@@ -562,7 +564,9 @@ export default function BrandWalletPanel() {
         >
           <h3 className="font-display text-lg font-bold text-[#202124]">Kampagnenguthaben aufladen</h3>
           <p className="mt-1 text-xs text-[#5C6470]">
-            SEPA-Lastschrift und Überweisung per virtueller DE-IBAN sind kostenfrei (0 % Aufschlag).
+            {virtualIbanAvailable
+              ? 'SEPA-Lastschrift und Überweisung per virtueller DE-IBAN sind kostenfrei (0 % Aufschlag).'
+              : 'SEPA-Lastschrift ist kostenfrei (0 % Aufschlag). Klassische Überweisung auf Rechnung? Schreib kurz an hi@ugc-vz.de.'}
           </p>
 
           <div className="mt-4">
@@ -719,7 +723,7 @@ export default function BrandWalletPanel() {
 
           <fieldset className="mt-5">
             <legend className="text-sm font-semibold text-[#202124]">Zahlungsart wählen</legend>
-            <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
+            <div className={`mt-2.5 grid gap-2.5 ${virtualIbanAvailable ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
               <button
                 type="button"
                 onClick={() => setMethod('sepa_debit')}
@@ -740,25 +744,27 @@ export default function BrandWalletPanel() {
                 <p className="mt-0.5 text-xs text-[#5C6470]">Direkt per Bankeinzug</p>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setMethod('bank_transfer')}
-                aria-pressed={method === 'bank_transfer'}
-                className={`rounded-[14px] border p-3.5 text-left transition-colors ${
-                  method === 'bank_transfer'
-                    ? 'border-[#06458F] bg-[#F5F7FA]'
-                    : 'border-[#DCE2EA] bg-white hover:border-[#06458F]/40'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <Building2 size={17} aria-hidden="true" />
-                  <span className="rounded-full bg-[#EBF2FA] px-2 py-0.5 text-[10px] font-bold text-[#202124]">
-                    0 % Aufschlag
-                  </span>
-                </div>
-                <p className="mt-2 text-sm font-bold text-[#202124]">Überweisung (DE-IBAN)</p>
-                <p className="mt-0.5 text-xs text-[#5C6470]">Eigene virtuelle IBAN</p>
-              </button>
+              {virtualIbanAvailable && (
+                <button
+                  type="button"
+                  onClick={() => setMethod('bank_transfer')}
+                  aria-pressed={method === 'bank_transfer'}
+                  className={`rounded-[14px] border p-3.5 text-left transition-colors ${
+                    method === 'bank_transfer'
+                      ? 'border-[#06458F] bg-[#F5F7FA]'
+                      : 'border-[#DCE2EA] bg-white hover:border-[#06458F]/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <Building2 size={17} aria-hidden="true" />
+                    <span className="rounded-full bg-[#EBF2FA] px-2 py-0.5 text-[10px] font-bold text-[#202124]">
+                      0 % Aufschlag
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm font-bold text-[#202124]">Überweisung (DE-IBAN)</p>
+                  <p className="mt-0.5 text-xs text-[#5C6470]">Eigene virtuelle IBAN</p>
+                </button>
+              )}
 
               <button
                 type="button"

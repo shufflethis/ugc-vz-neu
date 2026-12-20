@@ -19,6 +19,7 @@ import {
   createBrandCheckoutTopupSession,
   ensureStripeBrandCustomerAndVirtualIban,
   isStripeConfigured,
+  isVirtualIbanEnabled,
 } from '@/app/lib/stripe-connect';
 
 export const runtime = 'nodejs';
@@ -149,6 +150,17 @@ export async function POST(request: NextRequest) {
     const customer = await ensureStripeBrandCustomerAndVirtualIban(sql, brand);
 
     if (method === 'bank_transfer') {
+      if (!isVirtualIbanEnabled() || !customer.virtualIban) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'virtual_iban_unavailable',
+            error:
+              'Die automatische Banküberweisung per virtueller DE-IBAN wird bei Stripe gerade noch freigeschaltet. Bitte nutze SEPA-Lastschrift (0 % Aufschlag) oder Karte – für eine klassische Überweisungsrechnung schreib uns kurz an hi@ugc-vz.de.',
+          },
+          { status: 503 },
+        );
+      }
       return NextResponse.json({
         success: true,
         method: 'bank_transfer',
