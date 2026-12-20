@@ -7,7 +7,11 @@ import {
   revertCreatorPayoutFailed,
   type PayoutSpeed,
 } from '@/app/lib/payments-ledger';
-import { executeCreatorStripePayout, isStripeConfigured } from '@/app/lib/stripe-connect';
+import {
+  CreatorPayoutExecutionError,
+  executeCreatorStripePayout,
+  isStripeConfigured,
+} from '@/app/lib/stripe-connect';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -55,6 +59,7 @@ export async function POST(request: NextRequest) {
       stripeConnectAccountId: reserved.stripeConnectAccountId,
       netPayoutCents: reserved.preview.netPayoutCents,
       payoutSpeed: reserved.preview.payoutSpeed,
+      country: reserved.taxProfile.country,
     });
 
     await sql.query(
@@ -74,7 +79,20 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     if (payoutId) {
-      await revertCreatorPayoutFailed(sql, payoutId).catch(() => {});
+      if (err instanceof CreatorPayoutExecutionError && err.transferId && !err.transferReversed) {
+        // Transfer liegt bereits auf dem Connected Account und Reversal schlug fehl:
+        // Balance NICHT zurückbuchen (Schutz vor Doppelauszahlung), sondern Transfer-ID für manuellen Abgleich sichern.
+        await sql
+          .query(
+            `UPDATE creator_payouts
+             SET status = 'processing', provider_transfer_ref = $2
+             WHERE id = $1`,
+            [payoutId, err.transferId],
+          )
+          .catch(() => {});
+      } else {
+        await revertCreatorPayoutFailed(sql, payoutId).catch(() => {});
+      }
     }
     return NextResponse.json(
       { success: false, error: err instanceof Error ? err.message : 'Auszahlung konnte nicht gestartet werden.' },

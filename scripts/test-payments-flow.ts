@@ -41,7 +41,10 @@ import {
   issueCreditNoteForPayout,
 } from '../app/lib/credit-note-generator';
 import Stripe from 'stripe';
-import { constructVerifiedStripeEvent } from '../app/lib/stripe-connect';
+import {
+  constructVerifiedStripeEvent,
+  resolveConnectedPayoutTarget,
+} from '../app/lib/stripe-connect';
 import {
   detectHighRiskKeywords,
   getHighRiskFeeBps,
@@ -910,6 +913,20 @@ async function run() {
   assert.equal(constructVerifiedStripeEvent(acctPayload, acctSig).id, 'evt_acct_1');
   assert.equal(constructVerifiedStripeEvent(connPayload, connSig).id, 'evt_conn_1');
   assert.throws(() => constructVerifiedStripeEvent(connPayload, badSig));
+
+  // 7b. CH Cross-Border Payout Currency Resolution (CHF auto-conversion vs EUR multi-currency)
+  assert.deepEqual(
+    resolveConnectedPayoutTarget(10_000, { currency: 'chf', net: 9_380 }),
+    { amount: 9_380, currency: 'chf' },
+  );
+  assert.deepEqual(
+    resolveConnectedPayoutTarget(10_000, { currency: 'EUR', net: 10_000 }),
+    { amount: 10_000, currency: 'eur' },
+  );
+  assert.deepEqual(
+    resolveConnectedPayoutTarget(10_000, null),
+    { amount: 10_000, currency: 'eur' },
+  );
 
   // 8. Migration 026: Pay-per-Video Fixed Escrow + Affiliate / Kickback Settlements
   const [campFixed] = await sql.query(

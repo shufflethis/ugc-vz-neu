@@ -263,8 +263,45 @@ export async function createCreatorOnboardingLink(
   return { accountId, onboardingUrl: link.url };
 }
 
+export interface ConnectedPayoutTarget {
+  amount: number;
+  currency: string;
+}
+
+/**
+ * Bestimmt Währung und Betrag für den Payout auf dem Connected Account:
+ * - Standard (DE/AT oder CH mit EUR-Bankkonto): EUR in Höhe von `fallbackEurCents`.
+ * - CH mit CHF-Bankkonto: übernimmt die exakte konvertierte Zielwährung & Netto-Summe
+ *   aus der Balance-Transaction der `destination_payment` des Transfers.
+ */
+export function resolveConnectedPayoutTarget(
+  fallbackEurCents: number,
+  balanceTx?: { currency?: string | null; net?: number | null } | null,
+): ConnectedPayoutTarget {
+  const txCurrency = balanceTx?.currency ? String(balanceTx.currency).toLowerCase().trim() : '';
+  const txNet = typeof balanceTx?.net === 'number' ? Math.round(balanceTx.net) : 0;
+  if (txCurrency && txNet > 0) {
+    return { amount: txNet, currency: txCurrency };
+  }
+  return { amount: Math.max(0, Math.round(fallbackEurCents)), currency: 'eur' };
+}
+
+export class CreatorPayoutExecutionError extends Error {
+  readonly transferId: string | null;
+  readonly transferReversed: boolean;
+
+  constructor(message: string, opts: { transferId: string | null; transferReversed: boolean }) {
+    super(message);
+    this.name = 'CreatorPayoutExecutionError';
+    this.transferId = opts.transferId;
+    this.transferReversed = opts.transferReversed;
+  }
+}
+
 /**
  * Spec 8.5 & 8.8: Separate Charges & Transfers -> Transfer auf Connected Account + manueller Payout (Standard oder Instant).
+ * Unterstützt DE/AT (EUR) sowie CH (EUR- oder automatisch in CHF konvertiertes Zielkonto) und
+ * macht bei fehlgeschlagenem Payout den Transfer atomar per Reversal rückgängig (Schutz vor Doppel-Auszahlung).
  */
 export async function executeCreatorStripePayout(input: {
   payoutId: string;
@@ -272,7 +309,8 @@ export async function executeCreatorStripePayout(input: {
   stripeConnectAccountId: string;
   netPayoutCents: number;
   payoutSpeed: PayoutSpeed;
-}): Promise<{ transferId: string; payoutRef: string }> {
+  country?: TaxCountry;
+}): Promise<{ transferId: string; payoutRef: string; payoutCurrency: string; payoutAmountMinor: number }> {
   const stripe = getStripeClient();
 
   const transfer = await stripe.transfers.create(
@@ -288,23 +326,82 @@ export async function executeCreatorStripePayout(input: {
     { idempotencyKey: `ugc-vz-transfer-${input.payoutId}` },
   );
 
-  const payout = await stripe.payouts.create(
-    {
-      amount: input.netPayoutCents,
-      currency: 'eur',
-      method: input.payoutSpeed === 'instant' ? 'instant' : 'standard',
-      metadata: {
-        ugc_vz_payout_id: input.payoutId,
-        ugc_vz_creator_id: input.creatorId,
-      },
-    },
-    {
-      stripeAccount: input.stripeConnectAccountId,
-      idempotencyKey: `ugc-vz-payout-${input.payoutId}`,
-    },
-  );
+  let target: ConnectedPayoutTarget = { amount: input.netPayoutCents, currency: 'eur' };
+  if (input.country === 'CH') {
+    const destPaymentId =
+      typeof transfer.destination_payment === 'string'
+        ? transfer.destination_payment
+        : transfer.destination_payment?.id;
+    if (destPaymentId) {
+      try {
+        const destCharge = await stripe.charges.retrieve(
+          destPaymentId,
+          { expand: ['balance_transaction'] },
+          { stripeAccount: input.stripeConnectAccountId },
+        );
+        const bt =
+          destCharge.balance_transaction && typeof destCharge.balance_transaction === 'object'
+            ? destCharge.balance_transaction
+            : null;
+        target = resolveConnectedPayoutTarget(input.netPayoutCents, bt);
+      } catch (lookupErr) {
+        console.warn(
+          'CH destination balance_transaction lookup failed, falling back to EUR',
+          lookupErr instanceof Error ? lookupErr.message : 'unknown error',
+        );
+      }
+    }
+  }
 
-  return { transferId: transfer.id, payoutRef: payout.id };
+  try {
+    const payout = await stripe.payouts.create(
+      {
+        amount: target.amount,
+        currency: target.currency,
+        method: input.payoutSpeed === 'instant' && target.currency === 'eur' ? 'instant' : 'standard',
+        metadata: {
+          ugc_vz_payout_id: input.payoutId,
+          ugc_vz_creator_id: input.creatorId,
+        },
+      },
+      {
+        stripeAccount: input.stripeConnectAccountId,
+        idempotencyKey: `ugc-vz-payout-${input.payoutId}`,
+      },
+    );
+
+    return {
+      transferId: transfer.id,
+      payoutRef: payout.id,
+      payoutCurrency: target.currency,
+      payoutAmountMinor: target.amount,
+    };
+  } catch (payoutErr) {
+    let transferReversed = false;
+    try {
+      await stripe.transfers.createReversal(
+        transfer.id,
+        {
+          metadata: {
+            reason: 'payout_create_failed',
+            ugc_vz_payout_id: input.payoutId,
+          },
+        },
+        { idempotencyKey: `ugc-vz-reversal-${input.payoutId}` },
+      );
+      transferReversed = true;
+    } catch (revErr) {
+      console.error(
+        'CRITICAL: Transfer reversal failed after payout error',
+        transfer.id,
+        revErr instanceof Error ? revErr.message : 'unknown error',
+      );
+    }
+    throw new CreatorPayoutExecutionError(
+      payoutErr instanceof Error ? payoutErr.message : 'Stripe-Auszahlung fehlgeschlagen.',
+      { transferId: transfer.id, transferReversed },
+    );
+  }
 }
 
 export function getConfiguredStripeWebhookSecrets(): string[] {
