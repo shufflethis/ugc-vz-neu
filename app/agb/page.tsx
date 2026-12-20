@@ -114,34 +114,108 @@ export default function AGBPage() {
 
                 <div className="surface-card rounded-lg p-4">
                   <h3 className="text-xl font-semibold mb-3 text-geo-violet flex items-center gap-2">
-                    <Wallet className="w-5 h-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />2.2 Gebühren und Konditionen
+                    <Wallet className="w-5 h-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />2.2 Gebühren, Netto-Preise und Konditionen
                   </h3>
                   <p className="text-ink-soft mb-3">
                     Für <strong>Creator</strong> ist die Nutzung von UGC VZ dauerhaft kostenlos. Es fallen 0 % Plattformgebühr an;
                     die vereinbarte Creator-Vergütung wird ohne Plattformabzug ausgezahlt.
                   </p>
-                  <p className="text-ink-soft">
+                  <p className="text-ink-soft mb-3">
                     Für <strong>Unternehmen</strong> gibt es kein Monatsabo und keine laufende Grundgebühr. Bei Kampagnen über UGC VZ
-                    legen Unternehmen ein festes Kampagnenbudget fest. Im Budget ist eine Servicegebühr von 15 % für Betrieb,
-                    Beitragsprüfung und Zahlungsabwicklung enthalten (85 % stehen für die Creator-Vergütung zur Verfügung),
-                    sofern für Sonderbranchen oder individuelle Pakete nichts Abweichendes vereinbart wird. Einzahlungen per
-                    SEPA-Überweisung sind kostenfrei; bei Kartenzahlung gelten die auf{' '}
-                    <Link href="/preise" className="underline hover:text-geo-violet">ugc-vz.de/preise</Link> ausgewiesenen Zahlungsanbietergebühren.
+                    legen Unternehmen ein festes Netto-Kampagnenbudget fest. Im Budget ist eine Servicegebühr von 15 % für Betrieb,
+                    Beitragsprüfung und Abrechnung enthalten (85 % stehen als Netto-Creator-Pool zur Verfügung), sofern für
+                    Sonderbranchen oder individuelle Pakete nichts Abweichendes vereinbart wird. Einzahlungen per
+                    SEPA-Lastschrift und Überweisung (virtuelle DE-IBAN) sind kostenfrei (0 % Aufschlag); bei Kartenzahlung
+                    (inkl. Apple Pay und Google Pay) fällt eine separat ausgewiesene Zahlungsanbietergebühr von 3 % netto an
+                    (siehe auch <Link href="/preise" className="underline hover:text-geo-violet">ugc-vz.de/preise</Link>).
+                  </p>
+                  <p className="text-ink-soft">
+                    <strong>Netto-Beträge &amp; Umsatzsteuer:</strong> Alle auf UGC VZ ausgewiesenen Kampagnenbudgets, Gebühren
+                    und Creator-Vergütungen verstehen sich als <strong>Nettobeträge</strong> zuzüglich etwaiger gesetzlicher
+                    Umsatzsteuer. Gegenüber Unternehmen mit Sitz in Deutschland stellt die track by track GmbH 19 % deutsche
+                    Umsatzsteuer in Rechnung; gegenüber Unternehmen im EU-Ausland mit gültiger EU-Umsatzsteuer-Identifikationsnummer
+                    erfolgt die Abrechnung im Reverse-Charge-Verfahren (0 % USt., § 3a Abs. 2 UStG / Art. 196 MwStSystRL; ohne gültige
+                    EU-USt-IdNr. fallen 19 % deutsche USt. an); gegenüber Unternehmen im Drittland (z. B. Schweiz) als nicht
+                    steuerbare Drittlandsleistung (0 % USt., § 3a Abs. 2 UStG).
                   </p>
                 </div>
 
                 <div>
-                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">2.3 Zahlungsabwicklung und Rolle von UGC VZ</h3>
+                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">2.3 Vertragsmodell (Leistungskette) und Rolle von UGC VZ</h3>
                   <p className="text-ink-soft mb-3">
-                    Bei Kampagnen über das Marken-Konto läuft die Zahlungsabwicklung zentral über UGC VZ: Unternehmen zahlen
-                    das festgelegte Kampagnenbudget an UGC VZ ein. Nach Einreichung und Prüfung der Beiträge gegen das
-                    Briefing bzw. die Kampagnen-Checkliste zahlt UGC VZ die Creator aus. Nicht verbrauchtes Budget verbleibt
-                    im Marken-Konto oder wird nach den jeweiligen Abrechnungsbedingungen erstattet.
+                    Bei Kampagnen, die über das Marken-Konto abgewickelt werden, handelt die <strong>track by track GmbH im eigenen Namen</strong>{' '}
+                    als Vertragspartner im Rahmen einer zweistufigen Leistungskette: Das Unternehmen beauftragt die track by track GmbH
+                    mit der Durchführung der Kampagne und der Beschaffung der im Briefing vereinbarten Content- bzw. Reichweitenleistungen
+                    zum festgelegten Kampagnenbudget; die track by track GmbH beauftragt ihrerseits die ausgewählten Creator im eigenen
+                    Namen mit der Erstellung und Bereitstellung der jeweiligen Beiträge.
+                  </p>
+                  <p className="text-ink-soft mb-3">
+                    Die track by track GmbH erbringt keine erlaubnispflichtigen Zahlungsdienste oder Finanztransfergeschäfte für
+                    fremde Rechnung. Die technische Zahlungsabwicklung, Identitäts- und Bankverifizierung (KYC) sowie Auszahlungen
+                    erfolgen über den regulierten Zahlungsdienstleister <strong>Stripe Payments Europe, Ltd.</strong> (Stripe Connect).
+                    Nicht verbrauchtes Kampagnenguthaben wird nach Kampagnenabschluss im Marken-Konto wieder freigegeben bzw. nach den
+                    jeweiligen Abrechnungsbedingungen erstattet.
                   </p>
                   <p className="text-ink-soft">
-                    Soweit Unternehmen und Creator außerhalb einer über UGC VZ abgewickelten Kampagne unmittelbare
-                    Vereinbarungen treffen, fungiert UGC VZ insoweit als Vermittlungsplattform; Verträge, Leistungsumfang
+                    Soweit Unternehmen und Creator außerhalb einer über das Marken-Konto abgewickelten Kampagne unmittelbare
+                    Vereinbarungen treffen, fungiert UGC VZ insoweit ausschließlich als Vermittlungsplattform; Verträge, Leistungsumfang
                     und Zahlungen erfolgen in diesem Fall direkt zwischen den Parteien.
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">2.4 Gutschriftverfahren (§ 14 Abs. 2 UStG), Steuerangaben, Auszahlung &amp; DAC7</h3>
+                  <p className="text-ink-soft mb-3">
+                    Die Abrechnung der Creator-Vergütung aus Kampagnen erfolgt nach vorheriger Zustimmung im Creator-Konto im{' '}
+                    <strong>Gutschriftverfahren gemäß § 14 Abs. 2 Satz 2 UStG</strong> (PDF inkl. ZUGFeRD-XML). Creator sind
+                    verpflichtet, jede Gutschrift unverzüglich zu prüfen und etwaige Unrichtigkeiten – insbesondere hinsichtlich
+                    ihres Umsatzsteuerstatus – unverzüglich, spätestens binnen 14 Tagen nach Zugang schriftlich an hi@ugc-vz.de
+                    zu widersprechen.
+                  </p>
+                  <ul className="text-ink-soft space-y-2 list-disc list-inside mb-3">
+                    <li>
+                      <strong>Umsatzsteuer (DACH):</strong> Creator-Vergütungen sind Netto-Honorare. Bei in Deutschland ansässigen
+                      regelbesteuerten Creatorn erfolgt die Gutschrift und Auszahlung netto zuzüglich 19 % USt.; bei deutschen
+                      Kleinunternehmern (§ 19 UStG) mit 0 % USt. Bei in Österreich ansässigen Creatorn (einschließlich österreichischer
+                      Kleinunternehmer nach § 6 Abs. 1 Z 27 UStG AT) erfolgt die Abrechnung im Regelfall mit 0 % USt. im
+                      Reverse-Charge-Verfahren (§ 13b UStG / Art. 196 MwStSystRL, gültige österreichische UID <code>ATU…</code> erforderlich)
+                      oder – bei aktiver Registrierung für die grenzüberschreitende EU-Kleinunternehmerregelung für Deutschland (§ 19 Abs. 4 UStG) –
+                      steuerfrei unter Angabe der behördlich erteilten <code>-EX</code>-Identifikationsnummer. Bei in der Schweiz ansässigen
+                      Creatorn erfolgt die Abrechnung mit 0 % USt. im Reverse-Charge-Verfahren (§ 13b Abs. 2 Nr. 1 UStG).
+                    </li>
+                    <li>
+                      <strong>Verantwortung für Steuerdaten:</strong> Creator sichern die Richtigkeit und Aktualität ihrer
+                      Steuerangaben (insbesondere Ansässigkeitsland, Kleinunternehmerstatus, Steuernummer, UID bzw. <code>-EX</code>-ID)
+                      zu und stellen die track by track GmbH von etwaigen Steuernachforderungen, Zinsen oder Rückforderungsansprüchen
+                      frei, die auf unrichtigen oder verspätet korrigierten Steuerangaben beruhen (insbesondere nach § 14c UStG).
+                    </li>
+                    <li>
+                      <strong>Auszahlung &amp; Gebühren:</strong> Auszahlungen können ab einem verfügbaren Netto-Guthaben von{' '}
+                      <strong>25,00 €</strong> angefordert werden, sofern das Steuerprofil vollständig hinterlegt und die
+                      Identitäts- sowie Bankverifizierung über Stripe Connect Express abgeschlossen ist. Standard-SEPA-Auszahlungen
+                      sind kostenfrei (0 %); für optionale Sofortauszahlungen (Instant Payouts, soweit für DE/AT verfügbar) fällt
+                      die vor Auszahlung angezeigte Stripe-Gebühr von 1 % (mindestens 0,40 €) an.
+                    </li>
+                    <li>
+                      <strong>DAC7-Meldepflicht (PStTG):</strong> Bei in der Europäischen Union ansässigen Creatorn ist die
+                      track by track GmbH nach dem Plattformen-Steuertransparenzgesetz (PStTG / EU-Richtlinie DAC7) verpflichtet,
+                      Identifikations-, Steuer- und Vergütungsdaten zu erheben und bei Überschreiten der gesetzlichen Schwellenwerte
+                      an das Bundeszentralamt für Steuern (BZSt) zu melden.
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">2.5 Beitragsprüfung, Zählende und Missbrauchsschutz (Anti-Fraud)</h3>
+                  <p className="text-ink-soft">
+                    Ein Vergütungsanspruch entsteht erst nach erfolgreicher Prüfung und Freigabe des eingereichten Beitrags
+                    anhand des Briefings, der Kampagnen-Checkliste sowie der gesetzlichen Kennzeichnungspflichten. Bei
+                    View-basierten Kampagnen werden ausschließlich organische, bis zum jeweiligen Zählende (Stichtag) erreichte
+                    Aufrufe innerhalb der festgelegten Budget- und Creator-Obergrenzen vergütet. Künstlich erzeugte, gekaufte
+                    oder manipulierte Aufrufe bzw. Interaktionen (z. B. Bots, Klickfarmen oder nicht freigegebene bezahlte
+                    View-Boosts) sowie das vorzeitige Löschen, Archivieren oder Privatstellen eines Beitrags vor Abschluss der
+                    Prüf- und Haltefrist führen zum Verfall des Vergütungsanspruchs für den betroffenen Beitrag; bei schwerwiegendem
+                    oder wiederholtem Missbrauch behält sich die track by track GmbH die Sperrung des Kontos vor.
                   </p>
                 </div>
               </div>
@@ -289,10 +363,18 @@ export default function AGBPage() {
 
               <div className="space-y-6">
                 <div>
-                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">7.1 Creator-Inhalte</h3>
+                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">7.1 Creator-Inhalte und Nutzungsrechte bei Kampagnen</h3>
+                  <p className="text-ink-soft mb-3">
+                    An allgemeinen Profil- und Portfolio-Inhalten behalten Creator alle Rechte. Mit der Hinterlegung im
+                    Verzeichnis erteilen sie UGC VZ das einfache, jederzeit widerrufliche Recht zur Darstellung auf der Plattform.
+                  </p>
                   <p className="text-ink-soft">
-                    Creator behalten alle Rechte an ihren eingestellten Inhalten. Mit der Hinterlegung erteilen sie UGC VZ
-                    das Recht zur Darstellung auf der Plattform.
+                    Für Beiträge, die Creator im Rahmen einer bezahlten Kampagne über das Marken-Konto erstellen und einreichen,
+                    räumt der Creator der track by track GmbH – aufschiebend bedingt auf die Freigabe der vereinbarten Vergütung –
+                    die im jeweiligen Kampagnen-Briefing konkret vereinbarten Nutzungsrechte ein, einschließlich des Rechts zur
+                    Weiterübertragung an das beauftragende Unternehmen. Der Creator sichert zu, über alle erforderlichen Rechte
+                    an dem Beitrag (insbesondere Bild-, Ton-, Musik- und Persönlichkeitsrechte) zu verfügen und Rechte Dritter
+                    nicht zu verletzen.
                   </p>
                 </div>
 

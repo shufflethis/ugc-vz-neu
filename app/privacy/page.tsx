@@ -47,6 +47,16 @@ export default function PrivacyPage() {
             sent to AI providers. Profile changes made by creators are logged for accountability.
           </p>
           <p>
+            <strong className="text-ink">Payments, KYC, self-billing and DAC7 tax reporting.</strong>{' '}
+            Brand wallet top-ups and creator payouts are processed via{' '}
+            <strong className="text-ink">Stripe Payments Europe, Ltd.</strong> (Stripe Connect Express).
+            Creator tax profiles (legal name, address, country, date of birth and tax ID/VAT ID where
+            applicable) are stored strictly separately from the public directory for compliant
+            self-billed credit notes (§ 14 German VAT Act / UStG) and mandatory EU DAC7 (PStTG)
+            reporting. Statutory tax and invoicing records are retained for 8–10 years under German
+            commercial and tax law (AO / HGB) and are never shared with AI providers.
+          </p>
+          <p>
             <strong className="text-ink">Operator and contact.</strong> UGC VZ is operated by track by
             track GmbH, Schliemannstr. 23, 10437 Berlin, Germany. Data protection inquiries:{' '}
             <a className="font-semibold text-geo-violet underline" href="mailto:hi@ugc-vz.de">hi@ugc-vz.de</a>.

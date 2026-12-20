@@ -250,15 +250,43 @@ export default function DatenschutzPage() {
                 </div>
 
                 <div>
+                  <h3 className="text-xl font-semibold mb-4 text-geo-violet">Zahlungsabwicklung (Stripe Connect), Gutschriften und DAC7-Meldepflicht</h3>
+                  <div className="surface-card rounded-lg p-4 space-y-3">
+                    <p className="text-ink-soft">
+                      Für Marken-Aufladungen (SEPA-Lastschrift, virtuelle DE-IBAN, Kreditkarte inkl. Apple Pay / Google Pay)
+                      sowie für die Identitäts-, Bankkonto-Verifizierung (KYC) und Auszahlung an Creator nutzen wir den
+                      regulierten Zahlungsdienstleister <strong>Stripe Payments Europe, Ltd.</strong> (1 Grand Canal Street Lower,
+                      Grand Canal Dock, Dublin, D02 H978, Irland; ggf. unter Einbindung der Stripe, Inc., USA auf Basis des
+                      EU-US Data Privacy Framework bzw. von EU-Standardvertragsklauseln). Dabei werden je nach Vorgang Name,
+                      E-Mail-Adresse, Anschrift, Geburtsdatum, Ausweis- und Bankdaten (IBAN) sowie Transaktionsdaten verarbeitet.
+                      Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung) sowie Art. 6 Abs. 1 lit. c DSGVO
+                      (gesetzliche Geldwäsche- und KYC-Pflichten).
+                    </p>
+                    <p className="text-ink-soft">
+                      Zur Ausstellung steuerkonformer Gutschriften (§ 14 Abs. 2 UStG) und zur Erfüllung gesetzlicher
+                      steuerlicher Meldepflichten nach dem Plattformen-Steuertransparenzgesetz (<strong>PStTG / EU-Richtlinie DAC7</strong>)
+                      speichern wir – strikt getrennt vom öffentlichen Creator-Verzeichnis – rechtlichen Namen bzw. Firma,
+                      Anschrift, Ansässigkeitsland, Geburtsdatum (DE/AT), steuerliche Identifikationsnummer bzw. Steuernummer,
+                      USt-IdNr./UID oder EU-Kleinunternehmer-ID (<code>-EX</code>), die Zustimmung zum Gutschriftverfahren sowie
+                      ausgezahlte Vergütungen. Bei in der EU ansässigen Creatorn übermitteln wir bei Überschreiten der gesetzlichen
+                      Schwellenwerte die vorgeschriebenen Meldedaten an das Bundeszentralamt für Steuern (BZSt). Rechtsgrundlage
+                      ist Art. 6 Abs. 1 lit. b und lit. c DSGVO. Diese Zahlungs- und Steuerdaten werden niemals öffentlich angezeigt
+                      und niemals an KI-Dienste übermittelt.
+                    </p>
+                  </div>
+                </div>
+
+                <div>
                   <h3 className="text-xl font-semibold mb-4 text-geo-violet">Eingesetzte Dienstleister</h3>
                   <p className="text-ink-soft mb-3">
-                    Für Betrieb, Formulare, Datenhaltung, Benachrichtigungen und Kommunikation können insbesondere
-                    folgende Dienstleister eingesetzt werden:
+                    Für Betrieb, Formulare, Datenhaltung, Zahlungsabwicklung, Benachrichtigungen und Kommunikation können
+                    insbesondere folgende Dienstleister eingesetzt werden:
                   </p>
                   <ul className="text-ink-soft space-y-2 list-disc list-inside ml-4">
                     <li>Vercel für Hosting und technische Auslieferung der Website</li>
-                    <li>Neon für die PostgreSQL-Datenbank und getrennte Speicherung von Profil- und Kontaktdaten</li>
-                    <li>Resend für Bestätigungs-, Anfrage- und transaktionale E-Mails an Creator und Unternehmen</li>
+                    <li>Neon für die PostgreSQL-Datenbank und getrennte Speicherung von Profil-, Kontakt-, Zahlungs- und Steuerdaten</li>
+                    <li>Stripe Payments Europe, Ltd. (Stripe Connect) für Marken-Zahlungen, KYC-Verifizierung und Creator-Auszahlungen</li>
+                    <li>Resend für Bestätigungs-, Anfrage-, Gutschrift- und transaktionale E-Mails an Creator und Unternehmen</li>
                     <li>Google Sheets als geschützte Arbeitsansicht für berechtigte Mitarbeitende</li>
                     <li>Slack für interne Benachrichtigungen und Mitschnitte von Anfragen</li>
                     <li>OpenRouter und/oder OpenAI für KI-gestützte Such-, Analyse-, Autofill- und Sprach-Transkriptionsfunktionen</li>
@@ -334,7 +362,10 @@ export default function DatenschutzPage() {
                   <p className="text-ink-soft leading-relaxed">
                     Ihre personenbezogenen Daten verbleiben bei uns, bis der Zweck für die Datenverarbeitung entfällt.
                     Bei einem berechtigten Löschersuchen oder Widerruf der Einwilligung werden Ihre Daten gelöscht,
-                    sofern keine anderen rechtlich zulässigen Gründe für die Speicherung bestehen.
+                    sofern keine gesetzlichen Aufbewahrungspflichten bestehen. Abrechnungs-, Rechnungs-, Gutschrift-,
+                    Zahlungs- und DAC7-Steuerdaten unterliegen handels- und steuerrechtlichen Aufbewahrungsfristen
+                    (in der Regel 8 bzw. 10 Jahre gemäß § 147 AO, § 257 HGB und PStTG) und werden erst nach Ablauf dieser
+                    Fristen gelöscht.
                   </p>
                 </div>
 

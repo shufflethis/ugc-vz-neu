@@ -22,7 +22,11 @@ const PRICING_FAQS = [
   },
   {
     q: 'Kostet mich UGC VZ als Creator etwas?',
-    a: 'Nein. Du bekommst den vollen Satz pro 1.000 Views, den du vor der Teilnahme siehst. Die Plattform bezahlt die Marke.',
+    a: 'Nein. Du bekommst 100 % deiner Netto-Vergütung (0 % Plattformgebühr; bei deutscher Regelbesteuerung zzgl. 19 % USt. per automatischer Gutschrift). Standard-SEPA-Auszahlungen sind kostenlos; nur für optionale Sofortauszahlungen (Instant Payout in DE/AT) berechnet Stripe 1 % (mind. 0,40 €).',
+  },
+  {
+    q: 'Welche Zahlungsarten gibt es für Marken – und wie läuft die Umsatzsteuer?',
+    a: 'SEPA-Lastschrift und Überweisung auf deine virtuelle DE-IBAN sind kostenfrei (0 % Aufschlag); bei Kartenzahlung (inkl. Apple Pay / Google Pay) fallen 3 % Kartengebühr netto an. Alle Beträge verstehen sich netto zzgl. ggf. gesetzlicher USt. (DE: 19 %, EU mit gültiger USt-IdNr.: 0 % Reverse Charge, Drittland wie Schweiz: 0 %).',
   },
   {
     q: 'Gibt es ein Abo oder eine Mindestlaufzeit?',
@@ -125,6 +129,10 @@ export default function PreisePage() {
                 {
                   t: 'Monats-Retainer',
                   v: 'Dauerhafte Zusammenarbeit wie mit einem externen Dienstleister: festes Monats-Honorar für laufende Clips (z. B. 4 Videos/Monat), optional plus Affiliate-Provision',
+                },
+                {
+                  t: 'Zahlungsarten & USt.',
+                  v: 'SEPA-Lastschrift & Überweisung (virtuelle DE-IBAN): 0 % Aufschlag · Karte / Apple Pay / Google Pay: +3 % Kartengebühr (separat ausgewiesen). Alle Beträge netto zzgl. ggf. gesetzlicher USt. (DE 19 %, EU mit gültiger USt-IdNr. 0 % Reverse Charge, Drittland 0 %).',
                 },
               ].map((row) => (
                 <div key={row.t} className="grid gap-1 py-4 sm:grid-cols-[180px_1fr] sm:gap-4">
