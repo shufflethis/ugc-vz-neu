@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Check, FileText, Mail, Sparkles, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, FileText, Mail, Plus, Sparkles, Upload, X } from 'lucide-react';
 import { trackUGCEvents } from '../lib/analytics';
 import { CREATOR_TAXONOMY } from '../lib/creator-taxonomy';
 import OtpInput from '../components/auth/OtpInput';
@@ -12,10 +12,16 @@ import NetworkLogo from '../components/NetworkLogo';
 
 type SocialPlatformChoice = 'tiktok' | 'instagram' | 'youtube' | 'linkedin';
 
+type ExtraSocialEntry = {
+  platform: SocialPlatformChoice;
+  handle: string;
+};
+
 type CreatorFormState = {
   email: string;
   socialPlatform: SocialPlatformChoice;
   socialHandle: string;
+  extraSocials: ExtraSocialEntry[];
   selectedTopics: string[];
   selectedFormats: string[];
   city: string;
@@ -39,6 +45,7 @@ const initialState: CreatorFormState = {
   email: '',
   socialPlatform: 'tiktok',
   socialHandle: '',
+  extraSocials: [],
   selectedTopics: [],
   selectedFormats: ['TikTok', 'Instagram Reels'],
   city: '',
@@ -98,6 +105,20 @@ function buildSocialUrl(platform: SocialPlatformChoice, rawHandle: string): stri
   if (platform === 'youtube') return `https://www.youtube.com/@${clean}`;
   if (platform === 'linkedin') return `https://www.linkedin.com/in/${clean.replace(/^in\//i, '')}`;
   return `https://tiktok.com/@${clean}`;
+}
+
+function detectSocialPlatform(url: string): SocialPlatformChoice {
+  if (/instagram/i.test(url)) return 'instagram';
+  if (/youtube|youtu\.be/i.test(url)) return 'youtube';
+  if (/linkedin/i.test(url)) return 'linkedin';
+  return 'tiktok';
+}
+
+function getPlatformPlaceholder(platform: SocialPlatformChoice): string {
+  if (platform === 'instagram') return '@dein.instagram';
+  if (platform === 'linkedin') return 'linkedin.com/in/dein-profil';
+  if (platform === 'youtube') return '@dein.kanal oder youtube.com/@...';
+  return '@dein.tiktok';
 }
 
 function extractDisplayHandle(rawHandle: string, socialUrl: string): string {
@@ -178,7 +199,18 @@ export default function CreatorRegistrationForm({
   useEffect(() => {
     try {
       const draft = window.localStorage.getItem(DRAFT_KEY);
-      if (draft) setForm({ ...initialState, ...JSON.parse(draft) });
+      if (draft) {
+        const parsed = JSON.parse(draft);
+        setForm({
+          ...initialState,
+          ...parsed,
+          extraSocials: Array.isArray(parsed?.extraSocials)
+            ? parsed.extraSocials
+                .filter((item: unknown): item is ExtraSocialEntry => Boolean(item && typeof item === 'object'))
+                .slice(0, 7)
+            : [],
+        });
+      }
     } catch {
       // ignore
     } finally {
@@ -205,6 +237,39 @@ export default function CreatorRegistrationForm({
     }
     setForm((current) => ({ ...current, [key]: value }));
     if (message) setMessage('');
+  };
+
+  const addExtraSocial = () => {
+    setMessage('');
+    setForm((current) => {
+      if (current.extraSocials.length >= 7) return current;
+      const used = new Set<SocialPlatformChoice>([
+        current.socialPlatform,
+        ...current.extraSocials.map((item) => item.platform),
+      ]);
+      const order: SocialPlatformChoice[] = ['tiktok', 'instagram', 'youtube', 'linkedin'];
+      const nextPlatform = order.find((p) => !used.has(p)) || 'instagram';
+      return {
+        ...current,
+        extraSocials: [...current.extraSocials, { platform: nextPlatform, handle: '' }],
+      };
+    });
+  };
+
+  const updateExtraSocial = (index: number, patch: Partial<ExtraSocialEntry>) => {
+    setMessage('');
+    setForm((current) => ({
+      ...current,
+      extraSocials: current.extraSocials.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
+    }));
+  };
+
+  const removeExtraSocial = (index: number) => {
+    setMessage('');
+    setForm((current) => ({
+      ...current,
+      extraSocials: current.extraSocials.filter((_, idx) => idx !== index),
+    }));
   };
 
   const toggleTopic = (label: string) => {
@@ -271,7 +336,15 @@ export default function CreatorRegistrationForm({
     setMessage('');
     setAutofillNotice('');
     const currentSocialUrl = buildSocialUrl(form.socialPlatform, form.socialHandle);
-    if (!currentSocialUrl && !autofillPdf) {
+    const allSocialUrls = Array.from(
+      new Set(
+        [
+          currentSocialUrl,
+          ...form.extraSocials.map((item) => buildSocialUrl(item.platform, item.handle)),
+        ].filter(Boolean),
+      ),
+    );
+    if (allSocialUrls.length === 0 && !autofillPdf) {
       setMessage('Gib zuerst deinen Kanal-Link an oder wähle ein PDF-Portfolio zum Auslesen aus.');
       return;
     }
@@ -284,7 +357,7 @@ export default function CreatorRegistrationForm({
     try {
       const fd = new FormData();
       fd.append('consent', 'true');
-      if (currentSocialUrl) fd.append('socialUrls', currentSocialUrl);
+      if (allSocialUrls.length > 0) fd.append('socialUrls', allSocialUrls.join('\n'));
       if (form.portfolioLinks.trim()) fd.append('portfolioUrls', form.portfolioLinks.trim());
       if (autofillPdf) fd.append('pdf', autofillPdf);
 
@@ -323,10 +396,26 @@ export default function CreatorRegistrationForm({
         if (!nextHandle.trim() && detectedSocials[0]) {
           const firstUrl = detectedSocials[0];
           nextHandle = firstUrl;
-          if (/instagram/i.test(firstUrl)) nextPlatform = 'instagram';
-          else if (/youtube|youtu\.be/i.test(firstUrl)) nextPlatform = 'youtube';
-          else if (/linkedin/i.test(firstUrl)) nextPlatform = 'linkedin';
-          else nextPlatform = 'tiktok';
+          nextPlatform = detectSocialPlatform(firstUrl);
+        }
+
+        const primaryResolved = buildSocialUrl(nextPlatform, nextHandle).toLowerCase();
+        const existingExtras = [...current.extraSocials];
+        const existingUrls = new Set(
+          [
+            primaryResolved,
+            ...existingExtras.map((item) => buildSocialUrl(item.platform, item.handle).toLowerCase()),
+          ].filter(Boolean),
+        );
+        for (const detectedUrl of detectedSocials) {
+          if (existingExtras.length >= 7) break;
+          const normalized = detectedUrl.trim().toLowerCase();
+          if (!normalized || existingUrls.has(normalized)) continue;
+          existingUrls.add(normalized);
+          existingExtras.push({
+            platform: detectSocialPlatform(detectedUrl),
+            handle: detectedUrl,
+          });
         }
 
         const mergedPortfolio = Array.from(
@@ -340,6 +429,7 @@ export default function CreatorRegistrationForm({
           ...current,
           socialPlatform: nextPlatform,
           socialHandle: nextHandle,
+          extraSocials: existingExtras,
           selectedTopics:
             Array.isArray(ai.topicLabels) && ai.topicLabels.length > 0
               ? ai.topicLabels.slice(0, 3)
@@ -389,8 +479,11 @@ export default function CreatorRegistrationForm({
     try {
       const socialUrl = buildSocialUrl(form.socialPlatform, form.socialHandle);
       const cleanHandle = extractDisplayHandle(form.socialHandle, socialUrl);
+      const extraSocialUrls = form.extraSocials
+        .map((item) => buildSocialUrl(item.platform, item.handle))
+        .filter(Boolean);
       const mergedSocialLinks = Array.from(
-        new Set([socialUrl, ...autofillExtraSocials].filter(Boolean)),
+        new Set([socialUrl, ...extraSocialUrls, ...autofillExtraSocials].filter(Boolean)),
       ).slice(0, 8);
       const response = await fetch('/api/creators/register', {
         method: 'POST',
@@ -666,19 +759,70 @@ export default function CreatorRegistrationForm({
                       required
                       value={form.socialHandle}
                       onChange={(e) => update('socialHandle', e.target.value)}
-                      placeholder={
-                        form.socialPlatform === 'tiktok'
-                          ? '@dein.tiktok'
-                          : form.socialPlatform === 'instagram'
-                            ? '@dein.instagram'
-                            : form.socialPlatform === 'linkedin'
-                              ? 'linkedin.com/in/dein-profil'
-                              : '@dein.kanal oder youtube.com/@...'
-                      }
+                      placeholder={getPlatformPlaceholder(form.socialPlatform)}
                       className={fieldClass}
                     />
+
+                    {form.extraSocials.length > 0 && (
+                      <div className="mt-3 space-y-2.5">
+                        {form.extraSocials.map((entry, idx) => (
+                          <div key={idx} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <select
+                              aria-label={`Plattform für Zusatzkanal ${idx + 1}`}
+                              value={entry.platform}
+                              onChange={(e) =>
+                                updateExtraSocial(idx, { platform: e.target.value as SocialPlatformChoice })
+                              }
+                              className="min-h-[46px] rounded-[12px] border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#202124] outline-none focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15 sm:w-36 sm:shrink-0"
+                            >
+                              <option value="tiktok">TikTok</option>
+                              <option value="instagram">Instagram</option>
+                              <option value="youtube">YouTube</option>
+                              <option value="linkedin">LinkedIn</option>
+                            </select>
+                            <div className="flex flex-1 items-center gap-2">
+                              <input
+                                type="text"
+                                aria-label={`Handle oder Link für Zusatzkanal ${idx + 1}`}
+                                value={entry.handle}
+                                onChange={(e) => updateExtraSocial(idx, { handle: e.target.value })}
+                                placeholder={getPlatformPlaceholder(entry.platform)}
+                                className={fieldClass}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeExtraSocial(idx)}
+                                aria-label={`Zusatzkanal ${idx + 1} entfernen`}
+                                className="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-[12px] border border-[#DCE2EA] bg-white text-[#5C6470] transition-colors hover:border-[#D10523] hover:text-[#D10523]"
+                              >
+                                <X size={16} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                      {form.extraSocials.length < 7 ? (
+                        <button
+                          type="button"
+                          onClick={addExtraSocial}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#06458F]/30 bg-white px-3.5 text-xs font-semibold text-[#06458F] transition-colors hover:border-[#06458F] hover:bg-[#EBF2FA]"
+                        >
+                          <Plus size={14} aria-hidden="true" />
+                          <span>Weiteren Kanal hinzufügen</span>
+                        </button>
+                      ) : (
+                        <span className="text-xs font-medium text-[#5C6470]">Maximal 8 Kanäle erreicht.</span>
+                      )}
+                      <span className="text-xs text-[#5C6470]">
+                        {1 + form.extraSocials.length} von 8 Kanälen
+                      </span>
+                    </div>
+
                     <p className="mt-1.5 text-xs text-[#5C6470]">
-                      Du kannst deinen Benutzernamen oder direkt einen vollständigen Kanal-Link einfügen. Im Konto kannst du später weitere Kanäle ergänzen und verifizieren.
+                      Du kannst Benutzernamen oder vollständige Links einfügen (z. B. TikTok + Instagram + YouTube) und später im Konto weitere Kanäle verifizieren.
                     </p>
                   </div>
 
