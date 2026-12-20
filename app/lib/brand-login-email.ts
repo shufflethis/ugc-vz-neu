@@ -13,6 +13,7 @@ export function buildBrandLoginEmail({
   otpCode,
   campaignTitle,
   invitedCount = 0,
+  isDraft = false,
 }: {
   name?: string;
   company?: string;
@@ -20,6 +21,7 @@ export function buildBrandLoginEmail({
   otpCode?: string;
   campaignTitle?: string;
   invitedCount?: number;
+  isDraft?: boolean;
 }) {
   const greetingName = (name || company || '').trim().split(/\s+/)[0] || 'Team';
   const safeUrl = htmlEscape(loginUrl);
@@ -27,10 +29,12 @@ export function buildBrandLoginEmail({
   const hasCampaign = Boolean(campaignTitle);
 
   const intro = hasCampaign
-    ? `deine Kampagne <strong style="color:#202124;">„${htmlEscape(campaignTitle!)}“</strong> ist in deinem Marken-Konto bei UGC VZ angelegt${invitedCount > 0 ? ` (${invitedCount} Creator direkt eingeladen)` : ''}. Gib den Code im Browser ein oder öffne deine Kampagne direkt per Klick.`
+    ? isDraft
+      ? `dein Kampagnen-Entwurf <strong style="color:#202124;">„${htmlEscape(campaignTitle!)}“</strong> ist in deinem Marken-Konto bei UGC VZ gespeichert${invitedCount > 0 ? ` (${invitedCount} Creator vorgemerkt - Einladungen gehen erst raus, nachdem du deine E-Mail bestätigt und dein Budget reserviert hast)` : ''}. Gib den Code im Browser ein oder öffne deinen Entwurf direkt per Klick.`
+      : `deine Kampagne <strong style="color:#202124;">„${htmlEscape(campaignTitle!)}“</strong> ist in deinem Marken-Konto bei UGC VZ angelegt${invitedCount > 0 ? ` (${invitedCount} Creator direkt eingeladen)` : ''}. Gib den Code im Browser ein oder öffne deine Kampagne direkt per Klick.`
     : 'hier ist dein persönlicher Zugang für dein Marken-Konto bei UGC VZ. Gib den 6-stelligen Code direkt im Browser ein oder melde dich per Klick an.';
 
-  const ctaLabel = hasCampaign ? 'Kampagne öffnen' : 'Im Marken-Konto anmelden';
+  const ctaLabel = hasCampaign ? (isDraft ? 'Entwurf öffnen' : 'Kampagne öffnen') : 'Im Marken-Konto anmelden';
 
   const codeBlock = safeCode
     ? `<div style="margin:22px 0;padding:20px 22px;border-radius:12px;background:#F5F7FA;border:1px solid #C4D7EF;text-align:center;">

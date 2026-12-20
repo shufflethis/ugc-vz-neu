@@ -366,6 +366,42 @@ export default function BrandsPage() {
               </span>
             </Link>
           </div>
+
+          {/* Betreutes Videopaket auf Anfrage fuer groessere Volumina */}
+          <div
+            id="videopakete"
+            className="mt-6 flex flex-col justify-between gap-6 rounded-[24px] border border-[#06458F]/25 bg-[#F5F7FA] p-6 sm:p-8 lg:flex-row lg:items-center"
+          >
+            <div className="max-w-2xl space-y-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <span className="rounded-full bg-[#06458F] px-3 py-1 text-white">Auf Anfrage</span>
+                <span className="rounded-full bg-[#EBF2FA] px-3 py-1 font-mono font-bold text-[#06458F]">
+                  Ab 10 Videos · ab 2.500 € Volumen
+                </span>
+              </div>
+              <h3 className="font-display text-2xl font-bold text-[#202124]">
+                Größeres Videopaket mit betreutem Casting
+              </h3>
+              <p className="text-sm leading-6 text-[#5C6470] sm:text-base">
+                Unter 2.500 € buchst du direkt im Self-Service. Ab 10 Videos und 2.500 € Kampagnenvolumen erstellen wir auf Wunsch ein individuelles Paket inklusive Briefing-Feinschliff, Vorauswahl passender DACH-Creator, Koordination und klaren Ad-Nutzungsrechten.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row lg:flex-col">
+              <a
+                href="mailto:hi@ugc-vz.de?subject=Anfrage%20UGC-Videopaket%20(ab%2010%20Videos%20%2F%20ab%202.500%20EUR)&body=Hallo%20UGC%20VZ%20Team%2C%0A%0Awir%20interessieren%20uns%20f%C3%BCr%20ein%20betreutes%20Videopaket%3A%0A-%20Produkt%20%2F%20Website%3A%20%0A-%20Gew%C3%BCnschte%20Anzahl%20Videos%20(ab%2010)%3A%20%0A-%20Budgetrahmen%20(ab%202.500%20EUR)%3A%20%0A-%20Gew%C3%BCnschter%20Start%3A%20"
+                className="btn-press inline-flex min-h-[48px] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#06458F] px-5 text-sm font-semibold text-white hover:bg-[#053673]"
+              >
+                <span>Paket anfragen</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </a>
+              <Link
+                href="/contact"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#DCE2EA] bg-white px-5 text-xs font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F]"
+              >
+                Kontakt &amp; Telefon
+              </Link>
+            </div>
+          </div>
         </div>
       </section>
 

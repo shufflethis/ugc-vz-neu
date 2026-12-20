@@ -51,7 +51,7 @@ import fs from 'fs';
 import path from 'path';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { isValidInternalSearchToken } from '@/app/lib/internal-search-token';
-import { logSearch } from '@/app/lib/search-log';
+import { logSearchWithFunnel } from '@/app/lib/search-log';
 import { isUsableCustomImageUrl } from '@/app/lib/social-avatar';
 import {
   CATEGORY_ID_SET,
@@ -954,7 +954,7 @@ export async function POST(req: Request) {
       `[${requestId}] Search done in ${processingTime}ms: matched=${rawMatchedCreators.length}/${searchRecords.length} alt=${alternatives.length} returned=${finalCreators.length} cat=${primaryQueryCategory || 'none'} hybrid=${Boolean(queryEmbedding || ftsRanks.size)} reranked=${Boolean(rerankVerdicts)}`,
     );
 
-    const searchLogId = await logSearch(
+    const { searchLogId, funnelId } = await logSearchWithFunnel(
       query,
       rawMatchedCreators.length,
       req.headers.get('x-search-source') === 'agent' ? 'agent' : 'web',
@@ -969,6 +969,7 @@ export async function POST(req: Request) {
       detectedCategory: primaryQueryCategory,
       detectedCategoryLabel: primaryQueryCategoryLabel,
       searchLogId,
+      funnelId,
       alternatives: alternatives.slice(0, 6).map(publicCard),
       pool: {
         size: searchRecords.length,

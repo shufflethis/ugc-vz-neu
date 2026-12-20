@@ -135,8 +135,8 @@ export default function SiteHeader() {
   const currentLocaleShort = LOCALE_OPTIONS.find((item) => item.code === locale)?.short || 'DE';
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#DCE2EA]/90 bg-white/95 px-4 shadow-[0_1px_2px_rgba(6,69,143,0.04)] backdrop-blur-md supports-[backdrop-filter]:bg-white/90 sm:px-6 lg:px-8">
-      <div className="mx-auto flex h-[66px] max-w-[1200px] items-center justify-between gap-2 sm:h-[74px] sm:gap-3">
+    <header className="sticky top-0 z-40 border-b border-[#DCE2EA]/90 bg-white/95 px-3 shadow-[0_1px_2px_rgba(6,69,143,0.04)] backdrop-blur-md supports-[backdrop-filter]:bg-white/90 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-[64px] max-w-[1200px] items-center justify-between gap-2 sm:h-[74px] sm:gap-3">
         <Link
           href={homeHref}
           aria-label="UGC VZ Startseite"
@@ -148,7 +148,7 @@ export default function SiteHeader() {
             alt="UGC VZ"
             width={142}
             height={46}
-            className="block h-9 w-auto dark:hidden sm:h-10"
+            className="block h-8 w-auto dark:hidden sm:h-10"
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -156,7 +156,7 @@ export default function SiteHeader() {
             alt="UGC VZ"
             width={142}
             height={46}
-            className="hidden h-9 w-auto dark:block sm:h-10"
+            className="hidden h-8 w-auto dark:block sm:h-10"
           />
         </Link>
 
@@ -184,10 +184,10 @@ export default function SiteHeader() {
           })}
         </nav>
 
-        {/* Rechts: Sprache + Dark Mode + Creator + Anmelden + Primary CTA + Mobile Menu */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {/* Sprachumschalter DE / EN / 中文 */}
-          <div ref={langRef} className="relative">
+        {/* Rechts: Sprache + Dark Mode (ab md; mobil im Menue) + Creator + Anmelden + Primary CTA + Mobile Menu */}
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Sprachumschalter DE / EN / 中文 (Desktop-Leiste; mobil im Burger-Menue) */}
+          <div ref={langRef} className="relative hidden md:block">
             <button
               type="button"
               onClick={() => setLangOpen((open) => !open)}
@@ -230,10 +230,11 @@ export default function SiteHeader() {
             )}
           </div>
 
-          {/* Optionaler Dark-Mode-Toggle (Light Mode bleibt Standard) */}
+          {/* Optionaler Dark-Mode-Toggle (Desktop-Leiste; mobil im Burger-Menue) */}
           <ThemeToggle
             labelLight={intl ? intl.themeLight : 'Hellen Modus aktivieren'}
             labelDark={intl ? intl.themeDark : 'Dunklen Modus aktivieren'}
+            className="hidden md:inline-flex"
           />
 
           {isCreatorLoggedIn ? (
@@ -361,7 +362,7 @@ export default function SiteHeader() {
               {/* Primary Button: Directory Blue (#06458F) mit weisser Schrift */}
               <Link
                 href={primaryCta.href}
-                className="btn-press inline-flex min-h-[40px] items-center whitespace-nowrap rounded-[8px] bg-[#06458F] px-3.5 text-xs font-semibold text-white shadow-[0_2px_10px_rgba(6,69,143,0.22)] hover:-translate-y-[0.5px] hover:bg-[#053673] hover:shadow-[0_6px_18px_rgba(6,69,143,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 sm:min-h-[42px] sm:px-4 sm:text-sm"
+                className="btn-press inline-flex min-h-[38px] items-center whitespace-nowrap rounded-[8px] bg-[#06458F] px-2.5 text-xs font-semibold text-white shadow-[0_2px_10px_rgba(6,69,143,0.22)] hover:-translate-y-[0.5px] hover:bg-[#053673] hover:shadow-[0_6px_18px_rgba(6,69,143,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 sm:min-h-[42px] sm:px-4 sm:text-sm"
               >
                 {primaryCta.label}
               </Link>
@@ -396,6 +397,39 @@ export default function SiteHeader() {
                       {item.label}
                     </Link>
                   ))}
+                </div>
+                <div className="my-2 border-t border-[#DCE2EA]" />
+                <div className="px-2 py-1">
+                  <div className="flex items-center justify-between gap-2 px-1.5 pb-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C6470]">
+                      <Globe2 size={13} className="text-[#06458F]" aria-hidden="true" />
+                      <span>Sprache &amp; Ansicht</span>
+                    </span>
+                    <ThemeToggle
+                      labelLight={intl ? intl.themeLight : 'Hellen Modus aktivieren'}
+                      labelDark={intl ? intl.themeDark : 'Dunklen Modus aktivieren'}
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {LOCALE_OPTIONS.map((opt) => {
+                      const targetHref = getLocalizedPath(pathname, opt.code);
+                      const active = opt.code === locale;
+                      return (
+                        <Link
+                          key={opt.code}
+                          href={targetHref}
+                          onClick={() => setMobileOpen(false)}
+                          className={`flex min-h-[36px] items-center justify-center rounded-[8px] border text-xs font-bold transition-colors ${
+                            active
+                              ? 'border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
+                              : 'border-[#DCE2EA] bg-white text-[#202124] hover:border-[#06458F]'
+                          }`}
+                        >
+                          {opt.short}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div className="my-2 border-t border-[#DCE2EA]" />
                 {isCreatorLoggedIn ? (

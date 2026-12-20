@@ -6,6 +6,10 @@ import {
   CREATOR_FEE_RATE,
   STANDARD_BRAND_FEE_RATE,
   calculateCampaignBudgetBreakdown,
+  calculateCountedTkpCents,
+  calculateFixedVideoBudgetBreakdown,
+  calculateIncludedFeeForCreatorPayoutCents,
+  calculateMinimumBudgetForCreatorPayoutCents,
   formatCountdownParts,
   getActivePromo,
 } from '../app/lib/platform-pricing';
@@ -67,6 +71,25 @@ async function main() {
   assert.equal(bf1000.promoBonusForCreatorsCents, 5_000); // 50 EUR mehr fuer Views!
   assert.equal(bf1000.feeCents + bf1000.creatorPoolCents, bf1000.budgetCents);
   assert.equal(bf1000.estimatedViews, 450_000);
+
+  // 2b. Volle 1.000er-Regel + einheitliche Fixpreis-In-Budget-Formel (kein 236 vs. 230 EUR Widerspruch, kein Unterdeckungs-Bug)
+  assert.equal(calculateCountedTkpCents(42_800, 200), 8_400);
+  assert.equal(calculateCountedTkpCents(999, 200), 0);
+  const fee200 = calculateIncludedFeeForCreatorPayoutCents(20_000, 1500);
+  assert.equal(fee200.creatorCents, 20_000);
+  assert.equal(fee200.feeCents, 3_529);
+  assert.equal(fee200.totalBudgetCents, 23_529);
+  assert.equal(calculateMinimumBudgetForCreatorPayoutCents(20_000, 1500), 23_529);
+  const fixed50 = calculateFixedVideoBudgetBreakdown(50, 200, new Date('2026-12-05T12:00:00+01:00'));
+  assert.equal(fixed50.affordableVideos, 0);
+  assert.equal(fixed50.underfunded, true);
+  assert.equal(fixed50.minBudgetForOneVideoEur, 236);
+  const fixed236 = calculateFixedVideoBudgetBreakdown(236, 200, new Date('2026-12-05T12:00:00+01:00'));
+  assert.equal(fixed236.affordableVideos, 1);
+  assert.equal(fixed236.allocatedCreatorCents, 20_000);
+  assert.equal(fixed236.allocatedFeeCents, 3_529);
+  assert.equal(fixed236.unallocatedRestCents, 71);
+  assert.equal(fixed236.allocatedCreatorCents + fixed236.allocatedFeeCents + fixed236.unallocatedRestCents, 23_600);
 
   const countdown = formatCountdownParts(90_061_000); // 1d 1h 1m 1s
   assert.equal(countdown.days, 1);

@@ -307,12 +307,11 @@ export default function EditorialMotionHero({
                       className="aspect-[9/14] w-full object-cover"
                     />
                     <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#062A59]/90 px-2 py-0.5 text-[10px] font-bold text-white">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#F2072A]" />
-                      Live
+                      Beispiel
                     </span>
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#062A59]/95 via-[#062A59]/50 to-transparent p-2.5 text-white">
                       <p className="font-mono text-[11px] font-bold tabular-nums">42.800 Views</p>
-                      <p className="text-[10px] font-semibold text-[#9AF0BE]">✓ Zählt · 85,60 €</p>
+                      <p className="text-[10px] font-semibold text-[#9AF0BE]">✓ 42k zählen · 84,00 €</p>
                     </div>
                   </div>
                 </div>
@@ -372,23 +371,23 @@ export default function EditorialMotionHero({
 
               <div className="mt-4 lg:mt-5">{heading}</div>
 
-              <p className="mt-4 max-w-[400px] text-base leading-7 text-[#5C6470] lg:mt-5 lg:text-[17px] lg:leading-[1.6]">
-                Kauf einzelne UGC-Videos zum Festpreis (auch ohne Posting für Ads) oder starte View-Kampagnen auf TikTok und Instagram. Echte DACH-Creator, feste Budget-Obergrenze, kein Abo.
+              <p className="mt-4 max-w-[420px] text-base leading-7 text-[#5C6470] lg:mt-5 lg:text-[17px] lg:leading-[1.6]">
+                Finde passende Creator aus Deutschland, Österreich und der Schweiz. Kaufe fertige Werbevideos zum Festpreis oder bezahle für geprüfte Reichweite auf TikTok und Instagram.
               </p>
 
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center lg:mt-7">
                 <Link
-                  href="/brand?tab=signup"
+                  href="#search"
                   className="btn-press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[8px] bg-[#06458F] px-7 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(6,69,143,0.25)] hover:-translate-y-[1px] hover:bg-[#053673] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 sm:min-h-[52px] sm:text-base"
                 >
-                  <span>Kampagne starten</span>
+                  <span>Creator ansehen</span>
                   <ArrowRight size={17} aria-hidden="true" />
                 </Link>
                 <Link
-                  href="#so-funktionierts"
+                  href="#schnell-brief"
                   className="btn-press inline-flex min-h-[48px] items-center justify-center rounded-[8px] border border-[#DCE2EA] bg-white px-5 text-sm font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F] sm:min-h-[52px]"
                 >
-                  So läuft&apos;s
+                  Kampagne planen
                 </Link>
               </div>
 
@@ -406,14 +405,14 @@ export default function EditorialMotionHero({
                 </Link>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-2 text-xs font-medium text-[#5C6470]">
-                <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1">
-                  <Check size={12} className="text-[#06458F]" aria-hidden="true" />
-                  Kostenloses Konto
-                </span>
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-medium text-[#5C6470]">
                 <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1">
                   <Check size={12} className="text-[#06458F]" aria-hidden="true" />
                   Kein Abo
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1">
+                  <Check size={12} className="text-[#06458F]" aria-hidden="true" />
+                  15 % Servicegebühr im Budget
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1">
                   <Check size={12} className="text-[#06458F]" aria-hidden="true" />
@@ -422,15 +421,15 @@ export default function EditorialMotionHero({
               </div>
             </div>
 
-            {/* KOMPAKTE STUDIO-BUEHNE AUF MOBILE / TABLET (< lg) */}
-            <div className="relative mx-auto mt-8 w-full max-w-[380px] overflow-hidden rounded-[20px] border border-[#DCE2EA] bg-white pt-6 shadow-[0_12px_32px_rgba(6,69,143,0.08)] lg:hidden">
+            {/* KOMPAKTE STUDIO-BUEHNE AUF TABLET (sm..md; mobil ausgeblendet damit Suche sofort startet) */}
+            <div className="relative mx-auto mt-6 hidden w-full max-w-[380px] overflow-hidden rounded-[20px] border border-[#DCE2EA] bg-white pt-5 shadow-[0_12px_32px_rgba(6,69,143,0.08)] sm:block lg:hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/motion-hero/creator-hero-cutout.webp"
                 alt="DACH UGC Creator im Studio"
                 width={348}
                 height={973}
-                className="mx-auto h-[360px] w-auto object-contain object-bottom"
+                className="mx-auto h-[260px] w-auto object-contain object-bottom"
               />
               <div className="absolute right-3 top-4 w-[96px] overflow-hidden rounded-[12px] border-2 border-white shadow-lg">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -451,8 +450,8 @@ export default function EditorialMotionHero({
               </div>
             </div>
 
-            {/* RECHTE SPALTE UNTEN: ORLA-SIGNATURE FAKTEN-TABELLE + LIVE BUDGET-BAR */}
-            <div className="relative z-30 mt-5 lg:col-span-4 lg:col-start-9 lg:mt-0 lg:self-end">
+            {/* RECHTE SPALTE UNTEN: ORLA-SIGNATURE FAKTEN-TABELLE + LIVE BUDGET-BAR (ab sm) */}
+            <div className="relative z-30 mt-5 hidden sm:block lg:col-span-4 lg:col-start-9 lg:mt-0 lg:self-end">
               <div className="rounded-[14px] border border-[#DCE2EA] bg-white/95 p-5 shadow-[0_12px_36px_rgba(6,69,143,0.08)]">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#202124]">

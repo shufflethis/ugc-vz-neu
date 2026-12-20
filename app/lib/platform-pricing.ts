@@ -88,6 +88,78 @@ export function getActivePromo(now: Date = new Date()): ActivePromoState {
   };
 }
 
+export interface FixedVideoBudgetBreakdown {
+  budgetCents: number;
+  videoPriceCents: number;
+  feeRate: number;
+  feeRateBps: number;
+  creatorPoolCents: number;
+  maxFeeCents: number;
+  affordableVideos: number;
+  underfunded: boolean;
+  minBudgetForOneVideoCents: number;
+  minBudgetForOneVideoEur: number;
+  allocatedCreatorCents: number;
+  allocatedFeeCents: number;
+  allocatedTotalCents: number;
+  unallocatedRestCents: number;
+  promoActive: boolean;
+}
+
+/**
+ * Einheitliche TKP-Abrechnungsregel (FAQ, View-Sync, Settlement):
+ * Gezaehlt wird ausschließlich in vollen 1.000er-Schritten.
+ */
+export function calculateCountedTkpCents(views: number, ratePer1000Cents: number): number {
+  const safeViews = Number.isFinite(views) && views > 0 ? Math.floor(views) : 0;
+  const safeRate = Number.isFinite(ratePer1000Cents) && ratePer1000Cents > 0 ? Math.round(ratePer1000Cents) : 0;
+  return Math.floor(safeViews / 1000) * safeRate;
+}
+
+/**
+ * Einheitliche In-Budget-Gebuehrenformel fuer ein gewuenschtes Creator-Honorar:
+ * Bei 15 % Servicegebuehr im Gesamtbudget (feeRateBps = 1500) entfallen 85 % auf den Creator
+ * und 15 % auf die Plattformgebuehr: fee = round(creator * feeBps / (10000 - feeBps)).
+ */
+export function calculateIncludedFeeForCreatorPayoutCents(
+  creatorPayoutCents: number,
+  feeRateBps: number = STANDARD_BRAND_FEE_BPS,
+): { creatorCents: number; feeCents: number; totalBudgetCents: number } {
+  const safeCreator = Number.isFinite(creatorPayoutCents) && creatorPayoutCents > 0 ? Math.round(creatorPayoutCents) : 0;
+  const safeBps = Number.isFinite(feeRateBps) ? Math.max(0, Math.min(5000, Math.round(feeRateBps))) : STANDARD_BRAND_FEE_BPS;
+  if (safeCreator === 0 || safeBps === 0) {
+    return { creatorCents: safeCreator, feeCents: 0, totalBudgetCents: safeCreator };
+  }
+  const feeCents = Math.round((safeCreator * safeBps) / (10_000 - safeBps));
+  return {
+    creatorCents: safeCreator,
+    feeCents,
+    totalBudgetCents: safeCreator + feeCents,
+  };
+}
+
+/**
+ * Minimal notwendige Budget-Obergrenze in Cent, damit der Creator-Pool
+ * (budget - round(budget * feeBps / 10000)) mindestens creatorPayoutCents deckt.
+ */
+export function calculateMinimumBudgetForCreatorPayoutCents(
+  creatorPayoutCents: number,
+  feeRateBps: number = STANDARD_BRAND_FEE_BPS,
+): number {
+  const safeCreator = Number.isFinite(creatorPayoutCents) && creatorPayoutCents > 0 ? Math.round(creatorPayoutCents) : 0;
+  const safeBps = Number.isFinite(feeRateBps) ? Math.max(0, Math.min(5000, Math.round(feeRateBps))) : STANDARD_BRAND_FEE_BPS;
+  if (safeCreator === 0 || safeBps === 0) return safeCreator;
+
+  let candidate = Math.ceil((safeCreator * 10_000) / (10_000 - safeBps));
+  while (candidate > 0 && candidate - 1 - Math.round(((candidate - 1) * safeBps) / 10_000) >= safeCreator) {
+    candidate -= 1;
+  }
+  while (candidate - Math.round((candidate * safeBps) / 10_000) < safeCreator) {
+    candidate += 1;
+  }
+  return candidate;
+}
+
 export function calculateCampaignBudgetBreakdown(
   budgetEur: number,
   ratePer1000Eur: number,
@@ -108,9 +180,9 @@ export function calculateCampaignBudgetBreakdown(
   const promoBonusForCreatorsCents = promo.active ? Math.max(0, creatorPoolCents - standardCreatorPoolCents) : 0;
 
   const estimatedViews =
-    ratePer1000Cents > 0 ? Math.floor((creatorPoolCents / ratePer1000Cents) * 1000) : 0;
+    ratePer1000Cents > 0 ? Math.floor(creatorPoolCents / ratePer1000Cents) * 1000 : 0;
   const standardEstimatedViews =
-    ratePer1000Cents > 0 ? Math.floor((standardCreatorPoolCents / ratePer1000Cents) * 1000) : 0;
+    ratePer1000Cents > 0 ? Math.floor(standardCreatorPoolCents / ratePer1000Cents) * 1000 : 0;
 
   return {
     budgetCents,
@@ -126,6 +198,47 @@ export function calculateCampaignBudgetBreakdown(
     standardEstimatedViews,
     promoActive: promo.active,
     isCyberMonday: promo.isCyberMonday,
+  };
+}
+
+export function calculateFixedVideoBudgetBreakdown(
+  budgetEur: number,
+  videoPriceEur: number,
+  now: Date = new Date(),
+): FixedVideoBudgetBreakdown {
+  const promo = getActivePromo(now);
+  const safeBudgetEur = Number.isFinite(budgetEur) && budgetEur > 0 ? budgetEur : 0;
+  const safeVideoPriceEur = Number.isFinite(videoPriceEur) && videoPriceEur > 0 ? videoPriceEur : 0;
+
+  const budgetCents = Math.round(safeBudgetEur * 100);
+  const videoPriceCents = Math.round(safeVideoPriceEur * 100);
+  const maxFeeCents = Math.round(budgetCents * promo.rate);
+  const creatorPoolCents = budgetCents - maxFeeCents;
+
+  const affordableVideos = videoPriceCents > 0 ? Math.floor(creatorPoolCents / videoPriceCents) : 0;
+  const minBudgetForOneVideoCents = calculateMinimumBudgetForCreatorPayoutCents(videoPriceCents, promo.rateBps);
+  const allocatedCreatorCents = affordableVideos * videoPriceCents;
+  const allocatedBreakdown = calculateIncludedFeeForCreatorPayoutCents(allocatedCreatorCents, promo.rateBps);
+  const allocatedFeeCents = Math.min(allocatedBreakdown.feeCents, Math.max(0, budgetCents - allocatedCreatorCents));
+  const allocatedTotalCents = allocatedCreatorCents + allocatedFeeCents;
+  const unallocatedRestCents = Math.max(0, budgetCents - allocatedTotalCents);
+
+  return {
+    budgetCents,
+    videoPriceCents,
+    feeRate: promo.rate,
+    feeRateBps: promo.rateBps,
+    creatorPoolCents,
+    maxFeeCents,
+    affordableVideos,
+    underfunded: videoPriceCents > 0 && affordableVideos < 1,
+    minBudgetForOneVideoCents,
+    minBudgetForOneVideoEur: Math.ceil(minBudgetForOneVideoCents / 100),
+    allocatedCreatorCents,
+    allocatedFeeCents,
+    allocatedTotalCents,
+    unallocatedRestCents,
+    promoActive: promo.active,
   };
 }
 

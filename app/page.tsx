@@ -114,39 +114,33 @@ export default async function Home() {
         heading={
           <h1
             id="home-title"
-            className="font-display text-[40px] font-extrabold leading-[1.03] tracking-[-0.036em] text-[#202124] sm:text-5xl lg:text-[56px] lg:leading-[1.01] xl:text-[66px]"
+            className="font-display text-[34px] font-extrabold leading-[1.05] tracking-[-0.032em] text-[#202124] sm:text-5xl lg:text-[48px] lg:leading-[1.03] xl:text-[56px]"
           >
-            Echte Creator.
+            Lass echte Menschen
             <br />
-            Echte Views.
+            Werbung für dein
             <br />
-            <span className="text-[#06458F]">Dein Budget</span>
+            <span className="text-[#06458F]">Produkt machen</span>
             <span className="text-[#F2072A]">.</span>
           </h1>
         }
       />
 
-      {/* ---------- 2. Logo-Leiste (Spec 8.2 home.logos) ---------- */}
-      <TrustElements compact />
-
-      {/* ---------- 3. Schnell-Brief in 60 Sekunden (Spec 8.2 home.brief) ---------- */}
-      <QuickBriefCard />
-
-      {/* ---------- 4. Interaktive KI-Creator-Suche ---------- */}
+      {/* ---------- 2. Interaktive KI-Creator-Suche (direkt erreichbar, auch mobil weit oben) ---------- */}
       <section
         id="search"
         aria-labelledby="home-search-title"
-        className="scroll-mt-20 border-y border-[#DCE2EA] bg-white px-5 py-16 sm:px-8 sm:py-24"
+        className="scroll-mt-20 border-b border-[#DCE2EA] bg-white px-5 py-12 sm:px-8 sm:py-20"
       >
         <div className="mx-auto max-w-[1200px]">
           <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-2xl">
-              <p className="text-sm font-medium text-[#5C6470]">Creator-Verzeichnis direkt testen</p>
+              <p className="text-sm font-medium text-[#06458F]">Creator-Verzeichnis direkt testen</p>
               <h2
                 id="home-search-title"
-                className="mt-1 font-display text-[28px] font-bold leading-[32px] tracking-[-0.02em] text-[#202124] sm:text-[36px] sm:leading-[42px]"
+                className="mt-1 font-display text-[26px] font-bold leading-[30px] tracking-[-0.02em] text-[#202124] sm:text-[36px] sm:leading-[42px]"
               >
-                Oder direkt passende Creator im Verzeichnis suchen
+                Passende DACH-Creator direkt finden
               </h2>
               <p className="mt-2 text-sm leading-6 text-[#5C6470] sm:text-base">
                 Beschreibe Produkt, Zielgruppe und Format. Die KI-Suche filtert in 20 Kategorien nach echten Profilen und Arbeitsproben.
@@ -166,6 +160,12 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      {/* ---------- 3. Logo-Leiste (Spec 8.2 home.logos) ---------- */}
+      <TrustElements compact />
+
+      {/* ---------- 4. Schnell-Brief in 60 Sekunden (Spec 8.2 home.brief) ---------- */}
+      <QuickBriefCard />
 
       {/* ---------- 5. Vorteile & Marken-Produktvideo (erhaltene Inhalte + neues 16:9 CI-Video) ---------- */}
       <section

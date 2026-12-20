@@ -1,4 +1,8 @@
 import type { getDatabase } from '@/app/lib/database';
+import {
+  calculateCountedTkpCents,
+  calculateIncludedFeeForCreatorPayoutCents,
+} from '@/app/lib/platform-pricing';
 
 type SqlClient = ReturnType<typeof getDatabase>;
 
@@ -1014,7 +1018,7 @@ export async function settleCountedSubmission(
 }> {
   const safeViews = Math.max(0, Math.floor(input.viewsAtCutoff));
   const countedThousands = Math.floor(safeViews / 1000);
-  const requestedCreatorCents = countedThousands * Math.max(0, Math.round(input.ratePer1000Cents));
+  const requestedCreatorCents = calculateCountedTkpCents(safeViews, input.ratePer1000Cents);
 
   let maxCreatorCapCents: number | null =
     input.maxPayoutPerCreatorCents != null
@@ -1723,10 +1727,11 @@ export async function settleFixedVideoSubmission(
     }
   } else {
     // 2b. Kein ausreichendes reserviertes Budget -> atomare Direktabbuchung aus brand_wallets.available_cents
+    // Einheitliche In-Budget-Gebuehrenformel identisch zu Branch 2a (campaign_reservations) und Rechnern.
     fundingSource = 'wallet';
     await ensureBrandWallet(sql, input.brandId);
-    const feeOnTop = Math.round((safeFixedCents * feeBps) / 10000);
-    const totalDebit = safeFixedCents + feeOnTop;
+    const { feeCents: includedFeeCents, totalBudgetCents: totalDebit } =
+      calculateIncludedFeeForCreatorPayoutCents(safeFixedCents, feeBps);
     const debited = await sql.query(
       `UPDATE brand_wallets
        SET available_cents = available_cents - $1, updated_at = now()
@@ -1741,7 +1746,7 @@ export async function settleFixedVideoSubmission(
       );
     }
     grantedCreatorCents = safeFixedCents;
-    grantedFeeCents = feeOnTop;
+    grantedFeeCents = includedFeeCents;
     const [resRow] = await sql.query(
       `SELECT reserved_cents FROM campaign_reservations WHERE campaign_id = $1`,
       [input.campaignId],

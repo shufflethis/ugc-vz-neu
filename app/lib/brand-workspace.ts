@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { getDatabase } from '@/app/lib/database';
 import { BRAND_LOGIN_TTL_MINUTES } from '@/app/lib/brand-login-email';
 import { humanizePriceText, safePortfolioUrl } from '@/app/lib/creator-public';
-import { getActivePromo } from '@/app/lib/platform-pricing';
+import { calculateCountedTkpCents, getActivePromo } from '@/app/lib/platform-pricing';
 import {
   detectHighRiskKeywords,
   getHighRiskFeeBps,
@@ -184,11 +184,22 @@ export interface CampaignPerformanceReport {
   }>;
 }
 
+export interface CampaignReservationView {
+  budgetCapCents: number;
+  platformFeeBps: number;
+  creatorPoolCapCents: number;
+  reservedCents: number;
+  releasedCreatorCents: number;
+  releasedFeeCents: number;
+  status: 'active' | 'closed';
+}
+
 export interface BrandCampaignDetail {
   campaign: CampaignSummary & { description: string };
   applications: CampaignApplicationView[];
   submissions: CampaignSubmissionView[];
   report: CampaignPerformanceReport;
+  reservation?: CampaignReservationView | null;
 }
 
 export interface CreatorCampaignItem {
@@ -787,10 +798,11 @@ export async function createBrandCampaign(
     usageRights?: string;
     deadline?: string;
     visibility?: CampaignVisibility;
+    initialStatus?: CampaignStatus;
     creatorPublicIds?: string[];
     sourceLeadPublicId?: string;
   },
-): Promise<{ id: string; publicId: string; invitedCount: number; reportShareToken: string }> {
+): Promise<{ id: string; publicId: string; status: CampaignStatus; invitedCount: number; reportShareToken: string }> {
   const title = cleanText(input.title, 140) || 'Neue UGC-Kampagne';
   const brandDisplayName = cleanText(input.brandDisplayName || brand.companyName || brand.contactName, 120) || 'Brand';
   const description = cleanMultiline(input.description, 3000);
@@ -841,6 +853,10 @@ export async function createBrandCampaign(
     }
   }
   const visibility: CampaignVisibility = input.visibility === 'invite_only' ? 'invite_only' : 'open';
+  const initialStatus: CampaignStatus =
+    input.initialStatus && ['draft', 'active', 'paused', 'completed'].includes(input.initialStatus)
+      ? input.initialStatus
+      : 'active';
   const requiresProductChoice = Boolean(input.requiresProductChoice);
   const productChoicePrompt = cleanText(input.productChoicePrompt, 240);
   const discountCode = cleanText(input.discountCode, 160);
@@ -897,7 +913,7 @@ export async function createBrandCampaign(
          affiliate_target_url, affiliate_webhook_secret,
          retainer_monthly_eur, retainer_videos_per_month, retainer_min_months,
          retainer_perks, requires_high_risk_billing
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,'active',$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37)
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$38,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37)
        RETURNING id, public_id`,
       [
         ...baseParams,
@@ -915,6 +931,7 @@ export async function createBrandCampaign(
         retainerMinMonths,
         retainerPerks,
         requiresHighRiskBilling,
+        initialStatus,
       ],
     )) as unknown as Array<any>;
     campaign = row;
@@ -936,9 +953,9 @@ export async function createBrandCampaign(
          tkp_eur_cents, requires_product_choice, product_choice_prompt, discount_code,
          briefing_checklist, required_mention, required_hashtags, report_share_token,
          usage_rights, deadline, visibility, status, source_lead_public_id
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,'active',$23)
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$24,$23)
        RETURNING id, public_id`,
-      baseParams,
+      [...baseParams, initialStatus],
     )) as unknown as Array<any>;
     campaign = row;
   }
@@ -970,9 +987,10 @@ export async function createBrandCampaign(
 
   let invitedCount = 0;
   if (validCreatorPublicIds.length) {
+    const invitedAtSql = initialStatus === 'draft' ? 'NULL' : 'now()';
     const invited = (await sql.query(
       `INSERT INTO brand_campaign_applications (campaign_id, creator_id, source, status, invited_at)
-       SELECT $1, p.id, 'invited', 'invited', now()
+       SELECT $1, p.id, 'invited', 'invited', ${invitedAtSql}
        FROM creator_profiles p
        WHERE p.public_id = ANY($2::text[]) AND p.status = 'active'
        ON CONFLICT (campaign_id, creator_id) DO NOTHING
@@ -982,12 +1000,12 @@ export async function createBrandCampaign(
     invitedCount = invited.length;
   }
 
-  return { id: String(campaign.id), publicId: String(campaign.public_id), invitedCount, reportShareToken };
+  return { id: String(campaign.id), publicId: String(campaign.public_id), status: initialStatus, invitedCount, reportShareToken };
 }
 
 const computeTkpEur = (views: number, tkpEurCents: number | null | undefined): number => {
   if (!tkpEurCents || tkpEurCents <= 0 || views <= 0) return 0;
-  return Math.round(((views / 1000) * (tkpEurCents / 100)) * 100) / 100;
+  return Math.round(calculateCountedTkpCents(views, tkpEurCents)) / 100;
 };
 
 const computeBudgetCapState = (
@@ -1611,6 +1629,31 @@ export async function getBrandCampaignDetail(
     maxPayoutPerCreatorCents,
   });
 
+  let reservation: CampaignReservationView | null = null;
+  try {
+    const [resRow] = (await sql.query(
+      `SELECT budget_cap_cents, platform_fee_bps, creator_pool_cap_cents,
+              reserved_cents, released_creator_cents, released_fee_cents, status
+       FROM campaign_reservations
+       WHERE campaign_id = $1
+       LIMIT 1`,
+      [campRow.id],
+    )) as unknown as Array<any>;
+    if (resRow) {
+      reservation = {
+        budgetCapCents: Number(resRow.budget_cap_cents || 0),
+        platformFeeBps: Number(resRow.platform_fee_bps || 1500),
+        creatorPoolCapCents: Number(resRow.creator_pool_cap_cents || 0),
+        reservedCents: Number(resRow.reserved_cents || 0),
+        releasedCreatorCents: Number(resRow.released_creator_cents || 0),
+        releasedFeeCents: Number(resRow.released_fee_cents || 0),
+        status: String(resRow.status) === 'closed' ? 'closed' : 'active',
+      };
+    }
+  } catch (resErr: any) {
+    if (resErr?.code !== '42P01' && resErr?.code !== '42703') throw resErr;
+  }
+
   return {
     campaign: {
       id: String(campRow.id),
@@ -1670,6 +1713,7 @@ export async function getBrandCampaignDetail(
     applications,
     submissions,
     report,
+    reservation,
   };
 }
 
@@ -2176,11 +2220,13 @@ export interface InviteCreatorsResult {
   campaign: {
     id: string;
     publicId: string;
+    status: CampaignStatus;
     title: string;
     brandDisplayName: string;
     deliverables: string;
     compensationSummary: string;
   };
+  draftBlocked?: boolean;
   invitedCount: number;
   alreadyInCampaignCount: number;
   newlyInvitedCreatorIds: string[];
@@ -2198,7 +2244,7 @@ export async function inviteCreatorsToCampaign(
   let campRow: any;
   try {
     const [row] = (await sql.query(
-      `SELECT id, public_id, title, brand_display_name, deliverables, compensation_model,
+      `SELECT id, public_id, status, title, brand_display_name, deliverables, compensation_model,
               budget_per_video_eur, tkp_eur_cents, affiliate_enabled, affiliate_type,
               affiliate_rate_bps, affiliate_fixed_cents, retainer_monthly_eur
        FROM brand_campaigns
@@ -2210,7 +2256,7 @@ export async function inviteCreatorsToCampaign(
   } catch (err: any) {
     if (err?.code !== '42703') throw err;
     const [row] = (await sql.query(
-      `SELECT id, public_id, title, brand_display_name, deliverables, compensation_model,
+      `SELECT id, public_id, status, title, brand_display_name, deliverables, compensation_model,
               budget_per_video_eur, tkp_eur_cents
        FROM brand_campaigns
        WHERE brand_id = $1 AND public_id = $2
@@ -2220,6 +2266,48 @@ export async function inviteCreatorsToCampaign(
     campRow = row;
   }
   if (!campRow) return null;
+
+  const campStatus = (['draft', 'active', 'paused', 'completed'].includes(String(campRow.status))
+    ? String(campRow.status)
+    : 'active') as CampaignStatus;
+
+  const compParts: string[] = [];
+  const tkpCents = campRow.tkp_eur_cents ? Number(campRow.tkp_eur_cents) : null;
+  const retainerMonthly = campRow.retainer_monthly_eur ? Number(campRow.retainer_monthly_eur) : null;
+  const budgetPerVideo = campRow.budget_per_video_eur ? Number(campRow.budget_per_video_eur) : null;
+  const affiliateEnabled = Boolean(campRow.affiliate_enabled) || campRow.compensation_model === 'affiliate';
+  if (tkpCents) compParts.push(`${(tkpCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
+  if (campRow.compensation_model === 'retainer' && retainerMonthly) {
+    compParts.push(`${retainerMonthly.toLocaleString('de-DE')} € / Monat Retainer`);
+  } else if (budgetPerVideo) {
+    compParts.push(`${budgetPerVideo} € Fixpreis / Video`);
+  }
+  if (affiliateEnabled) {
+    compParts.push(
+      campRow.affiliate_type === 'fixed_per_sale'
+        ? `${((Number(campRow.affiliate_fixed_cents) || 1500) / 100).toFixed(2).replace('.', ',')} € / Sale Affiliate`
+        : `${((Number(campRow.affiliate_rate_bps) || 1000) / 100).toFixed(0)} % Affiliate-Kickback`,
+    );
+  }
+  const campaignInfo = {
+    id: String(campRow.id),
+    publicId: String(campRow.public_id),
+    status: campStatus,
+    title: String(campRow.title),
+    brandDisplayName: String(campRow.brand_display_name || 'Brand'),
+    deliverables: String(campRow.deliverables || ''),
+    compensationSummary: compParts.join(' + ') || 'Vergütung laut Briefing',
+  };
+
+  if (campStatus === 'draft') {
+    return {
+      campaign: campaignInfo,
+      draftBlocked: true,
+      invitedCount: 0,
+      alreadyInCampaignCount: 0,
+      newlyInvitedCreatorIds: [],
+    };
+  }
 
   const validCreatorPublicIds = [...new Set((rawCreatorPublicIds || [])
     .map((id) => cleanText(id, 40))
@@ -2253,34 +2341,8 @@ export async function inviteCreatorsToCampaign(
     }
   }
 
-  const compParts: string[] = [];
-  const tkpCents = campRow.tkp_eur_cents ? Number(campRow.tkp_eur_cents) : null;
-  const retainerMonthly = campRow.retainer_monthly_eur ? Number(campRow.retainer_monthly_eur) : null;
-  const budgetPerVideo = campRow.budget_per_video_eur ? Number(campRow.budget_per_video_eur) : null;
-  const affiliateEnabled = Boolean(campRow.affiliate_enabled) || campRow.compensation_model === 'affiliate';
-  if (tkpCents) compParts.push(`${(tkpCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
-  if (campRow.compensation_model === 'retainer' && retainerMonthly) {
-    compParts.push(`${retainerMonthly.toLocaleString('de-DE')} € / Monat Retainer`);
-  } else if (budgetPerVideo) {
-    compParts.push(`${budgetPerVideo} € Fixpreis / Video`);
-  }
-  if (affiliateEnabled) {
-    compParts.push(
-      campRow.affiliate_type === 'fixed_per_sale'
-        ? `${((Number(campRow.affiliate_fixed_cents) || 1500) / 100).toFixed(2).replace('.', ',')} € / Sale Affiliate`
-        : `${((Number(campRow.affiliate_rate_bps) || 1000) / 100).toFixed(0)} % Affiliate-Kickback`,
-    );
-  }
-
   return {
-    campaign: {
-      id: String(campRow.id),
-      publicId: String(campRow.public_id),
-      title: String(campRow.title),
-      brandDisplayName: String(campRow.brand_display_name || 'Brand'),
-      deliverables: String(campRow.deliverables || ''),
-      compensationSummary: compParts.join(' + ') || 'Vergütung laut Briefing',
-    },
+    campaign: campaignInfo,
     invitedCount: newlyInvitedCreatorIds.length,
     alreadyInCampaignCount,
     newlyInvitedCreatorIds,

@@ -987,7 +987,8 @@ async function run() {
   assert.equal(fixedSettle1Replay.fundingSource, 'already_settled');
   assert.equal((await ensureCreatorBalance(sql, creatorIds[1])).availableCents, c2BalBefore + 20_000);
 
-  // Second fixed video (80 EUR): reservation only has 55 EUR left, so falls back cleanly to wallet (100 EUR available >= 80 + 12 = 92 EUR)
+  // Second fixed video (80 EUR): reservation only has 55 EUR left, so falls back cleanly to wallet
+  // Einheitliche 15-%-im-Budget-Formel (identisch zu Reservierung & Rechnern): 80 EUR Creator + round(8000 * 1500 / 8500) = 14,12 EUR Fee = 94,12 EUR <= 100 EUR Wallet
   const [subFixed2] = await sql.query(
     `INSERT INTO brand_campaign_submissions (campaign_id, application_id, creator_id, platform, content_url, status, spend_eur_cents)
      VALUES ($1, $2, $3, 'instagram', 'https://instagram.com/reel/fixed2', 'approved', 8000) RETURNING id`,
@@ -1003,7 +1004,7 @@ async function run() {
   assert.equal(fixedSettle2.settledNow, true);
   assert.equal(fixedSettle2.fundingSource, 'wallet');
   assert.equal(fixedSettle2.grantedCreatorCents, 8_000);
-  assert.equal(fixedSettle2.grantedFeeCents, 1_200);
+  assert.equal(fixedSettle2.grantedFeeCents, 1_412);
   assert.equal((await ensureCreatorBalance(sql, creatorIds[1])).availableCents, c2BalBefore + 28_000);
 
   // Third fixed video (500 EUR): neither reservation nor wallet covers -> must fail closed & leave no dangling settlement row

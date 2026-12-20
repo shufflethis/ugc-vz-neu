@@ -590,7 +590,7 @@ function BrandDashboard({
 
         {/* Integrierte Creator-Suche direkt im Brand-Workspace */}
         {showSearch && (() => {
-          const invitableCampaigns = campaigns.filter((c) => c.status !== 'completed');
+          const invitableCampaigns = campaigns.filter((c) => c.status === 'active' || c.status === 'paused');
           const selectedTarget = invitableCampaigns.find((c) => c.publicId === inviteCampaignPublicId) || null;
           return (
             <section

@@ -7,6 +7,7 @@ import {
   signBrandSession,
 } from '@/app/lib/brand-session';
 import { consumeBrandLoginOtp, consumeBrandLoginToken } from '@/app/lib/brand-workspace';
+import { recordBrandVerifiedFunnelStage } from '@/app/lib/funnel-tracking';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -57,6 +58,11 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
+
+    await recordBrandVerifiedFunnelStage(sql, {
+      brandId: result.brandId,
+      method: token ? 'token' : 'otp',
+    });
 
     const session = signBrandSession(result.brandId, { rememberMe });
     const response = NextResponse.json({ success: true, redirectTo: result.redirectTo });

@@ -1,4 +1,5 @@
 import type { getDatabase } from '@/app/lib/database';
+import { calculateCountedTkpCents } from '@/app/lib/platform-pricing';
 import {
   decryptSocialToken,
   encryptSocialToken,
@@ -810,7 +811,7 @@ export async function syncActiveCampaignSubmissionViews(
     let spendCents = 0;
     const tkpCents = row.tkp_eur_cents != null && Number(row.tkp_eur_cents) > 0 ? Number(row.tkp_eur_cents) : 0;
     if (tkpCents > 0 && (row.compensation_model === 'tkp' || row.compensation_model === 'hybrid')) {
-      const rawSpend = Math.floor((result.views * tkpCents) / 1000);
+      const rawSpend = calculateCountedTkpCents(result.views, tkpCents);
       spendCents = rawSpend;
 
       const totalBudgetCap =

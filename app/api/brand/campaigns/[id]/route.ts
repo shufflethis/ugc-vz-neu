@@ -4,11 +4,16 @@ import { BRAND_SESSION_COOKIE, isTrustedSameOrigin, verifyBrandSession } from '@
 import {
   cleanMultiline,
   cleanText,
+  getBrandAccount,
   getBrandCampaignDetail,
   parseCountingEndsAt,
   parseMaxPayoutPerCreatorCents,
   toPositiveIntOrNull,
 } from '@/app/lib/brand-workspace';
+import { dispatchPendingCampaignInvitations } from '@/app/lib/campaign-invitations';
+import { STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import { reserveCampaignBudget } from '@/app/lib/payments-ledger';
+import { recordBudgetReservedFunnelStage } from '@/app/lib/funnel-tracking';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,6 +50,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   try {
     const [row] = (await sql.query(
       `SELECT id, title, description, visibility, status, deliverables, usage_rights, deadline,
+              compensation_model, platform_fee_bps,
               total_budget_eur, tkp_eur_cents, max_payout_per_creator_cents, counting_ends_at,
               requires_product_choice, product_choice_prompt, discount_code
        FROM brand_campaigns WHERE brand_id = $1 AND public_id = $2 LIMIT 1`,
@@ -56,6 +62,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     hasCapCutoffColumns = false;
     const [row] = (await sql.query(
       `SELECT id, title, description, visibility, status, deliverables, usage_rights, deadline,
+              compensation_model,
               total_budget_eur, tkp_eur_cents, requires_product_choice, product_choice_prompt, discount_code
        FROM brand_campaigns WHERE brand_id = $1 AND public_id = $2 LIMIT 1`,
       [brandId, publicId],
@@ -100,6 +107,41 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   const nextDiscountCode = body.discountCode !== undefined
     ? cleanText(body.discountCode, 160)
     : String(existing.discount_code || '');
+
+  const activatingFromDraft = String(existing.status) === 'draft' && nextStatus === 'active';
+  if (activatingFromDraft) {
+    const brand = await getBrandAccount(sql, brandId);
+    if (!brand?.emailVerifiedAt) {
+      return NextResponse.json(
+        { success: false, error: 'Bitte bestätige zuerst deine E-Mail-Adresse, bevor du die Kampagne aktivierst.' },
+        { status: 403 },
+      );
+    }
+    const requiresBudgetReservation =
+      Boolean(nextBudget && Number(nextBudget) > 0)
+      && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(String(existing.compensation_model || 'fixed'));
+    if (requiresBudgetReservation && nextBudget) {
+      try {
+        const feeBps = existing.platform_fee_bps != null ? Number(existing.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
+        const reservation = await reserveCampaignBudget(sql, {
+          brandId,
+          campaignId: String(existing.id),
+          budgetCapCents: Math.round(Number(nextBudget) * 100),
+          platformFeeBps: feeBps,
+        });
+        await recordBudgetReservedFunnelStage(sql, {
+          brandId,
+          campaignId: String(existing.id),
+          campaignPublicId: publicId,
+          budgetCapCents: reservation.budgetCapCents,
+          platformFeeBps: reservation.platformFeeBps,
+        });
+      } catch (resErr) {
+        const msg = resErr instanceof Error ? resErr.message : 'Bitte reserviere zuerst das Kampagnen-Budget.';
+        return NextResponse.json({ success: false, code: 'insufficient_wallet_balance', error: msg }, { status: 402 });
+      }
+    }
+  }
 
   if (hasCapCutoffColumns) {
     await sql.query(
@@ -152,6 +194,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         nextDiscountCode,
       ],
     );
+  }
+
+  if (activatingFromDraft) {
+    await dispatchPendingCampaignInvitations(sql, String(existing.id));
   }
 
   const detail = await getBrandCampaignDetail(sql, brandId, publicId);

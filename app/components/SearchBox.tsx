@@ -138,6 +138,8 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
     totalCount,
     lowMatchCount,
     detectedCategoryLabel,
+    searchLogId,
+    funnelId,
     activeFilters,
     setActiveFilters,
     performSearch,
@@ -1027,7 +1029,12 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
                 creators={creators}
                 isVisible={selectedCreators.length > 0}
                 searchQuery={castingBrief || searchQuery}
+                searchLogId={searchLogId}
+                funnelId={funnelId}
                 demoMode={demoMode}
+                onCampaignCreated={(campaignPublicId) => {
+                  trackSearchOutreach(campaignPublicId);
+                }}
                 onClose={() => {
                   // Nur die Auswahl zurücksetzen, Creator-Liste bleibt
                   clearSelection();

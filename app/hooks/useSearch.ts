@@ -56,6 +56,7 @@ export const useSearch = (initialFilters: StructuredSearchFilters = {}) => {
   const [lowMatchCount, setLowMatchCount] = useState(false);
   const [detectedCategoryLabel, setDetectedCategoryLabel] = useState<string | null>(null);
   const [searchLogId, setSearchLogId] = useState<number | null>(null);
+  const [funnelId, setFunnelId] = useState<string | null>(null);
   const [activeFilters, setActiveFilters] = useState<StructuredSearchFilters>(initialFilters);
 
   const latestRequest = useRef(0);
@@ -86,6 +87,7 @@ export const useSearch = (initialFilters: StructuredSearchFilters = {}) => {
     setLowMatchCount(false);
     setDetectedCategoryLabel(null);
     setSearchLogId(null);
+    setFunnelId(null);
     setIsLoading(true);
 
     const requestId = Date.now().toString();
@@ -126,6 +128,7 @@ export const useSearch = (initialFilters: StructuredSearchFilters = {}) => {
         setLowMatchCount(Boolean(data.lowMatchCount));
         setDetectedCategoryLabel(typeof data.detectedCategoryLabel === 'string' ? data.detectedCategoryLabel : null);
         setSearchLogId(typeof data.searchLogId === 'number' ? data.searchLogId : null);
+        setFunnelId(typeof data.funnelId === 'string' ? data.funnelId : null);
 
         const creatorCount = data.creators?.length || 0;
         if (creatorCount > 0) {
@@ -151,16 +154,25 @@ export const useSearch = (initialFilters: StructuredSearchFilters = {}) => {
     fetch('/api/search/event', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ searchLogId, type: 'click', creatorId }),
+      body: JSON.stringify({ searchLogId, funnelId, type: 'profile_view', creatorId }),
     }).catch(() => {});
   };
 
-  const trackSearchOutreach = () => {
+  const trackSearchSelect = (creatorId: string) => {
     if (!searchLogId) return;
     fetch('/api/search/event', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ searchLogId, type: 'outreach' }),
+      body: JSON.stringify({ searchLogId, funnelId, type: 'select', creatorId }),
+    }).catch(() => {});
+  };
+
+  const trackSearchOutreach = (campaignPublicId?: string) => {
+    if (!searchLogId) return;
+    fetch('/api/search/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ searchLogId, funnelId, type: 'outreach', campaignPublicId }),
     }).catch(() => {});
   };
 
@@ -174,7 +186,7 @@ export const useSearch = (initialFilters: StructuredSearchFilters = {}) => {
         );
         return prev;
       }
-      trackSearchClick(creatorId);
+      trackSearchSelect(creatorId);
       return [...prev, creatorId];
     });
   };
@@ -197,6 +209,7 @@ export const useSearch = (initialFilters: StructuredSearchFilters = {}) => {
     setLowMatchCount(false);
     setDetectedCategoryLabel(null);
     setSearchLogId(null);
+    setFunnelId(null);
   };
 
   const clearSelection = () => {
@@ -217,12 +230,15 @@ export const useSearch = (initialFilters: StructuredSearchFilters = {}) => {
     totalCount,
     lowMatchCount,
     detectedCategoryLabel,
+    searchLogId,
+    funnelId,
     activeFilters,
     setActiveFilters,
     performSearch,
     removedFilters,
     toggleCreatorSelection,
     trackSearchClick,
+    trackSearchSelect,
     trackSearchOutreach,
     resetSearch,
     clearSelection,

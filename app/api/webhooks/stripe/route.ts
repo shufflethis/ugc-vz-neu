@@ -13,6 +13,7 @@ import {
 import { issueCreditNoteForPayout } from '@/app/lib/credit-note-generator';
 import { constructVerifiedStripeEvent } from '@/app/lib/stripe-connect';
 import { sendPlausibleServerEvent } from '@/app/lib/plausible-server';
+import { recordBrandPaymentFunnelStage } from '@/app/lib/funnel-tracking';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -65,6 +66,12 @@ export async function POST(request: NextRequest) {
             method,
           });
           if (settled.settledNow && settled.creditedCents > 0) {
+            await recordBrandPaymentFunnelStage(sql, {
+              brandId,
+              amountCents: settled.creditedCents,
+              method,
+              providerRef: session.id,
+            });
             await sendPlausibleServerEvent({
               name: 'wallet_topup_paid',
               path: '/brand',
@@ -104,6 +111,12 @@ export async function POST(request: NextRequest) {
             method,
           });
           if (settled.settledNow && settled.creditedCents > 0) {
+            await recordBrandPaymentFunnelStage(sql, {
+              brandId,
+              amountCents: settled.creditedCents,
+              method,
+              providerRef: pi.id,
+            });
             await sendPlausibleServerEvent({
               name: 'wallet_topup_paid',
               path: '/brand',
@@ -130,6 +143,12 @@ export async function POST(request: NextRequest) {
               method: 'bank_transfer',
             });
             if (settled.settledNow && settled.creditedCents > 0) {
+              await recordBrandPaymentFunnelStage(sql, {
+                brandId: String(wallet.brand_id),
+                amountCents: settled.creditedCents,
+                method: 'bank_transfer',
+                providerRef: tx.id,
+              });
               await sendPlausibleServerEvent({
                 name: 'wallet_topup_paid',
                 path: '/brand',

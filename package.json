@@ -19,6 +19,7 @@
     "test:etappe4-ui": "node --import tsx scripts/test-etappe4-ui.ts",
     "test:etappe5-subpages": "node --import tsx scripts/test-etappe5-subpages.ts",
     "test:payments-flow": "node --import tsx scripts/test-payments-flow.ts",
+    "test:paid-loop": "node --import tsx scripts/test-paid-loop.ts",
     "test:view-sync": "node --import tsx scripts/test-view-sync.ts",
     "test:ai-profile": "node --import tsx scripts/test-ai-profile.ts",
     "test:steckbrief": "node --import tsx scripts/test-steckbrief-autofill.ts",

@@ -11,6 +11,8 @@ import {
 } from '@/app/lib/quick-brief';
 import {
   calculateCampaignBudgetBreakdown,
+  calculateFixedVideoBudgetBreakdown,
+  calculateMinimumBudgetForCreatorPayoutCents,
   formatEuroFromCents,
 } from '@/app/lib/platform-pricing';
 import { trackUGCEvents } from '@/app/lib/analytics';
@@ -54,12 +56,21 @@ export default function QuickBriefCard() {
     () => calculateCampaignBudgetBreakdown(parsedBudget, parsedPrice),
     [parsedBudget, parsedPrice],
   );
+  const fixedCalc = useMemo(
+    () => calculateFixedVideoBudgetBreakdown(parsedBudget, parsedVideoPrice),
+    [parsedBudget, parsedVideoPrice],
+  );
   const feePercent = Math.round(calc.feeRate * 100);
 
-  // Spec 8.2: Rechnung = Budget / Preis x 1.000 (TKP) oder Anzahl Videos im Paket bzw. 1-Off (Fixpreis).
-  const headlineViews = Math.max(0, Math.round((parsedBudget / parsedPrice) * 1000));
-  const headlineVideos = Math.max(1, Math.floor(((calc.creatorPoolCents / 100) + 1) / parsedVideoPrice));
-  const oneOffBudgetFor = (count: number) => Math.max(50, Math.ceil((parsedVideoPrice * count) / (1 - calc.feeRate)));
+  // Einheitliche Formel aus platform-pricing.ts (15 % im Budget enthalten, volle 1.000er-Schritte, keine Unterdeckung).
+  const headlineViews = calc.estimatedViews;
+  const oneOffBudgetFor = (count: number) =>
+    Math.max(
+      50,
+      Math.ceil(calculateMinimumBudgetForCreatorPayoutCents(Math.round(parsedVideoPrice * 100) * count, calc.feeRateBps) / 100),
+    );
+  const tkpCreatorUsedCents = calc.ratePer1000Cents > 0 ? Math.floor(calc.estimatedViews / 1000) * calc.ratePer1000Cents : 0;
+  const tkpUnallocatedCreatorRestCents = Math.max(0, calc.creatorPoolCents - tkpCreatorUsedCents);
 
   const togglePlatform = (platform: QuickBriefPlatform) => {
     setError('');
@@ -90,6 +101,15 @@ export default function QuickBriefCard() {
     if (model === 'fixed' && (!Number.isFinite(rawVideo) || rawVideo < 20)) {
       setError('Bitte gib ein Video-Honorar ab 20 € an.');
       return;
+    }
+    if (model === 'fixed') {
+      const submitFixed = calculateFixedVideoBudgetBreakdown(rawBudget, rawVideo);
+      if (submitFixed.underfunded) {
+        setError(
+          `Budget reicht nicht für 1 Video à ${Math.round(rawVideo).toLocaleString('de-DE')} €. Mindestbudget inkl. ${feePercent} % Servicegebühr: ${formatEuroFromCents(submitFixed.minBudgetForOneVideoCents)} (empfohlen: ${submitFixed.minBudgetForOneVideoEur.toLocaleString('de-DE')} €).`,
+        );
+        return;
+      }
     }
 
     saveQuickBriefDraft({
@@ -151,8 +171,9 @@ export default function QuickBriefCard() {
                 type="button"
                 onClick={() => {
                   setModel('fixed');
-                  setBudgetCapInput(String(Math.max(50, Math.ceil(parsedVideoPrice / (1 - calc.feeRate)))));
+                  setBudgetCapInput(String(oneOffBudgetFor(1)));
                   setExpandedAll(true);
+                  setError('');
                   trackUGCEvents.quickBriefMode('fixed');
                 }}
                 className={`min-h-[38px] rounded-[8px] px-3.5 text-xs font-semibold transition-all sm:text-sm ${
@@ -439,38 +460,103 @@ export default function QuickBriefCard() {
             {/* Live-Ergebniszeile in Directory Blue Soft */}
             <div className="mt-6 flex flex-col items-start justify-between gap-5 rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA] p-5 lg:flex-row lg:items-center">
               <div className="space-y-1.5">
-                <p className="text-base font-bold leading-snug text-[#202124] sm:text-xl">
-                  <span className="inline-block rounded-[8px] bg-[#EBF2FA] px-2.5 py-1 font-mono tabular-nums text-[#06458F]">
-                    {model === 'tkp'
-                      ? `Bis zu ${headlineViews.toLocaleString('de-DE')} bezahlte Views.`
-                      : headlineVideos === 1
-                        ? `1 Einzelvideo à ${Math.round(parsedVideoPrice)} €.`
-                        : `Ca. ${headlineVideos} freigegebene Videos à ${Math.round(parsedVideoPrice)} €.`}
-                  </span>{' '}
-                  <span>
-                    Mehr als {Math.round(parsedBudget).toLocaleString('de-DE')} € zahlst du nicht.
-                  </span>
-                </p>
-                <p className="text-xs text-[#5C6470]">
-                  {model === 'tkp' ? 'Rechenbeispiel, keine garantierte Reichweite. ' : 'Budget sicher im Wallet reserviert, Freigabe erst nach Video-Abnahme. '}
-                  Im Budget enthalten:{' '}
-                  <strong className="font-semibold text-[#202124]">
-                    {formatEuroFromCents(calc.creatorPoolCents, { hideZeroDecimals: true })}
-                  </strong>{' '}
-                  für Creator und{' '}
-                  <strong className="font-semibold text-[#202124]">
-                    {formatEuroFromCents(calc.feeCents, { hideZeroDecimals: true })}
-                  </strong>{' '}
-                  Servicegebühr ({feePercent} %{calc.promoActive ? ' Aktionsrate' : ''}, 0 % für Creator{affiliateBonus ? ', plus 10 % Affiliate-Kickback' : ''}).
-                </p>
+                {model === 'fixed' && fixedCalc.underfunded ? (
+                  <>
+                    <p className="text-base font-bold leading-snug text-[#D93025] sm:text-xl">
+                      <span className="inline-block rounded-[8px] bg-[#FDECEF] px-2.5 py-1 font-mono tabular-nums text-[#C90522]">
+                        Budget reicht nicht für 1 Video à {Math.round(parsedVideoPrice).toLocaleString('de-DE')} €.
+                      </span>
+                    </p>
+                    <p className="text-xs text-[#5C6470]">
+                      Bei {Math.round(parsedBudget).toLocaleString('de-DE')} € Budget gehen nur{' '}
+                      <strong className="font-semibold text-[#202124]">
+                        {formatEuroFromCents(fixedCalc.creatorPoolCents)}
+                      </strong>{' '}
+                      in den Creator-Pool. Mindestbudget inkl. {feePercent} % Servicegebühr:{' '}
+                      <strong className="font-semibold text-[#202124]">
+                        {formatEuroFromCents(fixedCalc.minBudgetForOneVideoCents)}
+                      </strong>{' '}
+                      (Preset: {fixedCalc.minBudgetForOneVideoEur.toLocaleString('de-DE')} €).{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBudgetCapInput(String(fixedCalc.minBudgetForOneVideoEur));
+                          setError('');
+                        }}
+                        className="font-semibold text-[#06458F] underline underline-offset-2 hover:text-[#053673]"
+                      >
+                        Auf {fixedCalc.minBudgetForOneVideoEur.toLocaleString('de-DE')} € anpassen
+                      </button>
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-base font-bold leading-snug text-[#202124] sm:text-xl">
+                      <span className="inline-block rounded-[8px] bg-[#EBF2FA] px-2.5 py-1 font-mono tabular-nums text-[#06458F]">
+                        {model === 'tkp'
+                          ? `Bis zu ${headlineViews.toLocaleString('de-DE')} bezahlte Views.`
+                          : fixedCalc.affordableVideos === 1
+                            ? `1 Einzelvideo à ${Math.round(parsedVideoPrice).toLocaleString('de-DE')} €.`
+                            : `Bis zu ${fixedCalc.affordableVideos} freigegebene Videos à ${Math.round(parsedVideoPrice).toLocaleString('de-DE')} €.`}
+                      </span>{' '}
+                      <span>
+                        Mehr als {Math.round(parsedBudget).toLocaleString('de-DE')} € zahlst du nicht.
+                      </span>
+                    </p>
+                    <p className="text-xs text-[#5C6470]">
+                      {model === 'tkp' ? (
+                        <>
+                          Rechenbeispiel in vollen 1.000er-Schritten, keine garantierte Reichweite. Im Budget enthalten:{' '}
+                          <strong className="font-semibold text-[#202124]">
+                            {formatEuroFromCents(calc.creatorPoolCents, { hideZeroDecimals: true })}
+                          </strong>{' '}
+                          für Creator und{' '}
+                          <strong className="font-semibold text-[#202124]">
+                            {formatEuroFromCents(calc.feeCents, { hideZeroDecimals: true })}
+                          </strong>{' '}
+                          Servicegebühr ({feePercent} %{calc.promoActive ? ' Aktionsrate' : ''}, 0 % für Creator
+                          {affiliateBonus ? ', plus 10 % Affiliate-Kickback' : ''}).
+                          {tkpUnallocatedCreatorRestCents > 0
+                            ? ` Nicht abgerufenes Restguthaben bleibt im Wallet.`
+                            : ' Nicht genutztes Budget fließt nach Kampagnenende zurück ins Wallet.'}
+                        </>
+                      ) : (
+                        <>
+                          Budget sicher im Wallet reserviert, Freigabe erst nach Video-Abnahme. Abrechnung für{' '}
+                          {fixedCalc.affordableVideos === 1 ? '1 Video' : `${fixedCalc.affordableVideos} Videos`}:{' '}
+                          <strong className="font-semibold text-[#202124]">
+                            {formatEuroFromCents(fixedCalc.allocatedCreatorCents, { hideZeroDecimals: true })}
+                          </strong>{' '}
+                          an Creator +{' '}
+                          <strong className="font-semibold text-[#202124]">
+                            {formatEuroFromCents(fixedCalc.allocatedFeeCents)}
+                          </strong>{' '}
+                          Servicegebühr ({feePercent} % im Budget enthalten, 0 % für Creator
+                          {affiliateBonus ? ', plus 10 % Affiliate-Kickback' : ''}).
+                          {fixedCalc.unallocatedRestCents > 0 && (
+                            <>
+                              {' '}
+                              Restguthaben{' '}
+                              <strong className="font-semibold text-[#202124]">
+                                {formatEuroFromCents(fixedCalc.unallocatedRestCents)}
+                              </strong>{' '}
+                              bleibt im Wallet.
+                            </>
+                          )}
+                        </>
+                      )}
+                    </p>
+                  </>
+                )}
               </div>
 
               <div className="flex w-full flex-col items-stretch gap-1.5 lg:w-auto lg:items-end">
                 <button
                   type="submit"
-                  className="btn-press inline-flex min-h-[52px] items-center justify-center gap-2 whitespace-nowrap rounded-[8px] bg-[#06458F] px-6 text-sm font-semibold text-white shadow-[0_6px_18px_rgba(6,69,143,0.22)] hover:-translate-y-[1px] hover:bg-[#053673] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2"
+                  disabled={model === 'fixed' && fixedCalc.underfunded}
+                  className="btn-press inline-flex min-h-[52px] items-center justify-center gap-2 whitespace-nowrap rounded-[8px] bg-[#06458F] px-6 text-sm font-semibold text-white shadow-[0_6px_18px_rgba(6,69,143,0.22)] hover:-translate-y-[1px] hover:bg-[#053673] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06458F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span>Kampagne speichern und Konto anlegen</span>
+                  <span>Entwurf speichern</span>
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
                 <p className="text-center text-xs text-[#5C6470] lg:text-right">

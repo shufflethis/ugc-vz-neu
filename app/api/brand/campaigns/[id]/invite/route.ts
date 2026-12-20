@@ -47,6 +47,16 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (!result) {
       return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
     }
+    if (result.draftBlocked) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'campaign_draft_unfunded',
+          error: 'Bitte reserviere zuerst das Kampagnen-Budget und aktiviere die Kampagne, bevor du Creator einlädst.',
+        },
+        { status: 400 },
+      );
+    }
 
     if (result.newlyInvitedCreatorIds.length > 0) {
       try {

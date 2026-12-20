@@ -3,10 +3,7 @@ import { IncomingWebhook } from '@slack/webhook';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { BRAND_SESSION_COOKIE, isTrustedSameOrigin, verifyBrandSession } from '@/app/lib/brand-session';
 import { buildBrandLoginEmail } from '@/app/lib/brand-login-email';
-import {
-  buildCreatorInvitedNotification,
-  sendCampaignNotificationEmail,
-} from '@/app/lib/campaign-notification-email';
+import { dispatchPendingCampaignInvitations } from '@/app/lib/campaign-invitations';
 import { AUTH_ERROR_PROVIDER_UNAVAILABLE, sendTransactionalAuthEmail } from '@/app/lib/auth-delivery';
 import { FREEMAIL_REJECTION_MESSAGE, isFreeEmailAddress } from '@/app/lib/business-email';
 import {
@@ -20,9 +17,18 @@ import {
   upsertBrandAccount,
   validateCampaignBusinessRules,
   type AffiliateType,
+  type CampaignStatus,
   type CampaignVisibility,
   type CompensationModel,
 } from '@/app/lib/brand-workspace';
+import { STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import { reserveCampaignBudget } from '@/app/lib/payments-ledger';
+import {
+  linkCampaignToFunnel,
+  normalizeFunnelId,
+  normalizeSearchLogId,
+  recordBudgetReservedFunnelStage,
+} from '@/app/lib/funnel-tracking';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -124,6 +130,14 @@ export async function POST(request: NextRequest) {
     const brandDisplayName = cleanText(body.company, 120) || brand.companyName || brand.contactName || 'Brand';
     const deliverables = cleanText(body.deliverables, 240);
 
+    const requiresBudgetReservation =
+      Boolean(totalBudgetEur && totalBudgetEur > 0)
+      && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(compensationModel);
+
+    // Sicherheit & Zahlungs-Invariante:
+    // - Nicht authentifizierte / unbestaetigte Marken erstellen IMMER zuerst einen 'draft' ohne Creator-Einladungen.
+    // - Authentifizierte Marken mit Budget starten erst nach erfolgreicher Wallet-Reservierung ('active').
+    const canStartImmediatelyWithoutBudget = authenticated && Boolean(brand.emailVerifiedAt) && !requiresBudgetReservation;
     const created = await createBrandCampaign(sql, brand, {
       title,
       brandDisplayName,
@@ -150,57 +164,66 @@ export async function POST(request: NextRequest) {
       usageRights: cleanText(body.usageRights, 160),
       deadline: cleanText(body.deadline, 120),
       visibility,
+      initialStatus: canStartImmediatelyWithoutBudget ? 'active' : 'draft',
       creatorPublicIds,
     });
 
-    // CI-Einladungs-Benachrichtigungen an alle direkt ausgewaehlten Creator (ins Portal, 0% Gebuehr)
-    if (created.invitedCount > 0 && creatorPublicIds.length > 0) {
-      const compParts: string[] = [];
-      if (tkpEurCents) compParts.push(`${(tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
-      if (compensationModel === 'retainer' && retainerMonthlyEur) {
-        compParts.push(`${retainerMonthlyEur.toLocaleString('de-DE')} € / Monat Retainer`);
-      } else if (budgetPerVideoEur) {
-        compParts.push(`${budgetPerVideoEur} € Fixpreis / Video`);
-      }
-      if (affiliateEnabled) {
-        compParts.push(
-          affiliateType === 'fixed_per_sale'
-            ? `${((affiliateFixedCents ?? 1500) / 100).toFixed(2).replace('.', ',')} € / Sale Affiliate`
-            : `${((affiliateRateBps ?? 1000) / 100).toFixed(0)} % Affiliate-Kickback`,
-        );
-      }
-      const compensationSummary = compParts.join(' + ') || 'Vergütung laut Briefing';
+    let effectiveStatus: CampaignStatus = created.status;
+    let budgetReserved = false;
+    let reservationError: string | null = null;
+
+    const funnel = await linkCampaignToFunnel(sql, {
+      campaignId: created.id,
+      campaignPublicId: created.publicId,
+      brandId: brand.id,
+      searchLogId: normalizeSearchLogId(body.searchLogId),
+      funnelId: normalizeFunnelId(body.funnelId),
+      compensationModel,
+      totalBudgetEur,
+      invitedCount: created.invitedCount,
+      sourceSurface: 'creator_popup',
+    });
+
+    if (authenticated && brand.emailVerifiedAt && requiresBudgetReservation && totalBudgetEur) {
+      let feeBps = STANDARD_BRAND_FEE_BPS;
       try {
-        const invitedRows = (await sql.query(
-          `SELECT COALESCE(NULLIF(p.display_name, ''), 'Creator') AS name, pc.email
-           FROM creator_profiles p
-           JOIN creator_private_contacts pc ON pc.creator_id = p.id
-           WHERE p.public_id = ANY($1::text[])
-             AND pc.email IS NOT NULL AND pc.email <> ''
-             AND pc.project_notifications_enabled = true
-             AND pc.notification_paused_at IS NULL`,
-          [creatorPublicIds],
-        )) as unknown as Array<any>;
-        await Promise.allSettled(
-          invitedRows.map((c) => {
-            const mail = buildCreatorInvitedNotification({
-              creatorName: String(c.name || 'Creator'),
-              brandName: brandDisplayName,
-              campaignTitle: title,
-              compensationSummary,
-              deliverables,
-            });
-            return sendCampaignNotificationEmail({
-              to: String(c.email),
-              ...mail,
-              category: 'creator_campaign_invited',
-              audience: 'creator',
-            });
-          }),
-        );
-      } catch (notifyErr) {
-        console.error('Invited creator notifications failed:', notifyErr instanceof Error ? notifyErr.message : 'unknown');
+        const [feeRow] = (await sql.query(
+          `SELECT platform_fee_bps FROM brand_campaigns WHERE id = $1 LIMIT 1`,
+          [created.id],
+        )) as unknown as Array<{ platform_fee_bps?: number | null }>;
+        if (feeRow?.platform_fee_bps != null) feeBps = Number(feeRow.platform_fee_bps);
+      } catch {
+        // Fallback auf Standard-Gebuehr
       }
+
+      try {
+        await reserveCampaignBudget(sql, {
+          brandId: brand.id,
+          campaignId: created.id,
+          budgetCapCents: totalBudgetEur * 100,
+          platformFeeBps: feeBps,
+        });
+        await sql.query(
+          `UPDATE brand_campaigns SET status = 'active', updated_at = now() WHERE id = $1`,
+          [created.id],
+        );
+        effectiveStatus = 'active';
+        budgetReserved = true;
+        await recordBudgetReservedFunnelStage(sql, {
+          brandId: brand.id,
+          campaignId: created.id,
+          campaignPublicId: created.publicId,
+          budgetCapCents: totalBudgetEur * 100,
+          platformFeeBps: feeBps,
+        });
+      } catch (resErr) {
+        reservationError = resErr instanceof Error ? resErr.message : 'Budget-Reservierung ausstehend.';
+      }
+    }
+
+    // Creator-Einladungs-Benachrichtigungen werden AUSSCHLIESSLICH nach E-Mail-Verifizierung & Aktivierung versendet
+    if (effectiveStatus === 'active' && created.invitedCount > 0) {
+      await dispatchPendingCampaignInvitations(sql, created.id);
     }
 
     const campaignPath = `/brand/kampagnen/${created.publicId}`;
@@ -209,7 +232,7 @@ export async function POST(request: NextRequest) {
       try {
         const webhook = new IncomingWebhook(process.env.SLACK_WEBHOOK_URL);
         await webhook.send({
-          text: `🚀 Neue Brand-Kampagne ${created.publicId}: ${title} (${brand.companyName || brand.email}) · ${created.invitedCount} eingeladen · ${visibility === 'open' ? 'Offen ausgeschrieben' : 'Nur Einladung'}`,
+          text: `🚀 Neue Brand-Kampagne ${created.publicId} [${effectiveStatus}]: ${title} (${brand.companyName || brand.email}) · ${created.invitedCount} vorgemerkt/eingeladen · ${visibility === 'open' ? 'Offen ausgeschrieben' : 'Nur Einladung'}`,
         });
       } catch (slackErr) {
         console.error('Brand campaign Slack ping failed', slackErr instanceof Error ? slackErr.message : 'unknown');
@@ -221,6 +244,11 @@ export async function POST(request: NextRequest) {
         success: true,
         authenticated: true,
         campaignPublicId: created.publicId,
+        campaignStatus: effectiveStatus,
+        funnelId: funnel.funnelId,
+        budgetReserved,
+        reservationRequired: requiresBudgetReservation && !budgetReserved,
+        reservationError,
         invitedCount: created.invitedCount,
         redirectTo: campaignPath,
       });
@@ -238,6 +266,7 @@ export async function POST(request: NextRequest) {
       otpCode,
       campaignTitle: title,
       invitedCount: created.invitedCount,
+      isDraft: effectiveStatus === 'draft',
     });
 
     const delivery = await sendTransactionalAuthEmail({

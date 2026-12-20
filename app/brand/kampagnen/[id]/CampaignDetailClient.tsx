@@ -84,9 +84,14 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
   const [showCreatorSearch, setShowCreatorSearch] = useState(false);
   const [busyId, setBusyId] = useState('');
 
-  const { campaign, applications, submissions, report } = detail;
+  const { campaign, applications, submissions, report, reservation } = detail;
   const hasAffiliate = Boolean(campaign.affiliateEnabled || campaign.compensationModel === 'affiliate');
   const affiliateRateLabel = formatAffiliateRate(campaign);
+  const requiresBudgetReservation =
+    Boolean(campaign.totalBudgetEur && campaign.totalBudgetEur > 0)
+    && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaign.compensationModel);
+  const fmtEurCents = (cents: number) =>
+    `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
   const [affiliateState, setAffiliateState] = useState<{
     loading: boolean;
@@ -116,6 +121,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
         applications: data.applications,
         submissions: data.submissions,
         report: data.report,
+        reservation: data.reservation ?? null,
       });
     }
   };
@@ -174,10 +180,86 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
         applications: data.applications,
         submissions: data.submissions,
         report: data.report,
+        reservation: data.reservation ?? null,
       });
       toast.success('Kampagnen-Einstellungen aktualisiert.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Fehler beim Speichern.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const reserveBudgetAndActivate = async () => {
+    setBusyId('reserve');
+    try {
+      const res = await fetch(`/api/brand/campaigns/${encodeURIComponent(campaign.publicId)}/reserve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Budget-Reservierung fehlgeschlagen.');
+      }
+      if (data.campaign) {
+        setDetail({
+          campaign: data.campaign,
+          applications: data.applications,
+          submissions: data.submissions,
+          report: data.report,
+          reservation: data.reservation ?? null,
+        });
+      } else {
+        await reload();
+      }
+      toast.success(
+        data.invitationsDispatched > 0
+          ? `Budget reserviert, Kampagne aktiviert und ${data.invitationsDispatched} Creator-Einladungen versendet.`
+          : 'Budget reserviert und Kampagne aktiviert.',
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Budget konnte nicht reserviert werden.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const settleCampaignViews = async (closeReservation: boolean) => {
+    setBusyId(closeReservation ? 'close-settle' : 'settle');
+    try {
+      const res = await fetch(`/api/brand/campaigns/${encodeURIComponent(campaign.publicId)}/settle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ closeReservation }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Abrechnung fehlgeschlagen.');
+      }
+      if (data.campaign) {
+        setDetail({
+          campaign: data.campaign,
+          applications: data.applications,
+          submissions: data.submissions,
+          report: data.report,
+          reservation: data.reservation ?? null,
+        });
+      } else {
+        await reload();
+      }
+      const parts: string[] = [];
+      if (data.settledCount > 0) {
+        parts.push(`${data.settledCount} Beiträge abgerechnet (${fmtEurCents(data.totalGrantedCreatorCents)} an Creator)`);
+      } else if (data.alreadySettledCount > 0) {
+        parts.push('Alle freigegebenen Beiträge waren bereits abgerechnet');
+      }
+      if (data.closedReservation?.closedNow) {
+        parts.push(`Restguthaben ${fmtEurCents(data.closedReservation.returnedCents)} ins Wallet zurückgebucht`);
+      }
+      toast.success(parts.join(' · ') || 'Abrechnung abgeschlossen.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Abrechnung fehlgeschlagen.');
     } finally {
       setBusyId('');
     }
@@ -295,8 +377,24 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                 <span className="font-mono text-[#5C6470]">{campaign.publicId}</span>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-emerald-800">
-                  {campaign.status === 'active' ? 'Aktiv' : campaign.status === 'paused' ? 'Pausiert' : 'Abgeschlossen'}
+                <span
+                  className={`rounded-full px-2.5 py-0.5 ${
+                    campaign.status === 'active'
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : campaign.status === 'draft'
+                        ? 'bg-amber-50 text-amber-800'
+                        : campaign.status === 'paused'
+                          ? 'bg-[#F5F7FA] text-[#5C6470]'
+                          : 'bg-[#EBF2FA] text-[#06458F]'
+                  }`}
+                >
+                  {campaign.status === 'active'
+                    ? 'Aktiv'
+                    : campaign.status === 'draft'
+                      ? 'Entwurf'
+                      : campaign.status === 'paused'
+                        ? 'Pausiert'
+                        : 'Abgeschlossen'}
                 </span>
                 <span className="rounded-full bg-[#06458F]/10 px-2.5 py-0.5 text-[#06458F]">
                   {COMP_MODEL_BADGE[campaign.compensationModel] || campaign.compensationModel}
@@ -379,14 +477,16 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
               >
                 {campaign.visibility === 'open' ? 'Auf „Nur Einladung“ umstellen' : 'Offen für 750+ Creator ausschreiben'}
               </button>
-              <button
-                type="button"
-                disabled={busyId === 'campaign'}
-                onClick={() => patchCampaign({ status: campaign.status === 'active' ? 'paused' : 'active' })}
-                className="rounded-lg border border-[#DCE2EA] px-3.5 py-2 text-xs font-semibold text-[#202124] hover:border-[#06458F]"
-              >
-                {campaign.status === 'active' ? 'Pausieren' : 'Wieder aktivieren'}
-              </button>
+              {campaign.status !== 'draft' && (
+                <button
+                  type="button"
+                  disabled={busyId === 'campaign'}
+                  onClick={() => patchCampaign({ status: campaign.status === 'active' ? 'paused' : 'active' })}
+                  className="rounded-lg border border-[#DCE2EA] px-3.5 py-2 text-xs font-semibold text-[#202124] hover:border-[#06458F]"
+                >
+                  {campaign.status === 'active' ? 'Pausieren' : 'Wieder aktivieren'}
+                </button>
+              )}
               {campaign.reportShareToken && (
                 <button
                   type="button"
@@ -404,6 +504,98 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
               </a>
             </div>
           </div>
+
+          {/* Budget-Reservierung & Abrechnungsstatus */}
+          {(campaign.status === 'draft' || reservation || requiresBudgetReservation) && (
+            <div
+              className={`mt-5 rounded-xl border p-4 ${
+                campaign.status === 'draft'
+                  ? 'border-amber-200 bg-amber-50/70'
+                  : 'border-[#DCE2EA] bg-[#F5F7FA]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">
+                    {campaign.status === 'draft'
+                      ? 'Entwurf - Budget-Reservierung erforderlich'
+                      : reservation?.status === 'closed'
+                        ? 'Budget-Reservierung abgeschlossen'
+                        : reservation
+                          ? 'Budget im Escrow reserviert'
+                          : 'Budget noch nicht reserviert'}
+                  </p>
+                  {reservation ? (
+                    <p className="text-xs text-[#202124]">
+                      Budget-Limit: <strong className="font-mono">{fmtEurCents(reservation.budgetCapCents)}</strong> · Creator-Pool:{' '}
+                      <strong className="font-mono">{fmtEurCents(reservation.creatorPoolCapCents)}</strong> · Ausgezahlt:{' '}
+                      <strong className="font-mono">{fmtEurCents(reservation.releasedCreatorCents)}</strong> + Gebühr{' '}
+                      <strong className="font-mono">{fmtEurCents(reservation.releasedFeeCents)}</strong> · Rest reserviert:{' '}
+                      <strong className="font-mono">{fmtEurCents(reservation.reservedCents)}</strong>
+                    </p>
+                  ) : (
+                    <p className="text-xs text-[#5C6470]">
+                      Einladungen an vorgemerkte Creator werden erst versendet, sobald das Budget
+                      {campaign.totalBudgetEur ? ` (${campaign.totalBudgetEur.toLocaleString('de-DE')} €)` : ''} aus deinem Marken-Wallet reserviert ist.
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!reservation && requiresBudgetReservation && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId === 'reserve'}
+                        onClick={reserveBudgetAndActivate}
+                        className="rounded-lg bg-[#06458F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-50"
+                      >
+                        {busyId === 'reserve' ? 'Reserviere ...' : 'Budget reservieren & aktivieren'}
+                      </button>
+                      <Link
+                        href="/brand#wallet"
+                        className="rounded-lg border border-[#DCE2EA] bg-white px-3.5 py-2 text-xs font-semibold text-[#202124] hover:border-[#06458F]"
+                      >
+                        Wallet aufladen
+                      </Link>
+                    </>
+                  )}
+                  {!reservation && !requiresBudgetReservation && campaign.status === 'draft' && (
+                    <button
+                      type="button"
+                      disabled={busyId === 'campaign'}
+                      onClick={() => patchCampaign({ status: 'active' })}
+                      className="rounded-lg bg-[#06458F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-50"
+                    >
+                      Kampagne aktivieren &amp; Einladungen senden
+                    </button>
+                  )}
+                  {reservation && reservation.status === 'active' && (
+                    <>
+                      {(campaign.compensationModel === 'tkp' || campaign.compensationModel === 'hybrid') &&
+                        report.approvedSubmissions > 0 && (
+                          <button
+                            type="button"
+                            disabled={busyId === 'settle' || busyId === 'close-settle'}
+                            onClick={() => settleCampaignViews(false)}
+                            className="rounded-lg bg-[#06458F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-50"
+                          >
+                            {busyId === 'settle' ? 'Rechne ab ...' : 'Freigegebene Views abrechnen'}
+                          </button>
+                        )}
+                      <button
+                        type="button"
+                        disabled={busyId === 'settle' || busyId === 'close-settle'}
+                        onClick={() => settleCampaignViews(true)}
+                        className="rounded-lg border border-[#06458F]/35 bg-white px-3.5 py-2 text-xs font-bold text-[#06458F] hover:bg-[#EBF2FA] disabled:opacity-50"
+                      >
+                        {busyId === 'close-settle' ? 'Schließe ab ...' : 'Abschließen & Rest zurückbuchen'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {(campaign.description || campaign.briefingChecklist.length > 0 || campaign.requiredMention || campaign.requiredHashtags) && (
             <div className="mt-4 max-w-4xl space-y-3 rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4 text-sm leading-6 text-[#5C6470]">

@@ -27,6 +27,9 @@ interface CreatorSelectionPopupProps {
   isVisible: boolean;
   onClose: () => void;
   searchQuery?: string;
+  searchLogId?: number | null;
+  funnelId?: string | null;
+  onCampaignCreated?: (campaignPublicId?: string) => void;
   demoMode?: boolean;
   /** Legacy prop kept optional for caller compatibility; all brand requests now route through the SaaS workspace. */
   onSubmit?: (clientInfo: {
@@ -48,6 +51,9 @@ export default function CreatorSelectionPopup({
   isVisible,
   onClose,
   searchQuery = '',
+  searchLogId = null,
+  funnelId = null,
+  onCampaignCreated,
   demoMode = false,
 }: CreatorSelectionPopupProps) {
   const [campaignData, setCampaignData] = useState({
@@ -198,6 +204,8 @@ export default function CreatorSelectionPopup({
           deadline: campaignData.deadline.trim(),
           message: campaignData.message.trim(),
           searchQuery: searchQuery.trim().slice(0, 90),
+          searchLogId: searchLogId ?? undefined,
+          funnelId: funnelId ?? undefined,
           creatorIds: selectedCreators,
         }),
       });
@@ -205,6 +213,8 @@ export default function CreatorSelectionPopup({
       if (!response.ok || !result.success) {
         throw new Error(result.error || 'Kampagne konnte nicht angelegt werden.');
       }
+
+      onCampaignCreated?.(typeof result.campaignPublicId === 'string' ? result.campaignPublicId : undefined);
 
       trackUGCEvents.campaignCreated({
         model: campaignData.compensationModel,
@@ -232,7 +242,11 @@ export default function CreatorSelectionPopup({
         invitedCount: Number(result.invitedCount ?? selectedCreators.length),
         email: campaignData.email.trim(),
       });
-      toast.success('Kampagne angelegt! Gib den 6-stelligen Code aus deiner E-Mail ein.');
+      toast.success(
+        result.campaignStatus === 'draft'
+          ? 'Entwurf gespeichert! Bestätige deine E-Mail mit dem 6-stelligen Code, bevor Einladungen versendet werden.'
+          : 'Kampagne angelegt! Gib den 6-stelligen Code aus deiner E-Mail ein.',
+      );
     } catch (err) {
       setCampaignError(err instanceof Error ? err.message : 'Kampagne konnte nicht angelegt werden.');
     } finally {

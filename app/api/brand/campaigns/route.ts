@@ -12,9 +12,19 @@ import {
   sanitizeCampaignPlatforms,
   toPositiveIntOrNull,
   validateCampaignBusinessRules,
+  type CampaignStatus,
   type CampaignVisibility,
   type CompensationModel,
 } from '@/app/lib/brand-workspace';
+import { dispatchPendingCampaignInvitations } from '@/app/lib/campaign-invitations';
+import { STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import { reserveCampaignBudget, type CampaignReservationSnapshot } from '@/app/lib/payments-ledger';
+import {
+  linkCampaignToFunnel,
+  normalizeFunnelId,
+  normalizeSearchLogId,
+  recordBudgetReservedFunnelStage,
+} from '@/app/lib/funnel-tracking';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -70,6 +80,13 @@ export async function POST(request: NextRequest) {
   if (!brand) return NextResponse.json({ success: false, error: 'Konto nicht gefunden.' }, { status: 401 });
 
   try {
+    const saveAsDraft = Boolean(body.saveAsDraft);
+    const requiresBudgetReservation =
+      Boolean(totalBudgetEur && totalBudgetEur > 0)
+      && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(compensationModel);
+    const initialStatus: CampaignStatus =
+      saveAsDraft || requiresBudgetReservation || !brand.emailVerifiedAt ? 'draft' : 'active';
+
     const created = await createBrandCampaign(sql, brand, {
       title,
       brandDisplayName: cleanText(body.brandDisplayName, 120) || brand.companyName || brand.contactName || 'Brand',
@@ -104,10 +121,78 @@ export async function POST(request: NextRequest) {
       usageRights: cleanText(body.usageRights, 160),
       deadline: cleanText(body.deadline, 120),
       visibility: (body.visibility === 'invite_only' ? 'invite_only' : 'open') as CampaignVisibility,
+      initialStatus,
       creatorPublicIds: Array.isArray(body.creatorPublicIds) ? body.creatorPublicIds.map(String) : [],
     });
 
-    return NextResponse.json({ success: true, campaign: created }, { status: 201 });
+    let effectiveStatus: CampaignStatus = created.status;
+    let reservation: CampaignReservationSnapshot | null = null;
+    let reservationError: string | null = null;
+
+    const funnel = await linkCampaignToFunnel(sql, {
+      campaignId: created.id,
+      campaignPublicId: created.publicId,
+      brandId: brand.id,
+      searchLogId: normalizeSearchLogId(body.searchLogId),
+      funnelId: normalizeFunnelId(body.funnelId),
+      compensationModel,
+      totalBudgetEur,
+      invitedCount: created.invitedCount,
+      sourceSurface: 'brand_workspace',
+    });
+
+    if (!saveAsDraft && brand.emailVerifiedAt && requiresBudgetReservation && totalBudgetEur) {
+      let feeBps = STANDARD_BRAND_FEE_BPS;
+      try {
+        const [feeRow] = (await sql.query(
+          `SELECT platform_fee_bps FROM brand_campaigns WHERE id = $1 LIMIT 1`,
+          [created.id],
+        )) as unknown as Array<{ platform_fee_bps?: number | null }>;
+        if (feeRow?.platform_fee_bps != null) feeBps = Number(feeRow.platform_fee_bps);
+      } catch {
+        // Fallback auf Standard-Gebuehr
+      }
+
+      try {
+        reservation = await reserveCampaignBudget(sql, {
+          brandId: brand.id,
+          campaignId: created.id,
+          budgetCapCents: totalBudgetEur * 100,
+          platformFeeBps: feeBps,
+        });
+        await sql.query(
+          `UPDATE brand_campaigns SET status = 'active', updated_at = now() WHERE id = $1`,
+          [created.id],
+        );
+        effectiveStatus = 'active';
+        await recordBudgetReservedFunnelStage(sql, {
+          brandId: brand.id,
+          campaignId: created.id,
+          campaignPublicId: created.publicId,
+          budgetCapCents: totalBudgetEur * 100,
+          platformFeeBps: feeBps,
+        });
+      } catch (resErr) {
+        reservationError = resErr instanceof Error ? resErr.message : 'Budget-Reservierung ausstehend.';
+      }
+    }
+
+    if (effectiveStatus === 'active' && created.invitedCount > 0) {
+      await dispatchPendingCampaignInvitations(sql, created.id);
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        campaign: { ...created, status: effectiveStatus },
+        funnelId: funnel.funnelId,
+        budgetReserved: Boolean(reservation),
+        reservationRequired: requiresBudgetReservation && !reservation,
+        reservation,
+        reservationError,
+      },
+      { status: 201 },
+    );
   } catch (err) {
     console.error('createBrandCampaign failed:', err instanceof Error ? err.message : 'unknown error');
     return NextResponse.json(

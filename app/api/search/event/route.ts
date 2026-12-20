@@ -18,9 +18,20 @@ export async function POST(request: NextRequest) {
       searchLogId?: unknown;
       type?: unknown;
       creatorId?: unknown;
+      funnelId?: unknown;
+      campaignPublicId?: unknown;
     };
     const searchLogId = Number(body.searchLogId);
-    const type = body.type === 'outreach' ? 'outreach' : body.type === 'click' ? 'click' : null;
+    const type =
+      body.type === 'outreach'
+        ? 'outreach'
+        : body.type === 'select'
+          ? 'select'
+          : body.type === 'profile_view'
+            ? 'profile_view'
+            : body.type === 'click'
+              ? 'click'
+              : null;
     if (!type || !Number.isInteger(searchLogId) || searchLogId <= 0) {
       return NextResponse.json({ success: false }, { status: 400 });
     }
@@ -28,6 +39,8 @@ export async function POST(request: NextRequest) {
       searchLogId,
       type,
       creatorPublicId: typeof body.creatorId === 'string' ? body.creatorId : undefined,
+      funnelId: typeof body.funnelId === 'string' ? body.funnelId : undefined,
+      campaignPublicId: typeof body.campaignPublicId === 'string' ? body.campaignPublicId : undefined,
     });
     return NextResponse.json({ success: true, recorded });
   } catch {
