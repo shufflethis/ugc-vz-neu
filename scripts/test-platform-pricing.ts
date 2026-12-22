@@ -14,6 +14,7 @@ import {
   getActivePromo,
 } from '../app/lib/platform-pricing';
 import { getDatabase } from '../app/lib/database';
+import { productionEstimate, productionOffer } from '../app/lib/production-offer';
 import { createBrandCampaign, upsertBrandAccount } from '../app/lib/brand-workspace';
 import { GET as getLlmsTxt } from '../app/llms.txt/route';
 import { GET as getLlmsFullTxt } from '../app/llms-full.txt/route';
@@ -22,6 +23,12 @@ import { GET as getMcpManifest } from '../app/.well-known/mcp.json/route';
 import { GET as getSitemap } from '../app/sitemap.xml/route';
 
 async function main() {
+  assert.equal(productionOffer.priceSpecification.minPrice, 700);
+  assert.equal(productionOffer.priceSpecification.valueAddedTaxIncluded, false);
+  assert.equal(productionEstimate(1), 'ab 700 € netto');
+  assert.equal(productionEstimate(3), 'ab 2.100 € netto');
+  assert.equal(productionEstimate(5), 'ab 3.500 € netto');
+  assert.equal(productionEstimate(10), 'Individuelles Angebot');
   // 1. Exact Black Friday -> Cyber Monday promo window tests (CET +01:00)
   const beforeStart = getActivePromo(new Date('2026-11-26T23:59:59+01:00'));
   assert.equal(beforeStart.active, false);
@@ -151,12 +158,14 @@ async function main() {
   assert.equal(llmsRes.status, 200);
   const llmsText = await llmsRes.text();
   assert.ok(llmsText.includes('15 %'));
+  assert.ok(llmsText.includes('ab 700 € netto pro Video'));
   assert.ok(llmsText.includes('https://ugc-vz.de/preise'));
   assert.equal(/kostenloses verzeichnis|ohne provision|kostenlos und provisionsfrei/i.test(llmsText), false);
 
   const llmsFullRes = await getLlmsFullTxt();
   assert.equal(llmsFullRes.status, 200);
   const llmsFullText = await llmsFullRes.text();
+  assert.ok(llmsFullText.includes('ab 700 € netto pro Video'));
   assert.ok(llmsFullText.includes('Was kostet mich UGC VZ als Marke?'));
   assert.equal(/kostenloses verzeichnis|ohne provision|kostenlos und provisionsfrei/i.test(llmsFullText), false);
 

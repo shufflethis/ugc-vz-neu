@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import BrandOffers from '@/app/components/BrandOffers';
+import { MANAGED_PRICE, productionEstimate, productionOffer } from '@/app/lib/production-offer';
 import BreadcrumbSchema from '@/app/components/BreadcrumbSchema';
 import ViewBudgetCalculator from '@/app/components/ViewBudgetCalculator';
 import JsonLdScript from '@/app/wissen/[slug]/JsonLdScript';
@@ -12,10 +14,14 @@ export const metadata: Metadata = pageMetadata({
   path: '/preise',
   title: 'Preise: Was kostet UGC VZ?',
   description:
-    '15 % Servicegebühr, schon in deinem Budget enthalten. Kein Abo, keine Einrichtungsgebühr, feste Budget-Obergrenze. Creator zahlen 0 %.',
+    `Self-Service mit 15 % Servicegebühr im Budget oder betreute UGC-Produktion mit famefact ${MANAGED_PRICE}. Kein Abo. Creator zahlen 0 %.`,
 });
 
 const PRICING_FAQS = [
+  {
+    q: 'Wie viel kosten mehrere betreute Videos?',
+    a: `Drei Videos kosten ${productionEstimate(3)}, fünf Videos ${productionEstimate(5)}. Ab zehn Videos kalkulieren wir individuell. Zusätzliche Varianten, längere Nutzungsrechte und aufwendige Drehs bieten wir separat an. Die 15 % Servicegebühr des Self-Service kommen hier nicht hinzu.`,
+  },
   {
     q: 'Wofür ist die Servicegebühr?',
     a: 'Für die Prüfung jedes Beitrags, die Zahlungsabwicklung, Gutschriften für Creator und deinen Report. Sie ist im Budget enthalten.',
@@ -30,7 +36,7 @@ const PRICING_FAQS = [
   },
   {
     q: 'Gibt es ein Abo oder eine Mindestlaufzeit?',
-    a: 'Nein. Dein Konto ist kostenlos, es gibt kein monatliches Abo und keine Einrichtungsgebühr. Du zahlst nur dein Kampagnenbudget.',
+    a: 'Nein. Dein Konto ist kostenlos, es gibt kein monatliches Abo und keine Einrichtungsgebühr. Im Self-Service legst du dein Kampagnenbudget fest. Für eine betreute Produktion erhältst du ein separates Angebot.',
   },
   {
     q: 'Kann ich mehr ausgeben als meine Budget-Obergrenze?',
@@ -51,13 +57,16 @@ export default function PreisePage() {
       'Kein Monatsabo, 15 % Servicegebühr transparent im Marken-Budget enthalten, 0 % Plattformgebühr für Creator. View-Kampagnen mit Budget-Obergrenze, Einzelvideos und Retainer.',
     provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization', name: 'UGC VZ' },
     areaServed: ['DE', 'AT', 'CH'],
-    offers: {
-      '@type': 'Offer',
-      name: 'Marken- und Creator-Konto ohne Monatsabo',
-      price: '0',
-      priceCurrency: 'EUR',
-      description: 'Kostenloses Konto ohne Grundgebühr. 15 % Servicegebühr im Kampagnenbudget enthalten, 0 % Gebühr für Creator.',
-    },
+    offers: [
+      {
+        '@type': 'Offer',
+        name: 'Marken- und Creator-Konto ohne Monatsabo',
+        price: '0',
+        priceCurrency: 'EUR',
+        description: 'Kostenloses Konto ohne Grundgebühr. 15 % Servicegebühr im Kampagnenbudget enthalten, 0 % Gebühr für Creator.',
+      },
+      productionOffer,
+    ],
   };
 
   const faqSchema = {
@@ -91,7 +100,7 @@ export default function PreisePage() {
             Was kostet UGC VZ?
           </h1>
           <p className="mt-5 text-lg leading-7 text-[#5C6470]">
-            15 % Servicegebühr. Schon in deinem Budget drin. Kein Abo, keine Einrichtungsgebühr.
+            Wähle deine Creator selbst oder überlass die Produktion dem Team von famefact. Beides geht ohne Abo.
           </p>
           {promo.active && (
             <div className="mt-5 inline-flex flex-wrap items-center gap-2 rounded-2xl border border-[#06458F]/15 bg-[#EBF2FA] px-4 py-2.5 text-sm font-semibold text-[#202124]">
@@ -102,10 +111,14 @@ export default function PreisePage() {
           )}
         </section>
 
+        <div className="mt-8">
+          <BrandOffers surface="preise" />
+        </div>
+
         {/* Einfache Preistabelle */}
         <section className="mt-12 grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
           <div className="rounded-[20px] border border-[#DCE2EA] bg-white p-6 shadow-[0_1px_2px_rgba(18,18,18,.06),0_8px_24px_rgba(18,18,18,.06)] sm:p-8">
-            <h2 className="text-2xl font-bold tracking-tight text-[#202124]">Für Marken</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-[#202124]">Self-Service für Marken</h2>
             <dl className="mt-6 divide-y divide-[#DCE2EA]">
               {[
                 {

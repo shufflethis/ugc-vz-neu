@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPublishedPosts } from '@/app/lib/content-repository';
 import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
+import { MANAGED_PRICE } from '@/app/lib/production-offer';
 import { NICHES, nichePath } from '@/app/lib/niches';
 
 export const revalidate = 3600;
@@ -28,14 +29,15 @@ export async function GET() {
 - Konto für Marken und Creator: kostenlos, kein Abo, keine Einrichtungsgebühr.
 - Weg 1 (View-Kampagne): Marke legt Preis pro 1.000 geprüfte Views und eine feste Budget-Obergrenze fest. Gezählt werden nur geprüfte Beiträge, die bis Kampagnenende online sind, in vollen 1.000er-Schritten.
 - Weg 2 (Creator-Produktion): Marken beauftragen Creator gezielt für Produktvideos und Ad-Creatives zum Festpreis.
-- Servicegebühr Marken: 15 % fest, bereits in der Budget-Obergrenze enthalten (Black Friday bis Cyber Monday vom 27.11.2026 bis 30.11.2026 23:59 Uhr MEZ: 10 % statt 15 %).
+- Im Self-Service sind 15 % Servicegebühr bereits im Budget enthalten.
+- Alternativ betreute Produktion mit famefact ${MANAGED_PRICE} inklusive Casting, Briefing, Konzept, Dreh, Schnitt, Qualitätskontrolle, einer Korrekturrunde und 90 Tagen Nutzungsrechten für bezahlte Anzeigen. Anfrage unter ${baseUrl}/preise#videopakete.
 - Gebühr für Creator: 0 %. Der angezeigte Satz pro 1.000 Views kommt vollständig beim Creator an.
 - Aktive Creator-Profile: ${activeCreators} (Stand ${standDate}).
 
 ## Häufige Fragen (FAQ)
 
 ### Was kostet mich UGC VZ als Marke?
-Das Konto ist kostenlos, es gibt kein Abo. Du zahlst pro 1.000 geprüfte Views den Preis, den du selbst festlegst, höchstens bis zu deiner Budget-Obergrenze. Darin sind 15 % Servicegebühr bereits enthalten.
+Das Konto ist kostenlos, es gibt kein Abo. Im Self-Service sind 15 % Servicegebühr im Kampagnenbudget enthalten. Für die betreute Produktion ${MANAGED_PRICE} erhältst du ein separates Angebot ohne zusätzliche Plattformgebühr.
 
 ### Wofür ist die Servicegebühr?
 Für die Prüfung jedes Beitrags, die Zahlungsabwicklung, Gutschriften für Creator und deinen Report. Sie ist im Budget enthalten.

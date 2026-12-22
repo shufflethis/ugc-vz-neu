@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  motion,
+  m as motion,
   useMotionValue,
   useScroll,
   useSpring,
@@ -20,6 +20,7 @@ import {
   Sparkles,
   Video,
 } from 'lucide-react';
+import { MANAGED_PRICE } from '@/app/lib/production-offer';
 import BudgetBar from '../motion/BudgetBar';
 import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
 
@@ -372,7 +373,7 @@ export default function EditorialMotionHero({
               <div className="mt-4 lg:mt-5">{heading}</div>
 
               <p className="mt-4 max-w-[420px] text-base leading-7 text-[#5C6470] lg:mt-5 lg:text-[17px] lg:leading-[1.6]">
-                Finde passende Creator aus Deutschland, Österreich und der Schweiz. Kaufe fertige Werbevideos zum Festpreis oder bezahle für geprüfte Reichweite auf TikTok und Instagram.
+                Buche DACH-Creator zum Festpreis oder bezahle für geprüfte Views auf TikTok und Instagram. Auf Wunsch übernimmt famefact die Produktion {MANAGED_PRICE}.
               </p>
 
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center lg:mt-7">
@@ -384,10 +385,10 @@ export default function EditorialMotionHero({
                   <ArrowRight size={17} aria-hidden="true" />
                 </Link>
                 <Link
-                  href="#schnell-brief"
+                  href="#videopakete"
                   className="btn-press inline-flex min-h-[48px] items-center justify-center rounded-[8px] border border-[#DCE2EA] bg-white px-5 text-sm font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F] sm:min-h-[52px]"
                 >
-                  Kampagne planen
+                  Produzieren lassen
                 </Link>
               </div>
 
@@ -412,7 +413,7 @@ export default function EditorialMotionHero({
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1">
                   <Check size={12} className="text-[#06458F]" aria-hidden="true" />
-                  15 % Servicegebühr im Budget
+                  15 % Servicegebühr im Self-Service
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1">
                   <Check size={12} className="text-[#06458F]" aria-hidden="true" />

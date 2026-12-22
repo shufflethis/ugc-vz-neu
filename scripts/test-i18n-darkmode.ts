@@ -59,6 +59,10 @@ async function main() {
   const globalsCss = read('app/globals.css');
   assert.ok(globalsCss.includes('html.dark'), 'globals.css must define html.dark token overrides');
   assert.ok(globalsCss.includes('--brand-primary: #06458F'), 'Light mode Directory Blue token must remain intact');
+  assert.ok(globalsCss.includes('.bg-\\[\\#edf5e5\\]'), 'globals.css must remap legacy green tint surfaces in dark mode');
+  assert.ok(globalsCss.includes('.bg-\\[\\#F5F7FA\\]\\/75'), 'globals.css must remap semi-transparent paper surfaces in dark mode');
+  assert.ok(globalsCss.includes('.hover\\:bg-\\[\\#F5F7FA\\]:hover'), 'globals.css must remap light hover surfaces in dark mode');
+  assert.ok(globalsCss.includes('.divide-\\[\\#DCE2EA\\]'), 'globals.css must remap light divider lines in dark mode');
 
   const layout = read('app/layout.tsx');
   assert.ok(layout.includes('suppressHydrationWarning'), 'Root <html> should suppress hydration warnings for theme class');

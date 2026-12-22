@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, BarChart3, Check, Search, ShieldCheck, Users } from 'lucide-react';
+import BrandOffers from './components/BrandOffers';
+import { MANAGED_PRICE } from './lib/production-offer';
 import SearchBox from './components/SearchBox';
 import TrustElements from './components/TrustElements';
 import HomePageSchema from './components/HomePageSchema';
@@ -62,7 +64,7 @@ const HOME_ADVANTAGES = [
 const HOME_FAQS: Array<{ q: string; a: string }> = [
   {
     q: 'Was kostet mich das als Marke?',
-    a: 'Das Konto ist kostenlos, es gibt kein Abo. Du buchst entweder einzelne UGC-Videos zum Festpreis oder zahlst pro 1.000 geprüfte Views bis zu deiner Budget-Obergrenze. Im Budget sind regulär 15 % Servicegebühr enthalten.',
+    a: `Im Self-Service wählst du Festpreis oder Bezahlung nach Views. Dein Budget enthält regulär 15 % Servicegebühr. Alternativ übernimmt famefact die Produktion ${MANAGED_PRICE}. Das Konto ist kostenlos, es gibt kein Abo.`,
   },
   {
     q: 'Welche Views werden bezahlt?',
@@ -163,6 +165,10 @@ export default async function Home() {
 
       {/* ---------- 3. Logo-Leiste (Spec 8.2 home.logos) ---------- */}
       <TrustElements compact />
+
+      <div className="mx-auto max-w-[1264px] px-5 pt-12 sm:px-8">
+        <BrandOffers surface="home" />
+      </div>
 
       {/* ---------- 4. Schnell-Brief in 60 Sekunden (Spec 8.2 home.brief) ---------- */}
       <QuickBriefCard />

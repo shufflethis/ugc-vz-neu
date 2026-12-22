@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Calendar, Check, Film, Repeat, TrendingUp } from 'lucide-react';
+import BrandOffers from '../components/BrandOffers';
+import { MANAGED_PRICE } from '../lib/production-offer';
 import BreadcrumbSchema from '../components/BreadcrumbSchema';
 import JsonLdScript from '../wissen/[slug]/JsonLdScript';
 import SearchBox from '../components/SearchBox';
@@ -44,7 +46,7 @@ const BRAND_FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: 'Kann ich zusätzlich auch klassische Produktvideos beauftragen?',
-    a: 'Ja. Neben View-Kampagnen kannst du Creator direkt für Produktvideos, Testimonials und Ad-Creatives mit klaren Nutzungsrechten beauftragen, auch mit Produktversand.',
+    a: `Ja. Du kannst direkt mit Creatorn einen Festpreis vereinbaren oder die Produktion ${MANAGED_PRICE} an famefact abgeben. Bei der betreuten Produktion sind eine Korrekturrunde und 90 Tage Nutzungsrechte für bezahlte Anzeigen enthalten.`,
   },
   {
     q: 'Welche Branchen funktionieren besonders gut?',
@@ -59,7 +61,7 @@ const EXTRA_ACCORDIONS = [
   },
   {
     title: 'Was famefact zusätzlich übernehmen kann',
-    body: 'UGC VZ funktioniert komplett als Self-Service ohne Agenturpflicht. Wenn dein Team für größere Kampagnen Unterstützung bei Strategie, Skripting, Creator-Koordination oder Paid-Ads-Setup braucht, hilft dir auf Wunsch das Team von famefact in Berlin.',
+    body: 'UGC VZ funktioniert komplett als Self-Service ohne Agenturpflicht. Wenn dein Team schon beim ersten Video Unterstützung bei Strategie, Skripting, Creator-Koordination oder Paid-Ads-Setup braucht, hilft dir auf Wunsch das Team von famefact in Berlin.',
   },
   {
     title: 'So schreibst du ein gutes Briefing',
@@ -181,6 +183,9 @@ export default function BrandsPage() {
                 </Link>
               )}
             </div>
+            <a href="#videopakete" className="mt-4 inline-flex text-sm font-semibold text-[#06458F] underline underline-offset-4">
+              Video produzieren lassen {MANAGED_PRICE}
+            </a>
           </div>
 
           <div className="lg:col-span-6">
@@ -195,6 +200,10 @@ export default function BrandsPage() {
           </div>
         </div>
       </section>
+
+      <div className="mx-auto max-w-[1264px] px-5 py-12 sm:px-8">
+        <BrandOffers surface="brands" />
+      </div>
 
       {/* 2. Agentur-Logos (Spec 8.2 home.logos) */}
       <TrustElements compact />
@@ -238,7 +247,7 @@ export default function BrandsPage() {
       <section aria-labelledby="brands-ways-title" className="bg-white px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-[1200px]">
           <div className="max-w-2xl">
-            <p className="text-sm font-medium text-[#5C6470]">Kampagnenmodelle</p>
+            <p className="text-sm font-medium text-[#5C6470]">Self-Service</p>
             <h2
               id="brands-ways-title"
               className="mt-1 font-display text-[30px] font-bold leading-[34px] tracking-[-0.02em] text-[#202124] sm:text-[44px] sm:leading-[48px]"
@@ -365,42 +374,6 @@ export default function BrandsPage() {
                 <ArrowRight size={15} aria-hidden="true" />
               </span>
             </Link>
-          </div>
-
-          {/* Betreutes Videopaket auf Anfrage fuer groessere Volumina */}
-          <div
-            id="videopakete"
-            className="mt-6 flex flex-col justify-between gap-6 rounded-[24px] border border-[#06458F]/25 bg-[#F5F7FA] p-6 sm:p-8 lg:flex-row lg:items-center"
-          >
-            <div className="max-w-2xl space-y-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                <span className="rounded-full bg-[#06458F] px-3 py-1 text-white">Auf Anfrage</span>
-                <span className="rounded-full bg-[#EBF2FA] px-3 py-1 font-mono font-bold text-[#06458F]">
-                  Ab 10 Videos · ab 2.500 € Volumen
-                </span>
-              </div>
-              <h3 className="font-display text-2xl font-bold text-[#202124]">
-                Größeres Videopaket mit betreutem Casting
-              </h3>
-              <p className="text-sm leading-6 text-[#5C6470] sm:text-base">
-                Unter 2.500 € buchst du direkt im Self-Service. Ab 10 Videos und 2.500 € Kampagnenvolumen erstellen wir auf Wunsch ein individuelles Paket inklusive Briefing-Feinschliff, Vorauswahl passender DACH-Creator, Koordination und klaren Ad-Nutzungsrechten.
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row lg:flex-col">
-              <a
-                href="mailto:hi@ugc-vz.de?subject=Anfrage%20UGC-Videopaket%20(ab%2010%20Videos%20%2F%20ab%202.500%20EUR)&body=Hallo%20UGC%20VZ%20Team%2C%0A%0Awir%20interessieren%20uns%20f%C3%BCr%20ein%20betreutes%20Videopaket%3A%0A-%20Produkt%20%2F%20Website%3A%20%0A-%20Gew%C3%BCnschte%20Anzahl%20Videos%20(ab%2010)%3A%20%0A-%20Budgetrahmen%20(ab%202.500%20EUR)%3A%20%0A-%20Gew%C3%BCnschter%20Start%3A%20"
-                className="btn-press inline-flex min-h-[48px] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#06458F] px-5 text-sm font-semibold text-white hover:bg-[#053673]"
-              >
-                <span>Paket anfragen</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </a>
-              <Link
-                href="/contact"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#DCE2EA] bg-white px-5 text-xs font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F]"
-              >
-                Kontakt &amp; Telefon
-              </Link>
-            </div>
           </div>
         </div>
       </section>

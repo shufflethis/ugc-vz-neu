@@ -1,3 +1,5 @@
+import { productionOffer } from '@/app/lib/production-offer';
+
 /**
  * Homepage Schema.org structured data
  * Includes Organization, Person, WebSite, and Service schemas (DE, AT, CH)
@@ -103,6 +105,7 @@ export default function HomePageSchema() {
       '@type': 'OfferCatalog',
       name: 'UGC VZ Kampagnenmodelle',
       itemListElement: [
+        productionOffer,
         {
           '@type': 'Offer',
           itemOffered: {

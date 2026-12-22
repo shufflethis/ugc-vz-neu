@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
+import { MANAGED_PRICE } from '@/app/lib/production-offer';
 
 export const revalidate = 3600;
 
@@ -25,7 +26,7 @@ Aktive Creator-Profile: ${activeCreators} (Stand ${standDate}). Öffentliche Suc
 - [B2B LinkedIn Creator in DACH](${baseUrl}/b2b): Deutsche B2B-Entscheider über Founder, Fachstimmen und Branchen-Experten auf LinkedIn erreichen (Festpreis pro Post, Entwurfs-Freigabe, /r/CODE Klick-Tracking).
 - [Marken-Konto & Kampagnenstart](${baseUrl}/brand): Passwortloser Zugang per 6-stelligem Code für View-Kampagnen, Einzelvideos, Retainer und Affiliate-Kampagnen.
 - [Für Creator](${baseUrl}/creator): Kostenlose Anmeldung, 0 % Plattformgebühr, 100 % Auszahlung des Satzes über Stripe Connect.
-- [Preise & Gebührenmodell](${baseUrl}/preise): Transparente Konditionen für Marken (15 % Servicegebühr, SEPA 0 %, Karte +3 %) und Creator (0 %).
+- [Preise & Gebührenmodell](${baseUrl}/preise): Self-Service für Marken (15 % Servicegebühr, SEPA 0 %, Karte +3 %) und Creator (0 %). Alternativ betreute Videoproduktion mit famefact ${MANAGED_PRICE}.
 - [UGC Kostenrechner & Marktpreise](${baseUrl}/brands/ugc-kosten-rechner): Interaktiver Budgetrechner für UGC-Videos (150–2.500 €), Zusatz-Hooks, Rohmaterial und Paid-Ads-Nutzungsrechte auf Basis echter Creator-Daten.
 - [UGC-Plattformen im Vergleich](${baseUrl}/vergleich): Sachlicher, quellengeprüfter Vergleich von UGC VZ mit Speekly, Influee, stylink UGC, Boksi und weiteren Anbietern.
 - [Häufige Fragen (FAQ)](${baseUrl}/faq): Antworten zu View-Prüfung, Abrechnung, Rechten und Auszahlungen.
