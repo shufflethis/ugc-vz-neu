@@ -17,7 +17,6 @@ import {
   Sparkles,
   Square,
   TrendingUp,
-  Users,
 } from 'lucide-react';
 import type {
   BrandAccount,
@@ -37,9 +36,11 @@ import {
 import { trackUGCEvents } from '@/app/lib/analytics';
 import { humanizePriceText, type SearchCreator } from '@/app/lib/creator-public';
 import CreatorAvatar from '@/app/components/CreatorAvatar';
+import { StepSlide } from '@/app/components/motion/Reveal';
+import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
 
 const fieldClass =
-  'min-h-[46px] w-full rounded-xl border border-[#DCE2EA] bg-white px-4 py-2.5 text-sm text-[#202124] outline-none transition-colors focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15';
+  'min-h-[48px] w-full rounded-input border border-[#DCE2EA] bg-white px-4 py-2.5 text-base sm:text-sm text-[#202124] outline-none transition-colors focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15';
 const labelClass = 'mb-1.5 block text-sm font-semibold text-[#202124]';
 
 const WIZARD_STEPS = [
@@ -70,7 +71,7 @@ const MODEL_CARDS: Array<{
     id: 'one_off_video',
     title: 'Einzelvideo zum Festpreis',
     badge: 'z. B. 200 € Festpreis',
-    description: '1 fertiges Produktvideo inkl. Rohdatei & Hooks, auch ohne Creator-Posting für deine Ads.',
+    description: 'Ein fertiges Produktvideo mit Rohdatei, auch ohne Posting nur für deine Anzeigen.',
     Icon: Film,
   },
   {
@@ -82,9 +83,9 @@ const MODEL_CARDS: Array<{
   },
   {
     id: 'b2b_linkedin',
-    title: 'B2B LinkedIn Post',
+    title: 'LinkedIn-Post (B2B)',
     badge: 'z. B. 750 € / Post',
-    description: 'Fach-Creator & Founder posten auf LinkedIn für deine B2B-Zielgruppe inkl. Entwurfs-Freigabe & /r/CODE Tracking.',
+    description: 'Fachleute posten auf LinkedIn für deine B2B-Zielgruppe. Du gibst den Entwurf vorher frei.',
     Icon: Globe,
   },
   {
@@ -98,21 +99,21 @@ const MODEL_CARDS: Array<{
     id: 'retainer_core',
     title: 'Monats-Retainer',
     badge: 'Stamm-Creator',
-    description: 'Laufende Zusammenarbeit wie ein externer Dienstleister: feste Clips pro Monat + optional %.',
+    description: 'Feste Creator liefern jeden Monat neue Clips, auf Wunsch plus Provision.',
     Icon: Repeat,
   },
   {
     id: 'fixed_affiliate',
-    title: 'Fixpreis + Affiliate',
+    title: 'Festpreis plus Provision',
     badge: 'Video + Provision',
-    description: 'Günstigeres Grundhonorar pro Video kombiniert mit automatischem Creator-Code & Kickback.',
+    description: 'Kleineres Honorar pro Video, dazu Provision über einen persönlichen Creator-Code.',
     Icon: Coins,
   },
   {
     id: 'affiliate_only',
-    title: 'Affiliate / Kickback',
+    title: 'Nur Provision',
     badge: 'z. B. 15 % pro Sale',
-    description: 'Persönlicher Tracking-Link (/r/CODE) pro Creator. Auszahlung je bestätigtem Verkauf.',
+    description: 'Jeder Creator bekommt einen eigenen Link. Du zahlst je bestätigtem Verkauf.',
     Icon: Sparkles,
   },
 ];
@@ -168,13 +169,16 @@ function pickAudioMime(): string {
 export default function CampaignWizard({
   brand,
   onCreated,
-  onRefresh,
 }: {
   brand: BrandAccount;
   onCreated: (campaignPublicId: string) => void;
-  onRefresh?: () => void;
 }) {
   const [step, setStep] = useState(0);
+  const previousStep = useRef(0);
+  const stepDirection: 1 | -1 = step < previousStep.current ? -1 : 1;
+  useEffect(() => {
+    previousStep.current = step;
+  }, [step]);
   const [activePreset, setActivePreset] = useState<PresetId | null>('tkp_cap');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
@@ -715,76 +719,44 @@ export default function CampaignWizard({
   const progressPct = Math.round(((step + 1) / WIZARD_STEPS.length) * 100);
 
   return (
-    <div className="space-y-5 rounded-[22px] border border-[#DCE2EA] bg-[#F5F7FA] p-5 sm:p-8">
-      {/* Kopfzeile mit Briefing-Score & Live-Pool-Counter */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#DCE2EA] pb-5">
-        <div>
-          <p className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#06458F] px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
-            Kampagnen-Wizard · Schritt {step + 1} von {WIZARD_STEPS.length}
-          </p>
-          <h2 className="mt-2 font-display text-2xl font-bold text-[#202124]">
-            Neue Kampagne Schritt für Schritt anlegen
-          </h2>
-          <p className="mt-1 text-sm text-[#5C6470]">
-            Einfach kurz einsprechen oder in 5 klaren Schritten durchklicken.
+    <div className="space-y-6">
+      <div className="grid gap-4 lg:grid-cols-12 lg:items-end">
+        <div className="lg:col-span-7">
+          <h2 className="font-display text-2xl font-bold text-[#202124] sm:text-3xl">Neue Kampagne</h2>
+          <p className="mt-1 text-sm leading-6 text-[#5C6470]">
+            Sprich dein Vorhaben kurz ein oder geh die fünf Schritte selbst durch.
           </p>
         </div>
-
-        {/* Seriöse Gamification: Briefing-Score + Live-Pool-Counter */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="rounded-xl border border-[#DCE2EA] bg-white px-4 py-2.5">
-            <div className="flex items-center justify-between gap-4 text-[11px] font-bold uppercase tracking-wider text-[#5C6470]">
-              <span>Briefing-Qualität</span>
-              <span className={briefingScore.score >= 80 ? 'text-emerald-700' : 'text-[#06458F]'}>
-                {briefingScore.score} %
-              </span>
-            </div>
-            <div className="mt-1.5 h-1.5 w-44 overflow-hidden rounded-full bg-[#EAEFF5]">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  briefingScore.score >= 80 ? 'bg-emerald-600' : 'bg-[#06458F]'
-                }`}
-                style={{ width: `${briefingScore.score}%` }}
-              />
-            </div>
-            <p className="mt-1 text-[11px] text-[#5C6470]">{briefingScore.nextTip}</p>
+        <div className="text-sm lg:col-span-5">
+          <div className="flex items-baseline justify-between gap-4">
+            <span className="text-[#5C6470]">Briefing zu {briefingScore.score} % vollständig</span>
+            <span className="font-semibold tabular-nums text-[#202124]">
+              {poolLoading ? 'Creator werden gezählt ...' : `${poolTotalCount !== null ? poolTotalCount : CREATOR_COUNT_LABEL} Creator im Verzeichnis`}
+            </span>
           </div>
-
-          <div className="rounded-xl border border-[#06458F]/20 bg-[#EBF2FA] px-4 py-2.5 text-left">
-            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#06458F]">
-              <Users size={12} aria-hidden="true" />
-              <span>Passende Creator</span>
-            </p>
-            <p className="mt-1 font-mono text-lg font-extrabold text-[#202124]">
-              {poolLoading
-                ? 'Prüfe …'
-                : poolTotalCount !== null
-                  ? `${poolTotalCount} im Verzeichnis`
-                  : '800+ im Verzeichnis'}
-            </p>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#DCE2EA]">
+            <div
+              className="h-full w-full origin-left rounded-full bg-[#1F9D55] transition-transform duration-300 motion-reduce:transition-none"
+              style={{ transform: `scaleX(${briefingScore.score / 100})` }}
+            />
           </div>
-
-          {onRefresh && (
-            <button type="button" onClick={onRefresh} className="text-xs font-semibold text-[#06458F] underline">
-              Aktualisieren
-            </button>
-          )}
+          <p className="mt-1.5 text-[#5C6470]">{briefingScore.nextTip}</p>
         </div>
       </div>
 
       {/* VOICE-FIRST & URL SHORTCUT */}
-      <div className="rounded-2xl border border-[#06458F]/25 bg-white p-4 shadow-sm sm:p-5">
+      <div className="rounded-card border border-[#06458F]/25 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#062A59] text-white">
+            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-[#062A59] text-white">
               <Sparkles size={17} aria-hidden="true" />
             </span>
             <div>
               <p className="text-sm font-bold text-[#202124]">
-                Schnellstart: In 30 Sekunden per Sprache oder Website vorbefüllen
+                Kampagne vorausfüllen lassen
               </p>
               <p className="text-xs text-[#5C6470]">
-                Sprich einfach dein Ziel ein (z. B. Produkt, Anzahl Videos, Budget). Die KI füllt alle 5 Schritte für dich vor.
+                Nenne Produkt, Anzahl der Videos und Budget. Die KI trägt alles in die fünf Schritte ein.
               </p>
             </div>
           </div>
@@ -794,7 +766,7 @@ export default function CampaignWizard({
               type="button"
               disabled={aiDraftBusy}
               onClick={toggleVoiceRecording}
-              className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:opacity-60 ${
+              className={`inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-input px-4 text-xs font-bold transition-colors disabled:opacity-60 ${
                 recording
                   ? 'bg-[#F2072A] text-white hover:bg-[#D10523]'
                   : 'bg-[#06458F] text-white hover:bg-[#053673]'
@@ -804,7 +776,7 @@ export default function CampaignWizard({
               <span>
                 {recording
                   ? `Stoppen & ausfüllen (00:${String(recSeconds).padStart(2, '0')})`
-                  : 'Per Sprache einsprechen'}
+                  : 'Einsprechen'}
               </span>
             </button>
           )}
@@ -816,7 +788,7 @@ export default function CampaignWizard({
             value={aiPrompt}
             onChange={(e) => setAiPrompt(e.target.value)}
             placeholder="z. B. Veganes Proteinpulver, 5 TikTok-Videos von Fitness-Creatorn in DE, 1.500 € Budget, 10 % Affiliate"
-            className="min-h-[42px] rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 text-xs text-[#202124] outline-none focus:border-[#06458F] focus:bg-white lg:col-span-6"
+            className="min-h-[48px] rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 text-base text-[#202124] outline-none sm:text-sm focus:border-[#06458F] focus:bg-white lg:col-span-6"
           />
           <div className="relative lg:col-span-4">
             <Globe size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#5C6470]" aria-hidden="true" />
@@ -824,35 +796,35 @@ export default function CampaignWizard({
               type="url"
               value={aiWebsiteUrl}
               onChange={(e) => setAiWebsiteUrl(e.target.value)}
-              placeholder="Optional: https://deinshop.de (zieht Produktinfos)"
-              className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] pl-8 pr-3 text-xs text-[#202124] outline-none focus:border-[#06458F] focus:bg-white"
+              placeholder="Shop-URL (optional)"
+              className="min-h-[48px] w-full rounded-input border border-[#DCE2EA] bg-[#F5F7FA] pl-8 pr-3 text-base text-[#202124] outline-none sm:text-sm focus:border-[#06458F] focus:bg-white"
             />
           </div>
           <button
             type="button"
             disabled={aiDraftBusy || recording}
             onClick={() => void requestAiDraft()}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#06458F] bg-[#EBF2FA] px-4 text-xs font-bold text-[#06458F] transition-colors hover:bg-[#06458F] hover:text-white disabled:opacity-60 lg:col-span-2"
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-input border border-[#06458F] bg-[#EBF2FA] px-4 text-xs font-bold text-[#06458F] transition-colors hover:bg-[#06458F] hover:text-white disabled:opacity-60 lg:col-span-2"
           >
             <Sparkles size={13} aria-hidden="true" />
-            <span>{aiDraftBusy ? 'Analysiert …' : 'KI vorbefüllen'}</span>
+            <span>{aiDraftBusy ? 'Analysiert …' : 'Ausfüllen'}</span>
           </button>
         </div>
 
         {aiDraftNotice && (
-          <p role="status" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-900">
-            ✓ {aiDraftNotice}
+          <p role="status" className="mt-3 rounded-input border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-900">
+            {aiDraftNotice}
           </p>
         )}
         {aiDraftError && (
-          <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-800">
+          <p role="alert" className="mt-3 rounded-input border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-800">
             {aiDraftError}
           </p>
         )}
       </div>
 
       {loadedFromQuickBrief && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#06458F]/20 bg-white px-4 py-3 text-xs text-[#202124]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-input border border-[#06458F]/20 bg-white px-4 py-3 text-xs text-[#202124]">
           <p>
             <span className="mr-2 inline-block rounded bg-[#EBF2FA] px-2 py-0.5 font-bold text-[#06458F]">Übernommen</span>
             Deine Angaben aus dem 60-Sekunden-Schnellstart wurden vorausgefüllt. Prüfe kurz die Schritte und schalte die Kampagne live.
@@ -870,70 +842,62 @@ export default function CampaignWizard({
         </div>
       )}
 
-      {/* Fortschrittsleiste & anklickbare Schritt-Tabs */}
-      <div className="space-y-3">
+      {/* Schritte: mobil als Balken mit Text, ab sm anklickbar */}
+      <div>
+        <p className="mb-2 text-sm font-medium text-[#5C6470] sm:hidden">
+          Schritt {step + 1} von {WIZARD_STEPS.length}: <span className="text-[#202124]">{WIZARD_STEPS[step].short}</span>
+        </p>
         <div
           role="progressbar"
-          aria-label="Kampagnen-Wizard Fortschritt"
+          aria-label="Fortschritt der Kampagne"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progressPct}
-          className="h-2 w-full overflow-hidden rounded-full bg-[#DCE2EA]"
+          className="h-1.5 w-full overflow-hidden rounded-full bg-[#DCE2EA]"
         >
           <div
-            className="h-full w-full origin-left rounded-full bg-[#06458F] transition-transform duration-200"
+            className="h-full w-full origin-left rounded-full bg-[#06458F] transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
             style={{ transform: `scaleX(${progressPct / 100})` }}
           />
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <ol className="hidden grid-cols-5 sm:grid">
           {WIZARD_STEPS.map((s) => {
             const isCurrent = step === s.id;
             const isDone = step > s.id;
             return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => {
-                  setCreateError('');
-                  setStep(s.id);
-                }}
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
-                  isCurrent
-                    ? 'border-[#06458F] bg-[#06458F] text-white shadow-sm'
-                    : isDone
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:border-[#06458F]'
-                      : 'border-[#DCE2EA] bg-white text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]'
-                }`}
-              >
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
-                    isCurrent
-                      ? 'bg-white text-[#06458F]'
-                      : isDone
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-[#F5F7FA] text-[#5C6470]'
+              <li key={s.id}>
+                <button
+                  type="button"
+                  aria-current={isCurrent ? 'step' : undefined}
+                  onClick={() => {
+                    setCreateError('');
+                    setStep(s.id);
+                  }}
+                  className={`flex min-h-[44px] w-full items-center gap-1.5 text-left text-sm transition-colors ${
+                    isCurrent ? 'font-bold text-[#06458F]' : 'font-medium text-[#5C6470] hover:text-[#202124]'
                   }`}
                 >
-                  {isDone ? <Check size={12} /> : s.id + 1}
-                </span>
-                <span className="truncate">{s.short}</span>
-              </button>
+                  {isDone ? <Check size={15} className="shrink-0 text-[#1F9D55]" aria-label="Erledigt" /> : <span className="tabular-nums">{s.id + 1}.</span>}
+                  <span className="truncate">{s.short}</span>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ol>
       </div>
 
       {/* WIZARD FORM BODY */}
-      <form onSubmit={handleCreate} className="rounded-2xl border border-[#DCE2EA] bg-white p-5 sm:p-7">
-        <h3 className="font-display text-lg font-bold text-[#202124] sm:text-xl">
-          {step + 1}. {WIZARD_STEPS[step].title}
+      <form onSubmit={handleCreate} className="rounded-card border border-[#DCE2EA] bg-white p-5 sm:p-7">
+        <StepSlide stepKey={step} direction={stepDirection}>
+        <h3 className="font-display text-xl font-bold text-[#202124]">
+          {WIZARD_STEPS[step].title}
         </h3>
 
         {/* SCHRITT 1: ZIEL & PLATTFORMEN */}
         {step === 0 && (
           <div className="mt-5 space-y-6">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {MODEL_CARDS.map((card) => {
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
+              {MODEL_CARDS.map((card, index) => {
                 const Icon = card.Icon;
                 const selected = activePreset === card.id;
                 return (
@@ -942,26 +906,20 @@ export default function CampaignWizard({
                     type="button"
                     onClick={() => applyPreset(card.id)}
                     aria-pressed={selected}
-                    className={`flex flex-col rounded-2xl border p-4 text-left transition-all ${
+                    className={`btn-press flex items-start gap-3 rounded-input border p-4 text-left sm:flex-col ${
+                      index < 3 ? 'lg:col-span-4' : 'lg:col-span-3'
+                    } ${index === MODEL_CARDS.length - 1 ? 'sm:col-span-2 lg:col-span-3' : ''} ${
                       selected
-                        ? 'border-[#06458F] bg-[#EBF2FA]/60 ring-2 ring-[#06458F]/20'
-                        : 'border-[#DCE2EA] bg-[#F5F7FA]/50 hover:border-[#06458F] hover:bg-white'
+                        ? 'border-[#06458F] bg-[#EBF2FA] ring-1 ring-[#06458F]'
+                        : 'border-[#DCE2EA] bg-white hover:border-[#06458F]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl ${
-                          selected ? 'bg-[#06458F] text-white' : 'bg-white text-[#06458F] border border-[#DCE2EA]'
-                        }`}
-                      >
-                        <Icon size={17} aria-hidden="true" />
-                      </span>
-                      <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#06458F] ring-1 ring-[#DCE2EA]">
-                        {card.badge}
-                      </span>
-                    </div>
-                    <p className="mt-3 text-sm font-bold text-[#202124]">{card.title}</p>
-                    <p className="mt-1 text-xs leading-5 text-[#5C6470]">{card.description}</p>
+                    <Icon size={20} className="mt-0.5 shrink-0 text-[#06458F]" aria-hidden="true" />
+                    <span>
+                      <span className="block text-base font-bold text-[#202124]">{card.title}</span>
+                      <span className="mt-0.5 block text-sm font-medium text-[#06458F]">{card.badge}</span>
+                      <span className="mt-2 block text-sm leading-6 text-[#5C6470]">{card.description}</span>
+                    </span>
                   </button>
                 );
               })}
@@ -978,7 +936,7 @@ export default function CampaignWizard({
                       type="button"
                       aria-pressed={active}
                       onClick={() => togglePlatform(id)}
-                      className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 text-xs font-semibold transition-colors ${
+                      className={`btn-press inline-flex min-h-[40px] items-center gap-2 rounded-button border px-4 text-xs font-semibold transition-colors ${
                         active
                           ? 'border-[#06458F] bg-[#06458F] text-white'
                           : 'border-[#DCE2EA] bg-white text-[#202124] hover:border-[#06458F]'
@@ -1039,7 +997,7 @@ export default function CampaignWizard({
                     key={chip}
                     type="button"
                     onClick={() => setNiche(chip)}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                       niche === chip
                         ? 'border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
                         : 'border-[#DCE2EA] bg-[#F5F7FA] text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]'
@@ -1074,10 +1032,10 @@ export default function CampaignWizard({
             </div>
 
             {highRiskCheck.flagged && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-[#F2072A]/35 bg-[#F2072A]/5 p-4 text-xs leading-5 text-[#202124]">
+              <div className="flex items-start gap-2.5 rounded-input border border-[#F2072A]/35 bg-[#F2072A]/5 p-4 text-xs leading-5 text-[#202124]">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#D10523]" aria-hidden="true" />
                 <div>
-                  <p className="font-bold text-[#D10523]">Hinweis: Sonderbranche / Stripe-Restricted erkannt</p>
+                  <p className="font-bold text-[#D10523]">Diese Branche braucht einen eigenen Zahlungsweg</p>
                   <p className="mt-0.5 text-[#5C6470]">{highRiskCheck.summary}</p>
                 </div>
               </div>
@@ -1128,7 +1086,7 @@ export default function CampaignWizard({
                         key={val}
                         type="button"
                         onClick={() => setTkpEur(val)}
-                        className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#202124] hover:border-[#06458F]"
+                        className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#202124] hover:border-[#06458F]"
                       >
                         {val.replace('.', ',')} €
                       </button>
@@ -1200,7 +1158,7 @@ export default function CampaignWizard({
                       key={val}
                       type="button"
                       onClick={() => setTotalBudgetEur(val)}
-                      className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#202124] hover:border-[#06458F]"
+                      className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#202124] hover:border-[#06458F]"
                     >
                       {Number(val).toLocaleString('de-DE')} €
                     </button>
@@ -1210,7 +1168,7 @@ export default function CampaignWizard({
             </div>
 
             {(compensationModel === 'tkp' || compensationModel === 'hybrid') && (
-              <div className="grid gap-3 rounded-xl border border-[#06458F]/20 bg-[#F5F7FA] p-4 sm:grid-cols-2">
+              <div className="grid gap-3 rounded-input border border-[#06458F]/20 bg-[#F5F7FA] p-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="wiz-creator-cap" className={labelClass}>
                     Max. Auszahlung pro Creator (€, optional)
@@ -1226,7 +1184,7 @@ export default function CampaignWizard({
                     placeholder="z. B. 500"
                     className={fieldClass}
                   />
-                  <p className="mt-1 text-[11px] text-[#5C6470]">
+                  <p className="mt-1 text-xs text-[#5C6470]">
                     Harter Deckel pro Creator über alle Clips dieser Kampagne hinweg (z. B. 500 € = max. 250.000 Views bei 2 € TKP).
                   </p>
                 </div>
@@ -1241,7 +1199,7 @@ export default function CampaignWizard({
                     onChange={(e) => setCountingEndsAt(e.target.value)}
                     className={fieldClass}
                   />
-                  <p className="mt-1 text-[11px] text-[#5C6470]">
+                  <p className="mt-1 text-xs text-[#5C6470]">
                     Views zählen inkl. diesem Tag bis 23:59 Uhr (MEZ/MESZ). Danach friert der View-Sync automatisch ein.
                   </p>
                 </div>
@@ -1249,7 +1207,7 @@ export default function CampaignWizard({
             )}
 
             {compensationModel === 'retainer' && (
-              <div className="grid gap-3 rounded-xl border border-[#06458F]/20 bg-[#F5F7FA] p-4 sm:grid-cols-3">
+              <div className="grid gap-3 rounded-input border border-[#06458F]/20 bg-[#F5F7FA] p-4 sm:grid-cols-3">
                 <div>
                   <label htmlFor="wiz-ret-videos" className={labelClass}>Videos / Monat</label>
                   <input
@@ -1288,20 +1246,20 @@ export default function CampaignWizard({
 
             {/* Live Budget-Rechnung */}
             {totalBudgetNumeric > 0 && (
-              <div className="grid gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs sm:grid-cols-3">
+              <div className="grid gap-3 rounded-card border border-emerald-200 bg-emerald-50/70 p-4 text-xs sm:grid-cols-3">
                 <div>
                   <span className="text-[#5C6470]">Deine Budget-Obergrenze</span>
                   <p className="mt-0.5 font-mono text-base font-extrabold text-[#202124]">
                     {totalBudgetNumeric.toLocaleString('de-DE')} €
                   </p>
-                  <span className="text-[11px] text-[#5C6470]">Mehr zahlst du garantiert nie</span>
+                  <span className="text-xs text-[#5C6470]">Mehr zahlst du garantiert nie</span>
                 </div>
                 <div>
                   <span className="text-[#5C6470]">Enthaltene Servicegebühr (15 %)</span>
                   <p className="mt-0.5 font-mono text-base font-bold text-[#06458F]">
                     {Math.round(totalBudgetNumeric * 0.15).toLocaleString('de-DE')} €
                   </p>
-                  <span className="text-[11px] text-[#5C6470]">Creator zahlen 0 % Gebühr</span>
+                  <span className="text-xs text-[#5C6470]">Creator zahlen 0 % Gebühr</span>
                 </div>
                 <div>
                   <span className="text-[#5C6470]">
@@ -1314,7 +1272,7 @@ export default function CampaignWizard({
                         ? `ca. ${estimatedVideos} ${estimatedVideos === 1 ? 'Video' : 'Videos'}`
                         : `${Math.round(totalBudgetNumeric * 0.85).toLocaleString('de-DE')} €`}
                   </p>
-                  <span className="text-[11px] text-[#5C6470]">Rechenwert, keine Garantie</span>
+                  <span className="text-xs text-[#5C6470]">Rechenwert, keine Garantie</span>
                 </div>
               </div>
             )}
@@ -1340,7 +1298,7 @@ export default function CampaignWizard({
                     type="button"
                     onClick={() => setVisibility(opt.id)}
                     aria-pressed={visibility === opt.id}
-                    className={`rounded-xl border p-4 text-left transition-colors ${
+                    className={`rounded-input border p-4 text-left transition-colors ${
                       visibility === opt.id
                         ? 'border-[#06458F] bg-[#EBF2FA]/60'
                         : 'border-[#DCE2EA] bg-[#F5F7FA]/50 hover:border-[#06458F]'
@@ -1370,7 +1328,7 @@ export default function CampaignWizard({
                       key={sugg}
                       type="button"
                       onClick={() => toggleChecklistSuggestion(sugg)}
-                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                      className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                         active
                           ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
                           : 'border-[#DCE2EA] bg-[#F5F7FA] text-[#5C6470] hover:border-[#06458F]'
@@ -1406,7 +1364,7 @@ export default function CampaignWizard({
                       key={chip}
                       type="button"
                       onClick={() => setUsageRights(chip)}
-                      className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-[11px] font-medium text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]"
+                      className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-xs font-medium text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]"
                     >
                       {chip.slice(0, 32)}
                     </button>
@@ -1427,7 +1385,7 @@ export default function CampaignWizard({
                       key={chip}
                       type="button"
                       onClick={() => setDeadline(chip)}
-                      className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-[11px] font-medium text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]"
+                      className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-xs font-medium text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]"
                     >
                       {chip.slice(0, 30)}
                     </button>
@@ -1437,7 +1395,7 @@ export default function CampaignWizard({
             </div>
 
             {/* Optionale Extras hinter klaren Toggles */}
-            <div className="space-y-3 rounded-2xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+            <div className="space-y-3 rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4">
               <label className="flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
@@ -1500,7 +1458,7 @@ export default function CampaignWizard({
               )}
             </div>
 
-            <div className="space-y-3 rounded-2xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+            <div className="space-y-3 rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4">
               <label className="flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
@@ -1564,9 +1522,9 @@ export default function CampaignWizard({
         {step === 4 && (
           <div className="mt-5 space-y-6">
             {/* Live-Vorschau der Ausschreibung aus Creator-Sicht */}
-            <div className="rounded-2xl border-2 border-[#06458F]/20 bg-[#F5F7FA] p-5">
+            <div className="rounded-card border-2 border-[#06458F]/20 bg-[#F5F7FA] p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="rounded-full bg-[#06458F] px-3 py-0.5 text-[11px] font-bold text-white">
+                <span className="rounded-full bg-[#06458F] px-3 py-0.5 text-xs font-bold text-white">
                   Creator-Ansicht Vorschau
                 </span>
                 <span className="text-xs font-semibold text-[#5C6470]">
@@ -1608,10 +1566,10 @@ export default function CampaignWizard({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-bold text-[#202124]">
-                      Passende Creator direkt beim Start anstupsen &amp; einladen (optional)
+                      Creator direkt einladen (optional)
                     </p>
                     <p className="text-xs text-[#5C6470]">
-                      Klicke Profile an, die sofort nach dem Live-Schalten eine Einladung zu dieser Kampagne erhalten sollen.
+                      Ausgewählte Profile bekommen eine Einladung, sobald die Kampagne online ist.
                     </p>
                   </div>
                   {selectedInviteIds.length > 0 && (
@@ -1630,7 +1588,7 @@ export default function CampaignWizard({
                         type="button"
                         onClick={() => toggleInviteCreator(creator.id)}
                         aria-pressed={checked}
-                        className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors ${
+                        className={`flex items-start gap-3 rounded-input border p-3.5 text-left transition-colors ${
                           checked
                             ? 'border-[#06458F] bg-[#EBF2FA]/70'
                             : 'border-[#DCE2EA] bg-white hover:border-[#06458F]'
@@ -1641,19 +1599,19 @@ export default function CampaignWizard({
                           <div className="flex items-center justify-between gap-2">
                             <p className="truncate text-sm font-bold text-[#202124]">{creator.name}</p>
                             <span
-                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
                                 checked ? 'bg-[#06458F] text-white' : 'bg-[#F5F7FA] text-[#5C6470]'
                               }`}
                             >
                               {checked ? <Check size={10} /> : <Hand size={10} />}
-                              {checked ? 'Wird eingeladen' : 'Anstupsen'}
+                              {checked ? 'Wird eingeladen' : 'Einladen'}
                             </span>
                           </div>
                           {creator.city && <p className="text-xs text-[#5C6470]">{creator.city}</p>}
                           {creator.topics && (
                             <p className="mt-1 line-clamp-1 text-xs text-[#5C6470]">{creator.topics}</p>
                           )}
-                          <p className="mt-1 text-[11px] font-semibold text-[#06458F]">
+                          <p className="mt-1 text-xs font-semibold text-[#06458F]">
                             {humanizePriceText(creator.priceRange) || 'Auf Anfrage'}
                           </p>
                         </div>
@@ -1666,8 +1624,10 @@ export default function CampaignWizard({
           </div>
         )}
 
+        </StepSlide>
+
         {createError && (
-          <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+          <p role="alert" className="mt-5 rounded-input border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
             {createError}
           </p>
         )}
@@ -1681,7 +1641,7 @@ export default function CampaignWizard({
                 setCreateError('');
                 setStep((s) => s - 1);
               }}
-              className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-[#DCE2EA] bg-white px-5 text-sm font-semibold text-[#202124] hover:border-[#06458F]"
+              className="btn-press inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none rounded-button border border-[#DCE2EA] bg-white px-5 text-sm font-semibold text-[#202124] hover:border-[#06458F]"
             >
               <ArrowLeft size={16} aria-hidden="true" />
               <span>Zurück</span>
@@ -1694,7 +1654,7 @@ export default function CampaignWizard({
             <button
               type="button"
               onClick={validateAndAdvance}
-              className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#06458F] px-6 text-sm font-bold text-white hover:bg-[#053673]"
+              className="btn-press inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none rounded-button bg-[#06458F] px-6 text-sm font-bold text-white hover:bg-[#053673]"
             >
               <span>Weiter zu „{WIZARD_STEPS[step + 1].short}“</span>
               <ArrowRight size={16} aria-hidden="true" />
@@ -1703,15 +1663,15 @@ export default function CampaignWizard({
             <button
               type="submit"
               disabled={creating}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#06458F] px-7 text-sm font-bold text-white shadow-[0_4px_16px_rgba(6,69,143,0.25)] hover:bg-[#053673] disabled:opacity-60"
+              className="btn-press inline-flex min-h-[48px] items-center gap-2 rounded-button bg-[#06458F] px-7 text-sm font-bold text-white hover:bg-[#053673] disabled:opacity-60"
             >
               <CheckCircle2 size={17} aria-hidden="true" />
               <span>
                 {creating
                   ? 'Kampagne wird angelegt …'
                   : selectedInviteIds.length > 0
-                    ? `Kampagne anlegen & ${selectedInviteIds.length} Creator einladen →`
-                    : 'Kampagne jetzt live anlegen →'}
+                    ? `Kampagne anlegen & ${selectedInviteIds.length} Creator einladen`
+                    : 'Kampagne anlegen'}
               </span>
             </button>
           )}

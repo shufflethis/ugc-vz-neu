@@ -6,6 +6,8 @@ interface BudgetBarProps {
   label?: string;
   darkSurface?: boolean;
   className?: string;
+  /** Abgeschlossene Kampagnen: volles Budget ist dort kein Warnzustand. */
+  neutral?: boolean;
 }
 
 /**
@@ -19,9 +21,10 @@ export default function BudgetBar({
   label = 'Budget-Fortschritt',
   darkSurface = false,
   className = '',
+  neutral = false,
 }: BudgetBarProps) {
   const clamped = Math.max(0, Math.min(100, Math.round(usedPercent)));
-  const isWarning = clamped >= 80;
+  const isWarning = !neutral && clamped >= 80;
   const fillColor = isWarning ? 'bg-[#F2072A]' : 'bg-[#06458F]';
   const trackColor = darkSurface ? 'bg-white/20' : 'bg-[#DCE2EA]';
 

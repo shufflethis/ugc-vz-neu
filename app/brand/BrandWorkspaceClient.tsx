@@ -1,8 +1,8 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, LogOut, Mail, Plus, Search, ShieldAlert, X } from 'lucide-react';
+import { ArrowLeft, LogOut, Mail, Plus, ShieldAlert } from 'lucide-react';
 import type { BrandAccount, CampaignSummary, CompensationModel } from '@/app/lib/brand-workspace';
 import {
   detectHighRiskKeywords,
@@ -18,11 +18,15 @@ import OtpInput from '@/app/components/auth/OtpInput';
 import ResendTimer from '@/app/components/auth/ResendTimer';
 import InlineError from '@/app/components/auth/InlineError';
 import SearchBox from '@/app/components/SearchBox';
+import BudgetBar from '@/app/components/motion/BudgetBar';
+import { StepSlide } from '@/app/components/motion/Reveal';
 import BrandWalletPanel from './BrandWalletPanel';
+import BalanceBar from './wallet/BalanceBar';
+import { fmtEur, useBrandWallet, type BrandWallet } from './wallet/useBrandWallet';
 import CampaignWizard from './CampaignWizard';
 
 const fieldClass =
-  'min-h-[48px] w-full rounded-xl border border-[#DCE2EA] bg-white px-4 py-3 text-sm text-[#202124] outline-none transition-colors focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15';
+  'min-h-[48px] w-full rounded-input border border-[#DCE2EA] bg-white px-4 py-3 text-base sm:text-sm text-[#202124] outline-none transition-colors focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15';
 const labelClass = 'mb-1.5 block text-sm font-medium text-[#202124]';
 
 const MODEL_LABELS: Record<CompensationModel, string> = {
@@ -35,7 +39,7 @@ const MODEL_LABELS: Record<CompensationModel, string> = {
 };
 
 const STATUS_BADGES: Record<string, string> = {
-  active: 'bg-[#edf5e5] text-[#1F9D55]',
+  active: 'bg-emerald-50 text-emerald-800',
   paused: 'bg-amber-50 text-amber-800',
   completed: 'bg-[#F5F7FA] text-[#5C6470]',
   draft: 'bg-[#F5F7FA] text-[#5C6470]',
@@ -202,9 +206,9 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
           </p>
         </div>
 
-        <div className="rounded-[20px] border border-[#DCE2EA] bg-white p-6 shadow-[0_1px_2px_rgba(18,18,18,.06),0_8px_24px_rgba(18,18,18,.06)] sm:p-8">
+        <div className="rounded-card border border-[#DCE2EA] bg-white p-6 shadow-card sm:p-8">
           {hasSavedBrief && (
-            <div className="mb-5 rounded-xl border border-[#06458F]/15 bg-[#F5F7FA] px-4 py-3 text-xs leading-5 text-[#202124]">
+            <div className="mb-5 rounded-input border border-[#06458F]/15 bg-[#F5F7FA] px-4 py-3 text-xs leading-5 text-[#202124]">
               <span className="inline-block rounded bg-[#EBF2FA] px-1.5 py-0.5 font-bold">Kampagne gespeichert</span>{' '}
               Deine Angaben aus dem 60-Sekunden-Schnellstart werden nach der Anmeldung automatisch im Kampagnen-Builder vorausgefüllt.
             </div>
@@ -213,7 +217,7 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
             <div
               role="tablist"
               aria-label="Marken-Zugang"
-              className="mb-6 grid grid-cols-2 rounded-xl bg-[#F5F7FA] p-1"
+              className="mb-6 grid grid-cols-2 rounded-input bg-[#F5F7FA] p-1"
             >
               <button
                 type="button"
@@ -240,6 +244,7 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
             </div>
           )}
 
+          <StepSlide stepKey={sent ? 'code' : 'email'} direction={sent ? 1 : -1}>
           {sent ? (
             <div className="space-y-5">
               <div className="text-center">
@@ -247,7 +252,7 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
                   <Mail size={22} aria-hidden="true" />
                 </span>
                 {switchedNotice && (
-                  <p className="mt-3 rounded-xl bg-[#EBF2FA] px-3.5 py-2 text-xs font-medium text-[#202124]">
+                  <p className="mt-3 rounded-input bg-[#EBF2FA] px-3.5 py-2 text-xs font-medium text-[#202124]">
                     Du hast schon ein Konto bei uns. Wir haben dir direkt deinen Anmeldecode geschickt.
                   </p>
                 )}
@@ -288,7 +293,7 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
                 <button
                   type="submit"
                   disabled={verifying}
-                  className="min-h-[48px] w-full rounded-xl bg-[#06458F] px-6 text-sm font-semibold text-white hover:bg-[#053673] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-[48px] w-full btn-press rounded-button bg-[#06458F] px-6 text-sm font-semibold text-white hover:bg-[#053673] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {verifying ? 'Code wird geprüft ...' : 'Code bestätigen'}
                 </button>
@@ -406,7 +411,7 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
                       ))}
                     </select>
                     {(isHighRiskCategory(industryCategory) || detectHighRiskKeywords(company, email).flagged) && (
-                      <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-[#F2072A]/30 bg-[#F2072A]/5 p-3 text-xs leading-5 text-[#202124]">
+                      <div className="mt-2.5 flex items-start gap-2 rounded-input border border-[#F2072A]/30 bg-[#F2072A]/5 p-3 text-xs leading-5 text-[#202124]">
                         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#D10523]" aria-hidden="true" />
                         <div>
                           <p className="font-bold text-[#D10523]">Sonderbranche / High-Risk-Abrechnung</p>
@@ -435,7 +440,7 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-[48px] w-full rounded-xl bg-[#06458F] px-6 text-sm font-semibold text-white hover:bg-[#053673] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-[48px] w-full btn-press rounded-button bg-[#06458F] px-6 text-sm font-semibold text-white hover:bg-[#053673] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting
                   ? 'Code wird gesendet ...'
@@ -477,6 +482,7 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
               </p>
             </form>
           )}
+          </StepSlide>
         </div>
 
         <div className="mt-6 space-y-2 text-center text-xs text-[#5C6470]">
@@ -485,7 +491,7 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
             <Link href="/konto" className="font-semibold text-[#202124] underline underline-offset-2">
               Zum Creator-Login
             </Link>
-            {' · '}
+            {' oder '}
             <Link href="/brands" className="font-semibold text-[#202124] underline underline-offset-2">
               Infos für Marken
             </Link>
@@ -502,6 +508,14 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
   );
 }
 
+type DashboardTab = 'campaigns' | 'wallet' | 'search';
+
+const TABS: Array<{ id: DashboardTab; label: string; hash: string }> = [
+  { id: 'campaigns', label: 'Kampagnen', hash: '' },
+  { id: 'wallet', label: 'Guthaben', hash: '#wallet' },
+  { id: 'search', label: 'Creator', hash: '#creator' },
+];
+
 function BrandDashboard({
   brand,
   initialCampaigns,
@@ -510,29 +524,61 @@ function BrandDashboard({
   initialCampaigns: CampaignSummary[];
 }) {
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>(initialCampaigns);
-  const [showCreate, setShowCreate] = useState(initialCampaigns.length === 0);
-  const [showSearch, setShowSearch] = useState(false);
+  const [tab, setTab] = useState<DashboardTab>('campaigns');
+  const [creating, setCreating] = useState(initialCampaigns.length === 0);
+  // Der Wizard bleibt nach dem ersten Oeffnen gemountet, damit beim Wechseln keine Eingaben verloren gehen.
+  const [wizardMounted, setWizardMounted] = useState(initialCampaigns.length === 0);
+  const [showTopup, setShowTopup] = useState(false);
+  const [topupResult, setTopupResult] = useState<'success' | 'cancelled' | null>(null);
   const [inviteCampaignPublicId, setInviteCampaignPublicId] = useState<string>(() => {
     const activeFirst = initialCampaigns.find((c) => c.status !== 'completed');
     return activeFirst?.publicId || '';
   });
+  const wallet = useBrandWallet();
 
-  // Oeffnet den Kampagnen-Wizard automatisch, wenn ein 60-Sekunden-Brief gespeichert ist.
+  const openWizard = () => {
+    setWizardMounted(true);
+    setCreating(true);
+    selectTab('campaigns');
+  };
+
+  const selectTab = (next: DashboardTab) => {
+    setTab(next);
+    const hash = TABS.find((t) => t.id === next)?.hash || '';
+    window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
+  };
+
   useEffect(() => {
+    // Oeffnet den Kampagnen-Wizard automatisch, wenn ein 60-Sekunden-Brief gespeichert ist.
     if (loadQuickBriefDraft()) {
-      setShowCreate(true);
+      setWizardMounted(true);
+      setCreating(true);
     }
+    const syncFromHash = () => {
+      const match = TABS.find((t) => t.hash && t.hash === window.location.hash);
+      if (match) setTab(match.id);
+    };
+    syncFromHash();
+    // Rueckkehr aus dem Stripe-Checkout
+    const result = new URLSearchParams(window.location.search).get('topup');
+    if (result === 'success' || result === 'cancelled') {
+      setTopupResult(result);
+      setShowTopup(result === 'cancelled');
+      setTab('wallet');
+      window.history.replaceState(null, '', `${window.location.pathname}#wallet`);
+    }
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
   }, []);
 
-  const totals = campaigns.reduce(
-    (acc, c) => ({
-      active: acc.active + (c.status === 'active' ? 1 : 0),
-      selected: acc.selected + c.counts.selected,
-      submissions: acc.submissions + c.counts.submissions,
-      views: acc.views + c.metrics.totalViews,
-    }),
-    { active: 0, selected: 0, submissions: 0, views: 0 },
-  );
+  const handleTabKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const index = TABS.findIndex((t) => t.id === tab);
+    const next = TABS[(index + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+    selectTab(next.id);
+    document.getElementById(`brand-tab-${next.id}`)?.focus();
+  };
 
   const handleLogout = async () => {
     await fetch('/api/brand/logout', { method: 'POST' });
@@ -545,253 +591,327 @@ function BrandDashboard({
     if (res.ok && data.success) setCampaigns(data.campaigns);
   };
 
+  const isEmpty = campaigns.length === 0;
+  const showWizard = creating || isEmpty;
+  const invitableCampaigns = campaigns.filter((c) => c.status === 'active' || c.status === 'paused');
+  const selectedTarget = invitableCampaigns.find((c) => c.publicId === inviteCampaignPublicId) || null;
+
   return (
-    <div className="min-h-screen bg-white px-4 pb-24 pt-10 text-ink sm:px-8">
-      <div className="mx-auto max-w-6xl space-y-8">
-        {/* Kopf */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-6">
-          <div>
-            <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-geo-violet">Marken-Konto</p>
-            <h1 className="mt-1 text-3xl font-bold text-ink sm:text-4xl">
-              {brand.companyName || brand.contactName || 'Dein Kampagnen-Cockpit'}
+    <div className="min-h-screen bg-white px-4 pb-24 pt-8 text-[#202124] sm:px-8 sm:pt-10">
+      <div className="mx-auto max-w-[1200px]">
+        <header className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-6">
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-bold sm:text-3xl">
+              {brand.companyName || brand.contactName || 'Dein Marken-Konto'}
             </h1>
-            <p className="mt-1 text-sm text-ink-soft">{brand.email}</p>
+            <p className="mt-0.5 truncate text-sm text-[#5C6470]">{brand.email}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setShowSearch((v) => !v)}
-              aria-expanded={showSearch}
-              className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors ${
-                showSearch
-                  ? 'border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
-                  : 'border-hairline text-ink hover:border-geo-violet'
-              }`}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-[#5C6470] hover:text-[#202124]"
+          >
+            <LogOut size={16} aria-hidden="true" /> Abmelden
+          </button>
+
+          <div className="col-span-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              role="tablist"
+              aria-label="Marken-Konto"
+              onKeyDown={handleTabKeys}
+              className="relative grid grid-cols-3 rounded-input bg-[#EAEFF5] p-1 sm:w-[400px]"
             >
-              {showSearch ? <X size={15} /> : <Search size={15} />}
-              {showSearch ? 'Suche schließen' : 'Creator suchen'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCreate((v) => !v)}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-geo-violet px-4 text-sm font-semibold text-white hover:bg-[#053673]"
-            >
-              <Plus size={16} /> {showCreate ? 'Formular schließen' : 'Neue Kampagne'}
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-hairline px-3.5 text-sm font-semibold text-ink-soft hover:bg-surface"
-            >
-              <LogOut size={15} /> Abmelden
-            </button>
-          </div>
-        </div>
-
-        {/* Integrierte Creator-Suche direkt im Brand-Workspace */}
-        {showSearch && (() => {
-          const invitableCampaigns = campaigns.filter((c) => c.status === 'active' || c.status === 'paused');
-          const selectedTarget = invitableCampaigns.find((c) => c.publicId === inviteCampaignPublicId) || null;
-          return (
-            <section
-              aria-labelledby="workspace-search-title"
-              className="space-y-4 rounded-[20px] border border-[#06458F]/25 bg-[#F5F7FA] p-5 sm:p-7"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">
-                    Creator-Suche im Marken-Konto
-                  </p>
-                  <h2 id="workspace-search-title" className="mt-1 text-xl font-bold text-[#202124]">
-                    Passende Creator finden &amp; direkt einladen
-                  </h2>
-                  <p className="mt-1 text-sm text-[#5C6470]">
-                    Beschreibe Produkt, Nische oder Format. Wähle Creator aus und lade sie direkt in eine deiner Kampagnen ein.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {invitableCampaigns.length > 0 && (
-                    <label className="flex items-center gap-2 text-xs font-semibold text-[#202124]">
-                      <span>Ziel-Kampagne:</span>
-                      <select
-                        value={inviteCampaignPublicId}
-                        onChange={(e) => setInviteCampaignPublicId(e.target.value)}
-                        className="min-h-[38px] max-w-[260px] rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#202124] outline-none focus:border-[#06458F]"
-                      >
-                        {invitableCampaigns.map((c) => (
-                          <option key={c.publicId} value={c.publicId}>
-                            {c.title} ({c.publicId})
-                          </option>
-                        ))}
-                        <option value="">+ Neue Kampagne aus Auswahl starten</option>
-                      </select>
-                    </label>
-                  )}
-                  <Link
-                    href="/brands/ugc-creator-finden"
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE2EA] bg-white px-3 text-xs font-semibold text-[#06458F] hover:border-[#06458F]"
-                  >
-                    <span>Creator-Verzeichnis öffnen</span>
-                    <ExternalLink size={12} aria-hidden="true" />
-                  </Link>
-                </div>
-              </div>
-
-              <div className="rounded-[16px] border border-[#DCE2EA] bg-white p-4 sm:p-6">
-                <SearchBox
-                  showFeatured
-                  hideNicheChips
-                  inviteMode={
-                    selectedTarget
-                      ? {
-                          campaignPublicId: selectedTarget.publicId,
-                          campaignTitle: selectedTarget.title,
-                          onInvited: () => {
-                            void refresh();
-                          },
-                        }
-                      : undefined
-                  }
-                />
-              </div>
-            </section>
-          );
-        })()}
-
-        {/* KPI-Zeile */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            ['Aktive Kampagnen', String(totals.active), 'Offen oder per Einladung'],
-            ['Ausgewählte Creator', String(totals.selected), 'Im aktiven Produktionsfluss'],
-            ['Eingereichte Clips', String(totals.submissions), 'TikTok, IG Reels & Shorts'],
-            ['Getrackte Views', totals.views.toLocaleString('de-DE'), 'Über alle Kampagnen'],
-          ].map(([label, val, sub]) => (
-            <div key={label} className="rounded-2xl border border-hairline bg-surface p-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{label}</p>
-              <p className="mt-2 text-3xl font-extrabold text-ink">{val}</p>
-              <p className="mt-1 text-xs text-ink-soft">{sub}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Kampagnen-Wallet, Aufladen (SEPA / DE-IBAN / Karte +3 %) & Rechnungen */}
-        <BrandWalletPanel />
-
-        {/* Neue Kampagne anlegen (Gamifizierter 5-Step-Wizard + Voice-to-Campaign) */}
-        {showCreate && (
-          <CampaignWizard
-            brand={brand}
-            onRefresh={refresh}
-            onCreated={(campaignPublicId) => {
-              clearQuickBriefDraft();
-              window.location.href = `/brand/kampagnen/${campaignPublicId}`;
-            }}
-          />
-        )}
-
-        {/* Kampagnen-Liste */}
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold text-ink">Deine Kampagnen ({campaigns.length})</h2>
-          {campaigns.length === 0 ? (
-            <div className="rounded-3xl border border-hairline bg-surface p-10 text-center">
-              <p className="text-base font-semibold text-ink">Noch keine Kampagne angelegt.</p>
-              <p className="mt-2 text-sm text-ink-soft">Erstelle oben deine erste Ausschreibung oder wähle direkt passende Creator in der Suche aus.</p>
-              <button
-                type="button"
-                onClick={() => setShowSearch(true)}
-                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#06458F]/30 bg-white px-4 text-sm font-semibold text-[#06458F] hover:border-[#06458F]"
-              >
-                <Search size={15} /> Creator-Suche öffnen
-              </button>
-            </div>
-          ) : (
-            <div className="grid gap-4">
-              {campaigns.map((camp) => (
-                <Link
-                  key={camp.id}
-                  href={`/brand/kampagnen/${camp.publicId}`}
-                  className="block rounded-3xl border border-hairline bg-white p-6 transition hover:border-geo-violet hover:shadow-[0_16px_45px_rgba(35,22,47,0.08)]"
+              <span
+                aria-hidden="true"
+                className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-[6px] bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
+                style={{ transform: `translateX(${TABS.findIndex((t) => t.id === tab) * 100}%)` }}
+              />
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  id={`brand-tab-${t.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  aria-controls={`brand-panel-${t.id}`}
+                  tabIndex={tab === t.id ? 0 : -1}
+                  onClick={() => selectTab(t.id)}
+                  className={`relative min-h-[44px] rounded-[6px] text-sm font-semibold transition-colors ${
+                    tab === t.id ? 'text-[#06458F]' : 'text-[#5C6470] hover:text-[#202124]'
+                  }`}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                        <span className="font-mono text-ink-soft">{camp.publicId}</span>
-                        <span className={`rounded-full px-2.5 py-0.5 ${STATUS_BADGES[camp.status] || 'bg-surface text-ink-soft'}`}>
-                          {camp.status === 'active' ? 'Aktiv' : camp.status === 'paused' ? 'Pausiert' : camp.status === 'completed' ? 'Abgeschlossen' : 'Entwurf'}
-                        </span>
-                        <span className="rounded-full bg-geo-violet/10 px-2.5 py-0.5 text-geo-violet">
-                          {camp.visibility === 'open' ? 'Offen ausgeschrieben' : 'Nur Einladung'}
-                        </span>
-                        <span className="rounded-full border border-hairline px-2.5 py-0.5 text-ink-soft">
-                          {MODEL_LABELS[camp.compensationModel]}
-                        </span>
-                      </div>
-                      <h3 className="mt-2 text-xl font-bold text-ink">{camp.title}</h3>
-                      <p className="mt-1 text-sm text-ink-soft">
-                        {[
-                          camp.deliverables,
-                          camp.tkpEurCents ? `${(camp.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views` : '',
-                          camp.totalBudgetEur ? `Budget-Limit ${camp.totalBudgetEur.toLocaleString('de-DE')} €` : '',
-                          camp.deadline,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-surface px-4 py-2 text-xs font-bold text-geo-violet">
-                      Öffnen &amp; Reporting →
-                    </span>
-                  </div>
-
-                  {camp.totalBudgetEur && camp.totalBudgetEur > 0 && (
-                    <div className="mt-4">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-ink-soft">
-                          Budget-Limit: <strong className="text-ink">{camp.metrics.accruedPayoutEur.toLocaleString('de-DE')} €</strong> von {camp.totalBudgetEur.toLocaleString('de-DE')} €
-                        </span>
-                        <span className={`font-bold ${camp.metrics.capReached ? 'text-red-700' : 'text-[#385523]'}`}>
-                          {camp.metrics.capReached
-                            ? 'Budget-Limit erreicht'
-                            : `Noch ${(camp.metrics.remainingBudgetEur ?? 0).toLocaleString('de-DE')} € frei`}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface">
-                        <div
-                          className={`h-full rounded-full transition-all ${camp.metrics.capReached ? 'bg-red-500' : 'bg-geo-violet'}`}
-                          style={{ width: `${Math.min(100, Math.round((camp.metrics.accruedPayoutEur / camp.totalBudgetEur) * 100))}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="mt-5 grid grid-cols-2 gap-3 border-t border-hairline pt-4 text-xs sm:grid-cols-5">
-                    <div>
-                      <span className="text-ink-soft">Eingeladen</span>
-                      <p className="mt-0.5 text-base font-bold text-ink">{camp.counts.invited}</p>
-                    </div>
-                    <div>
-                      <span className="text-ink-soft">Bewerbungen</span>
-                      <p className="mt-0.5 text-base font-bold text-ink">{camp.counts.applied}</p>
-                    </div>
-                    <div>
-                      <span className="text-ink-soft">Ausgewählt</span>
-                      <p className="mt-0.5 text-base font-bold text-[#385523]">{camp.counts.selected}</p>
-                    </div>
-                    <div>
-                      <span className="text-ink-soft">Clips (Freigegeben)</span>
-                      <p className="mt-0.5 text-base font-bold text-ink">{camp.counts.submissions} ({camp.counts.approvedSubmissions})</p>
-                    </div>
-                    <div>
-                      <span className="text-ink-soft">Views</span>
-                      <p className="mt-0.5 text-base font-bold text-geo-violet">{camp.metrics.totalViews.toLocaleString('de-DE')}</p>
-                    </div>
-                  </div>
-                </Link>
+                  {t.label}
+                </button>
               ))}
             </div>
+            {!(tab === 'campaigns' && showWizard) && (
+              <button
+                type="button"
+                onClick={openWizard}
+                className="btn-press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-button bg-[#06458F] px-5 text-sm font-semibold text-white hover:bg-[#053673]"
+              >
+                <Plus size={17} aria-hidden="true" /> Neue Kampagne
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Kampagnen */}
+        <div
+          id="brand-panel-campaigns"
+          role="tabpanel"
+          aria-labelledby="brand-tab-campaigns"
+          hidden={tab !== 'campaigns'}
+          className="mt-8"
+        >
+          {wizardMounted && (
+            <div hidden={!showWizard}>
+              {!isEmpty && (
+                <button
+                  type="button"
+                  onClick={() => setCreating(false)}
+                  className="mb-4 inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#06458F]"
+                >
+                  <ArrowLeft size={16} aria-hidden="true" /> Zurück zu deinen Kampagnen
+                </button>
+              )}
+              <CampaignWizard
+                brand={brand}
+                onCreated={(campaignPublicId) => {
+                  clearQuickBriefDraft();
+                  window.location.href = `/brand/kampagnen/${campaignPublicId}`;
+                }}
+              />
+            </div>
           )}
-        </section>
+
+          {!showWizard && (
+            <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+              <section aria-label="Deine Kampagnen" className="space-y-4 lg:col-span-8">
+                {campaigns.map((camp) => (
+                  <CampaignCard key={camp.id} camp={camp} />
+                ))}
+              </section>
+              <aside className="space-y-6 lg:sticky lg:top-24 lg:col-span-4">
+                <WalletSummary
+                  wallet={wallet}
+                  onOpen={() => selectTab('wallet')}
+                  onTopup={() => {
+                    setShowTopup(true);
+                    selectTab('wallet');
+                  }}
+                />
+                <CampaignTotals campaigns={campaigns} />
+              </aside>
+            </div>
+          )}
+        </div>
+
+        {/* Guthaben */}
+        <div
+          id="brand-panel-wallet"
+          role="tabpanel"
+          aria-labelledby="brand-tab-wallet"
+          hidden={tab !== 'wallet'}
+          className="mt-8"
+        >
+          <BrandWalletPanel
+            wallet={wallet}
+            topupResult={topupResult}
+            showTopup={showTopup}
+            onToggleTopup={setShowTopup}
+          />
+        </div>
+
+        {/* Creator-Suche */}
+        <div
+          id="brand-panel-search"
+          role="tabpanel"
+          aria-labelledby="brand-tab-search"
+          hidden={tab !== 'search'}
+          className="mt-8"
+        >
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-xl">
+              <h2 className="text-2xl font-bold">Creator finden und einladen</h2>
+              <p className="mt-1 text-sm leading-6 text-[#5C6470]">
+                Beschreibe Produkt, Zielgruppe oder Format und lade passende Profile direkt ein.
+              </p>
+            </div>
+            {invitableCampaigns.length > 0 && (
+              <label className="w-full text-sm font-medium sm:w-auto">
+                <span className="mb-1.5 block">Einladen zu</span>
+                <select
+                  value={inviteCampaignPublicId}
+                  onChange={(e) => setInviteCampaignPublicId(e.target.value)}
+                  className="min-h-[48px] w-full rounded-input border border-[#DCE2EA] bg-white px-3.5 text-base outline-none focus:border-[#06458F] sm:w-[300px] sm:text-sm"
+                >
+                  {invitableCampaigns.map((c) => (
+                    <option key={c.publicId} value={c.publicId}>{c.title}</option>
+                  ))}
+                  <option value="">Neue Kampagne aus Auswahl starten</option>
+                </select>
+              </label>
+            )}
+          </div>
+          {tab === 'search' && (
+            <SearchBox
+              showFeatured
+              hideNicheChips
+              inviteMode={
+                selectedTarget
+                  ? {
+                      campaignPublicId: selectedTarget.publicId,
+                      campaignTitle: selectedTarget.title,
+                      onInvited: () => {
+                        void refresh();
+                      },
+                    }
+                  : undefined
+              }
+            />
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  active: 'Aktiv',
+  paused: 'Pausiert',
+  completed: 'Abgeschlossen',
+  draft: 'Entwurf',
+};
+
+function CampaignCard({ camp }: { camp: CampaignSummary }) {
+  const openClips = Math.max(0, camp.counts.submissions - camp.counts.approvedSubmissions);
+  const budgetEur = camp.totalBudgetEur || 0;
+  const isDraft = camp.status === 'draft';
+  return (
+    <article className="relative rounded-card border border-[#DCE2EA] bg-white p-5 transition-colors focus-within:border-[#06458F] hover:border-[#06458F] sm:p-6">
+      <div className="flex items-start justify-between gap-4">
+        <h2 className="text-xl font-bold leading-snug">
+          <Link href={`/brand/kampagnen/${camp.publicId}`} className="outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:ring-2 focus-visible:after:ring-[#06458F]">
+            {camp.title}
+          </Link>
+        </h2>
+        <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${STATUS_BADGES[camp.status] || STATUS_BADGES.draft}`}>
+          {STATUS_LABELS[camp.status] || 'Entwurf'}
+        </span>
+      </div>
+      <p className="mt-1.5 text-sm leading-6 text-[#5C6470]">
+        {[
+          camp.tkpEurCents
+            ? `${(camp.tkpEurCents / 100).toFixed(2).replace('.', ',')}\u00a0€ pro 1.000 Views`
+            : MODEL_LABELS[camp.compensationModel],
+          camp.visibility === 'open' ? 'offen ausgeschrieben' : 'nur auf Einladung',
+          camp.deadline,
+        ]
+          .filter(Boolean)
+          .join(', ')}
+      </p>
+
+      {isDraft ? (
+        <p className="mt-4 rounded-input bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+          Noch nicht online. Öffne die Kampagne, um sie zu aktivieren.
+        </p>
+      ) : (
+        <>
+          {budgetEur > 0 && (
+            <div className="mt-5">
+              <BudgetBar
+                usedPercent={(camp.metrics.accruedPayoutEur / budgetEur) * 100}
+                label={`Budget ${camp.title}`}
+                neutral={camp.status === 'completed'}
+              />
+              <p className="mt-2 flex flex-wrap justify-between gap-x-4 text-sm tabular-nums text-[#5C6470]">
+                <span>
+                  <strong className="font-semibold text-[#202124]">{fmtEur(Math.round(camp.metrics.accruedPayoutEur * 100))}</strong> von{' '}
+                  {fmtEur(budgetEur * 100)}
+                </span>
+                <span>
+                  {camp.metrics.capReached
+                    ? 'Budget ausgeschöpft'
+                    : `${fmtEur(Math.round((camp.metrics.remainingBudgetEur ?? 0) * 100))} übrig`}
+                </span>
+              </p>
+            </div>
+          )}
+          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-[#DCE2EA] pt-4 sm:grid-cols-4">
+            {[
+              ['Bewerbungen', camp.counts.applied.toLocaleString('de-DE')],
+              ['Ausgewählt', camp.counts.selected.toLocaleString('de-DE')],
+              ['Clips', camp.counts.submissions.toLocaleString('de-DE')],
+              ['Views', camp.metrics.totalViews.toLocaleString('de-DE')],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-sm text-[#5C6470]">{label}</dt>
+                <dd className="mt-0.5 text-lg font-bold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {camp.status === 'active' && openClips > 0 && (
+            <p className="mt-4 text-sm font-semibold text-[#06458F]">
+              {openClips === 1 ? '1 Clip ist noch nicht freigegeben' : `${openClips} Clips sind noch nicht freigegeben`}
+            </p>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
+
+function WalletSummary({ wallet, onOpen, onTopup }: { wallet: BrandWallet; onOpen: () => void; onTopup: () => void }) {
+  const { data, status, reload } = wallet;
+  if (!data) {
+    return status === 'error' ? (
+      <div role="alert" className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-5 text-sm">
+        <p className="font-semibold">Guthaben gerade nicht abrufbar</p>
+        <button type="button" onClick={() => void reload()} className="mt-1 min-h-[44px] font-semibold text-[#06458F] underline underline-offset-4">
+          Erneut laden
+        </button>
+      </div>
+    ) : (
+      <div role="status" aria-label="Guthaben wird geladen" className="h-52 animate-pulse rounded-card bg-[#EAEFF5] motion-reduce:animate-none" />
+    );
+  }
+  return (
+    <section aria-label="Guthaben" className="rounded-card bg-[#062A59] p-5 text-white sm:p-6">
+      <p className="text-sm text-white/80">Verfügbares Guthaben</p>
+      <p className="mt-1 text-3xl font-bold tabular-nums">{fmtEur(data.wallet.availableCents)}</p>
+      <BalanceBar data={data} className="mt-5" />
+      <p className="mt-2.5 text-sm tabular-nums text-white/80">{fmtEur(data.wallet.reservedCents)} für Kampagnen reserviert</p>
+      <div className="mt-5 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onTopup} className="btn-press min-h-[48px] rounded-button bg-white px-3 text-sm font-semibold text-[#06458F] hover:bg-[#EBF2FA]">
+          Aufladen
+        </button>
+        <button type="button" onClick={onOpen} className="btn-press min-h-[48px] rounded-button border border-white/35 px-3 text-sm font-semibold text-white hover:bg-white/10">
+          Rechnungen
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function CampaignTotals({ campaigns }: { campaigns: CampaignSummary[] }) {
+  const sum = (pick: (c: CampaignSummary) => number) => campaigns.reduce((total, c) => total + pick(c), 0).toLocaleString('de-DE');
+  return (
+    <section aria-labelledby="brand-totals-title">
+      <h2 id="brand-totals-title" className="text-base font-bold">Alle Kampagnen</h2>
+      <dl className="mt-2 divide-y divide-[#DCE2EA] text-sm">
+        {[
+          ['Gerade aktiv', sum((c) => (c.status === 'active' ? 1 : 0))],
+          ['Ausgewählte Creator', sum((c) => c.counts.selected)],
+          ['Eingereichte Clips', sum((c) => c.counts.submissions)],
+          ['Views', sum((c) => c.metrics.totalViews)],
+        ].map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4 py-2.5">
+            <dt className="text-[#5C6470]">{label}</dt>
+            <dd className="font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

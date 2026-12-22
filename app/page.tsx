@@ -166,7 +166,7 @@ export default async function Home() {
       {/* ---------- 3. Logo-Leiste (Spec 8.2 home.logos) ---------- */}
       <TrustElements compact />
 
-      <div className="mx-auto max-w-[1264px] px-5 pt-12 sm:px-8">
+      <div className="mx-auto max-w-[1264px] px-5 py-12 sm:px-8 sm:py-20">
         <BrandOffers surface="home" />
       </div>
 

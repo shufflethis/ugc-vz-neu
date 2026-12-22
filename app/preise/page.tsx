@@ -31,7 +31,7 @@ const PRICING_FAQS = [
     a: 'Nein. Du bekommst 100 % deiner Netto-Vergütung (0 % Plattformgebühr; bei deutscher Regelbesteuerung zzgl. 19 % USt. per automatischer Gutschrift). Standard-SEPA-Auszahlungen sind kostenlos; nur für optionale Sofortauszahlungen (Instant Payout in DE/AT) berechnet Stripe 1 % (mind. 0,40 €).',
   },
   {
-    q: 'Welche Zahlungsarten gibt es für Marken – und wie läuft die Umsatzsteuer?',
+    q: 'Welche Zahlungsarten gibt es für Marken und wie läuft die Umsatzsteuer?',
     a: 'SEPA-Lastschrift und Überweisung auf deine virtuelle DE-IBAN sind kostenfrei (0 % Aufschlag); bei Kartenzahlung (inkl. Apple Pay / Google Pay) fallen 3 % Kartengebühr netto an. Alle Beträge verstehen sich netto zzgl. ggf. gesetzlicher USt. (DE: 19 %, EU mit gültiger USt-IdNr.: 0 % Reverse Charge, Drittland wie Schweiz: 0 %).',
   },
   {
@@ -116,10 +116,10 @@ export default function PreisePage() {
         </div>
 
         {/* Einfache Preistabelle */}
-        <section className="mt-12 grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
+        <section className="mt-12 space-y-6">
           <div className="rounded-[20px] border border-[#DCE2EA] bg-white p-6 shadow-[0_1px_2px_rgba(18,18,18,.06),0_8px_24px_rgba(18,18,18,.06)] sm:p-8">
             <h2 className="text-2xl font-bold tracking-tight text-[#202124]">Self-Service für Marken</h2>
-            <dl className="mt-6 divide-y divide-[#DCE2EA]">
+            <dl className="mt-6 grid gap-x-10 lg:grid-cols-2">
               {[
                 {
                   t: 'Konto',
@@ -148,9 +148,9 @@ export default function PreisePage() {
                   v: 'SEPA-Lastschrift & Überweisung (virtuelle DE-IBAN): 0 % Aufschlag · Karte / Apple Pay / Google Pay: +3 % Kartengebühr (separat ausgewiesen). Alle Beträge netto zzgl. ggf. gesetzlicher USt. (DE 19 %, EU mit gültiger USt-IdNr. 0 % Reverse Charge, Drittland 0 %).',
                 },
               ].map((row) => (
-                <div key={row.t} className="grid gap-1 py-4 sm:grid-cols-[180px_1fr] sm:gap-4">
+                <div key={row.t} className="border-t border-[#DCE2EA] py-4">
                   <dt className="text-sm font-semibold text-[#202124]">{row.t}</dt>
-                  <dd className="text-sm leading-6 text-[#5C6470]">{row.v}</dd>
+                  <dd className="mt-1 text-sm leading-6 text-[#5C6470]">{row.v}</dd>
                 </div>
               ))}
             </dl>
@@ -171,14 +171,16 @@ export default function PreisePage() {
           </div>
 
           {/* Creator-Box */}
-          <div className="rounded-[20px] bg-[#062A59] p-6 text-[#F5F7FA] sm:p-8">
-            <p className="text-sm font-medium text-[#F2072A]">Für Creator</p>
-            <p className="mt-3 font-mono text-5xl font-bold tabular-nums text-[#F2072A]">0 %</p>
-            <h2 className="mt-2 text-2xl font-bold text-white">Der Satz gehört dir. Wir ziehen nichts ab.</h2>
+          <div className="grid gap-6 rounded-[20px] bg-[#062A59] p-6 text-[#F5F7FA] sm:p-8 lg:grid-cols-12 lg:items-center">
+            <p className="font-display text-6xl font-bold tabular-nums text-white lg:col-span-3 lg:text-7xl">0&nbsp;%</p>
+            <div className="lg:col-span-6">
+            <p className="text-sm font-medium text-white/80">Für Creator</p>
+            <h2 className="mt-1 text-2xl font-bold text-white">Der Satz gehört dir. Wir ziehen nichts ab.</h2>
             <p className="mt-3 text-sm leading-6 text-[#F5F7FA]/80">
               Anmeldung und Teilnahme sind für Creator kostenlos. Ob Einzelvideo zum Festpreis (z. B. 250 €), View-Satz pro 1.000 Views oder dauerhafter Monats-Retainer wie ein externer Dienstleister: 100 % deines Honorars kommen bei dir an.
             </p>
-            <div className="mt-6">
+            </div>
+            <div className="lg:col-span-3">
               <Link
                 href="/creator"
                 className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#EBF2FA] px-5 text-sm font-bold text-[#202124] transition-opacity hover:opacity-90"
@@ -201,12 +203,13 @@ export default function PreisePage() {
             {PRICING_FAQS.map((item) => (
               <details
                 key={item.q}
-                className="rounded-2xl border border-[#DCE2EA] bg-white p-5"
+                className="group rounded-card border border-[#DCE2EA] bg-white px-5"
               >
-                <summary className="cursor-pointer list-none text-base font-semibold text-[#202124] [&::-webkit-details-marker]:hidden">
-                  {item.q}
+                <summary className="flex min-h-[60px] cursor-pointer list-none items-center justify-between gap-4 py-4 text-base font-semibold text-[#202124] [&::-webkit-details-marker]:hidden">
+                  <span>{item.q}</span>
+                  <span aria-hidden="true" className="shrink-0 text-xl font-normal text-[#5C6470] transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none">+</span>
                 </summary>
-                <p className="mt-2.5 text-sm leading-6 text-[#5C6470]">{item.a}</p>
+                <p className="pb-5 text-sm leading-6 text-[#5C6470]">{item.a}</p>
               </details>
             ))}
           </div>

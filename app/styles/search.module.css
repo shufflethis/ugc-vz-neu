@@ -12,10 +12,10 @@
   margin-bottom: 0;
   gap: 10px;
   align-items: center;
-  background: #f7f7f5;
+  background: #ffffff;
   padding: 10px;
   border-radius: 16px;
-  border: 1px solid #e8e8e4;
+  border: 1px solid #dce2ea;
 }
 
 .searchInput {
@@ -39,8 +39,8 @@
 }
 
 .searchInput:focus {
-  border-color: #8b3fca; /* Violet border on focus */
-  box-shadow: 0 0 0 2px rgba(139, 63, 202, 0.3); /* Violet glow on focus */
+  border-color: #06458f; /* Violet border on focus */
+  box-shadow: 0 0 0 2px rgba(6, 69, 143, 0.3); /* Violet glow on focus */
   background-color: #ffffff; /* Light background on focus */
 }
 
@@ -63,7 +63,7 @@
 
 .searchButton {
   padding: 15px 25px; /* Increased padding */
-  background: linear-gradient(45deg, #8b3fca, #8b3fca); /* Violet to blue gradient */
+  background: linear-gradient(45deg, #06458f, #06458f); /* Violet to blue gradient */
   color: white;
   border: none;
   border-radius: 12px; /* More rounded corners */
@@ -80,7 +80,7 @@
 }
 
 .searchButton:hover {
-  background: linear-gradient(45deg, #8b3fca, #8b3fca); /* Reverse gradient on hover */
+  background: linear-gradient(45deg, #06458f, #06458f); /* Reverse gradient on hover */
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
   transform: translateY(-2px);
 }
@@ -149,13 +149,13 @@
   gap: 16px; /* Increased gap */
   text-align: center;
   padding: 20px;
-  background-color: #f7f7f5; /* Darker background */
+  background-color: #ffffff; /* Darker background */
   border-radius: 12px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5); /* More prominent shadow */
   color: #171717;
   font-size: 1.1rem;
   font-weight: 600;
-  border: 1px solid rgba(139, 63, 202, 0.2); /* Subtle violet border */
+  border: 1px solid rgba(6, 69, 143, 0.2); /* Subtle violet border */
 }
 
 .loadingText {
@@ -172,7 +172,7 @@
 .dot {
   width: 10px; /* Larger dots */
   height: 10px; /* Larger dots */
-  background-color: #8b3fca; /* Violet color */
+  background-color: #06458f; /* Violet color */
   border-radius: 50%;
   animation: dot-pulse 1.4s infinite ease-in-out; /* Use tailwind animation */
 }
@@ -239,17 +239,17 @@
 /* Removed @keyframes pulse as it's now in tailwind.config.js */
 
 .reasoningContainer {
-  background: #f7f7f5;
+  background: #ffffff;
   padding: 20px;
   border-radius: 12px;
   margin-top: 20px;
-  border: 1px solid #e8e8e4;
+  border: 1px solid #dce2ea;
 }
 
 .reasoningContainer h3 {
   margin-top: 0;
   margin-bottom: 15px; /* Increased margin */
-  color: #8b3fca; /* Violet color for heading */
+  color: #06458f; /* Violet color for heading */
   font-size: 1.3rem; /* Larger heading */
   font-weight: 700; /* Bolder heading */
 }
@@ -288,7 +288,7 @@
   flex-direction: column;
   min-width: 0;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
-  border: 1px solid #e8e8e4;
+  border: 1px solid #dce2ea;
 }
 
 @media (max-width: 639px) {
@@ -305,7 +305,7 @@
 
 .creatorCard:hover {
   box-shadow: 0 8px 24px rgba(35, 22, 47, 0.1);
-  border-color: rgba(139, 63, 202, 0.5); /* More visible border on hover */
+  border-color: rgba(6, 69, 143, 0.5); /* More visible border on hover */
 }
 
 .creatorCard img {
@@ -315,7 +315,7 @@
   object-fit: cover;
   margin-bottom: 15px;
   align-self: center;
-  border: 1px solid #e8e8e4;
+  border: 1px solid #dce2ea;
 }
 
 .creatorCard h3 {
@@ -386,14 +386,14 @@
 
 .price {
   font-weight: bold;
-  color: #8b3fca; /* Violet color */
+  color: #06458f; /* Violet color */
   font-size: 1.1rem; /* Larger font */
 }
 
 /* Add a style for selected cards */
 .selected {
-  border: 1px solid #8b3fca;
-  box-shadow: 0 0 0 1px #8b3fca;
+  border: 1px solid #06458f;
+  box-shadow: 0 0 0 1px #06458f;
   background: #fcfaff;
   transform: none;
 }
@@ -405,7 +405,7 @@
   left: 0;
   right: 0;
   background: linear-gradient(to right, rgba(247, 247, 245, 0.97), rgba(247, 247, 245, 0.97));
-  border-top: 1px solid rgba(139, 63, 202, 0.3);
+  border-top: 1px solid rgba(6, 69, 143, 0.3);
   padding: 16px;
   z-index: 100;
   box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.5);
@@ -429,7 +429,7 @@
 .selectedCount {
   font-size: 1.2rem;
   font-weight: 600;
-  color: #8b3fca;
+  color: #06458f;
 }
 
 .selectedHint {
@@ -458,7 +458,7 @@
 
 .submitButton {
   padding: 8px 16px;
-  background: linear-gradient(to right, #8b3fca, #8b3fca);
+  background: linear-gradient(to right, #06458f, #06458f);
   border: none;
   border-radius: 8px;
   color: white;
@@ -472,7 +472,7 @@
 
 .submitButton:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(139, 63, 202, 0.4);
+  box-shadow: 0 4px 12px rgba(6, 69, 143, 0.4);
 }
 
 .arrowIcon {
@@ -496,13 +496,13 @@
 }
 
 .modalContent {
-  background-color: #f7f7f5;
+  background-color: #ffffff;
   border-radius: 12px;
   padding: 24px;
   width: 100%;
   max-width: 500px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(139, 63, 202, 0.2);
+  border: 1px solid rgba(6, 69, 143, 0.2);
 }
 
 .modalTitle {
@@ -519,7 +519,7 @@
 .formInput, .formTextarea {
   width: 100%;
   padding: 12px;
-  background-color: #f7f7f5;
+  background-color: #ffffff;
   border: 1px solid #e0e0e0;
   border-radius: 8px;
   color: #171717;
@@ -529,9 +529,9 @@
 }
 
 .formInput:focus, .formTextarea:focus {
-  border-color: #8b3fca;
+  border-color: #06458f;
   outline: none;
-  box-shadow: 0 0 0 2px rgba(139, 63, 202, 0.2);
+  box-shadow: 0 0 0 2px rgba(6, 69, 143, 0.2);
 }
 
 .formTextarea {
@@ -573,7 +573,7 @@
 
 .modalSubmitButton {
   padding: 10px 20px;
-  background-color: #8b3fca;
+  background-color: #06458f;
   color: #171717;
   border: none;
   border-radius: 6px;

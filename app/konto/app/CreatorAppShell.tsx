@@ -215,7 +215,7 @@ function AppLoginView({
           <p className="mt-1 text-sm text-[#5C6470]">
             {otpSent
               ? `Gib den Code ein, den wir an ${email} gesendet haben.`
-              : 'Kein Passwort nötig — wir schicken dir einen 6-stelligen Einmalcode per E-Mail.'}
+              : 'Kein Passwort nötig, wir schicken dir einen 6-stelligen Einmalcode per E-Mail.'}
           </p>
 
           {!otpSent ? (
@@ -506,7 +506,7 @@ function AuthenticatedAppView({
               <div className="rounded-2xl border border-[#DCE2EA] bg-white p-6 text-center text-sm text-[#5C6470]">
                 <p className="font-semibold text-[#202124]">Aktuell keine offenen Ausschreibungen</p>
                 <p className="mt-1 text-xs">
-                  Halte dein Profil und deine verifizierten Kanäle aktuell — Marken laden passende Creator direkt ein.
+                  Halte dein Profil und deine verifizierten Kanäle aktuell. Marken laden passende Creator direkt ein.
                 </p>
               </div>
             ) : (

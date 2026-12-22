@@ -22,7 +22,10 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import BudgetBar from '@/app/components/motion/BudgetBar';
 import SearchBox from '@/app/components/SearchBox';
+import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
+import { calculateCountedTkpCents } from '@/app/lib/platform-pricing';
 import type {
   ApplicationStatus,
   BrandCampaignDetail,
@@ -255,7 +258,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
         parts.push('Alle freigegebenen Beiträge waren bereits abgerechnet');
       }
       if (data.closedReservation?.closedNow) {
-        parts.push(`Restguthaben ${fmtEurCents(data.closedReservation.returnedCents)} ins Wallet zurückgebucht`);
+        parts.push(`Restguthaben ${fmtEurCents(data.closedReservation.returnedCents)} auf dein Guthaben zurückgebucht`);
       }
       toast.success(parts.join(' · ') || 'Abrechnung abgeschlossen.');
     } catch (err) {
@@ -366,12 +369,44 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
         ? (campaign.affiliateFixedCents ?? 1500) / 100
         : (previewOrderEur * (campaign.affiliateRateBps ?? 1000)) / 10_000;
 
+  const eur = (cents: number) => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0€`;
+  const facts = (
+    [
+      ['Lieferung', campaign.deliverables],
+      [
+        'Monats-Honorar',
+        campaign.compensationModel === 'retainer' && campaign.retainerMonthlyEur
+          ? `${campaign.retainerMonthlyEur.toLocaleString('de-DE')} €${campaign.retainerVideosPerMonth ? ` für ${campaign.retainerVideosPerMonth} Videos` : ''}`
+          : '',
+      ],
+      [
+        'Mindestlaufzeit',
+        campaign.compensationModel === 'retainer' && campaign.retainerMinMonths
+          ? `${campaign.retainerMinMonths} ${campaign.retainerMinMonths === 1 ? 'Monat' : 'Monate'}`
+          : '',
+      ],
+      ['Preis pro 1.000 Views', campaign.tkpEurCents ? eur(campaign.tkpEurCents) : ''],
+      ['Preis pro Video', campaign.budgetPerVideoEur ? eur(campaign.budgetPerVideoEur * 100) : ''],
+      ['Höchstens je Creator', campaign.maxPayoutPerCreatorCents ? eur(campaign.maxPayoutPerCreatorCents) : ''],
+      ['Provision', affiliateRateLabel],
+      ['Budget-Obergrenze', campaign.totalBudgetEur ? eur(campaign.totalBudgetEur * 100) : ''],
+      [
+        'Views zählen bis',
+        campaign.countingEndsAt
+          ? new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium' }).format(new Date(campaign.countingEndsAt))
+          : '',
+      ],
+      ['Nutzungsrechte', campaign.usageRights],
+      ['Zeitraum', campaign.deadline],
+    ] as Array<[string, string | null | undefined]>
+  ).filter((fact): fact is [string, string] => Boolean(fact[1]));
+
   return (
     <div className="min-h-screen bg-white px-4 pb-24 pt-10 text-[#202124] sm:px-8">
-      <div className="mx-auto max-w-6xl space-y-8">
+      <div className="mx-auto max-w-[1200px] space-y-8">
         <div>
           <Link href="/brand" className="text-sm font-medium text-[#5C6470] hover:text-[#06458F]">
-            ← Zurück zum Marken-Konto
+            Zurück zum Marken-Konto
           </Link>
           <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -400,7 +435,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                   {COMP_MODEL_BADGE[campaign.compensationModel] || campaign.compensationModel}
                 </span>
                 <span className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-[#5C6470]">
-                  {campaign.visibility === 'open' ? 'Offen für 800+ Creator' : 'Nur Direkteinladung'}
+                  {campaign.visibility === 'open' ? 'Offen ausgeschrieben' : 'Nur Direkteinladung'}
                 </span>
                 {campaign.requiresHighRiskBilling && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#F2072A]/10 px-2.5 py-0.5 text-[#D10523]">
@@ -409,28 +444,6 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                 )}
               </div>
               <h1 className="mt-2 text-3xl font-bold text-[#202124] sm:text-4xl">{campaign.title}</h1>
-              <p className="mt-1 text-sm text-[#5C6470]">
-                {[
-                  campaign.deliverables,
-                  campaign.compensationModel === 'retainer' && campaign.retainerMonthlyEur
-                    ? `${campaign.retainerMonthlyEur.toLocaleString('de-DE')} € / Monat${campaign.retainerVideosPerMonth ? ` (${campaign.retainerVideosPerMonth} Videos/Monat)` : ''}${campaign.retainerMinMonths ? ` · Mindestlaufzeit ${campaign.retainerMinMonths} ${campaign.retainerMinMonths === 1 ? 'Monat' : 'Monate'}` : ''}`
-                    : '',
-                  campaign.tkpEurCents ? `${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views` : '',
-                  campaign.maxPayoutPerCreatorCents
-                    ? `Max. ${(campaign.maxPayoutPerCreatorCents / 100).toLocaleString('de-DE')} € / Creator`
-                    : '',
-                  campaign.budgetPerVideoEur ? `${campaign.budgetPerVideoEur} € / Video` : '',
-                  affiliateRateLabel,
-                  campaign.totalBudgetEur ? `Budget-Limit ${campaign.totalBudgetEur.toLocaleString('de-DE')} €` : '',
-                  campaign.countingEndsAt
-                    ? `Zählende ${new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium' }).format(new Date(campaign.countingEndsAt))}`
-                    : '',
-                  campaign.usageRights,
-                  campaign.deadline,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
               {campaign.retainerPerks && (
                 <p className="mt-2 inline-flex items-center rounded-full border border-[#06458F]/20 bg-[#F5F7FA] px-3 py-1 text-xs font-semibold text-[#202124]">
                   Retainer-Perks: {campaign.retainerPerks}
@@ -463,7 +476,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                     onClick={() => setTab('affiliate')}
                     className="font-semibold text-[#06458F] underline underline-offset-2 hover:text-[#D10523]"
                   >
-                    Tracking-Links (/r/…) entstehen pro ausgewähltem Creator → Tab „Affiliate &amp; Kickbacks“
+                    Tracking-Links ansehen
                   </button>
                 </div>
               )}
@@ -473,16 +486,16 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                 type="button"
                 disabled={busyId === 'campaign'}
                 onClick={() => patchCampaign({ visibility: campaign.visibility === 'open' ? 'invite_only' : 'open' })}
-                className="rounded-lg border border-[#DCE2EA] px-3.5 py-2 text-xs font-semibold text-[#202124] hover:border-[#06458F]"
+                className="rounded-button border border-[#DCE2EA] min-h-[44px] px-4 py-2 text-sm font-semibold text-[#202124] hover:border-[#06458F]"
               >
-                {campaign.visibility === 'open' ? 'Auf „Nur Einladung“ umstellen' : 'Offen für 750+ Creator ausschreiben'}
+                {campaign.visibility === 'open' ? 'Auf „Nur Einladung“ umstellen' : `Für ${CREATOR_COUNT_LABEL} Creator öffnen`}
               </button>
               {campaign.status !== 'draft' && (
                 <button
                   type="button"
                   disabled={busyId === 'campaign'}
                   onClick={() => patchCampaign({ status: campaign.status === 'active' ? 'paused' : 'active' })}
-                  className="rounded-lg border border-[#DCE2EA] px-3.5 py-2 text-xs font-semibold text-[#202124] hover:border-[#06458F]"
+                  className="rounded-button border border-[#DCE2EA] min-h-[44px] px-4 py-2 text-sm font-semibold text-[#202124] hover:border-[#06458F]"
                 >
                   {campaign.status === 'active' ? 'Pausieren' : 'Wieder aktivieren'}
                 </button>
@@ -491,24 +504,33 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                 <button
                   type="button"
                   onClick={() => copyText(`${window.location.origin}/report/${campaign.reportShareToken}`, 'Live-Report-Link')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#06458F]/35 bg-[#06458F]/5 px-3.5 py-2 text-xs font-bold text-[#06458F] hover:bg-[#06458F]/10"
+                  className="inline-flex items-center gap-1.5 rounded-button border border-[#06458F]/35 bg-[#06458F]/5 min-h-[44px] px-4 py-2 text-sm font-semibold text-[#06458F] hover:bg-[#06458F]/10"
                 >
                   <Copy size={13} /> Report-Link teilen
                 </button>
               )}
               <a
                 href={`/api/brand/campaigns/${encodeURIComponent(campaign.publicId)}/report.csv`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#202124] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#06458F]"
+                className="inline-flex items-center gap-1.5 rounded-button bg-[#202124] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#06458F]"
               >
                 <Download size={14} /> CSV-Report
               </a>
             </div>
           </div>
 
+          <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-y border-[#DCE2EA] py-5 sm:grid-cols-3 lg:grid-cols-4">
+            {facts.map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-sm text-[#5C6470]">{label}</dt>
+                <dd className="mt-0.5 break-words text-sm font-semibold leading-6 text-[#202124]">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
           {/* Budget-Reservierung & Abrechnungsstatus */}
           {(campaign.status === 'draft' || reservation || requiresBudgetReservation) && (
             <div
-              className={`mt-5 rounded-xl border p-4 ${
+              className={`mt-5 rounded-card border p-4 ${
                 campaign.status === 'draft'
                   ? 'border-amber-200 bg-amber-50/70'
                   : 'border-[#DCE2EA] bg-[#F5F7FA]'
@@ -516,27 +538,34 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">
+                  <p className="text-xs font-bold text-[#06458F]">
                     {campaign.status === 'draft'
-                      ? 'Entwurf - Budget-Reservierung erforderlich'
+                      ? 'Entwurf: Budget muss noch reserviert werden'
                       : reservation?.status === 'closed'
                         ? 'Budget-Reservierung abgeschlossen'
                         : reservation
-                          ? 'Budget im Escrow reserviert'
+                          ? 'Budget reserviert'
                           : 'Budget noch nicht reserviert'}
                   </p>
                   {reservation ? (
-                    <p className="text-xs text-[#202124]">
-                      Budget-Limit: <strong className="font-mono">{fmtEurCents(reservation.budgetCapCents)}</strong> · Creator-Pool:{' '}
-                      <strong className="font-mono">{fmtEurCents(reservation.creatorPoolCapCents)}</strong> · Ausgezahlt:{' '}
-                      <strong className="font-mono">{fmtEurCents(reservation.releasedCreatorCents)}</strong> + Gebühr{' '}
-                      <strong className="font-mono">{fmtEurCents(reservation.releasedFeeCents)}</strong> · Rest reserviert:{' '}
-                      <strong className="font-mono">{fmtEurCents(reservation.reservedCents)}</strong>
-                    </p>
+                    <dl className="flex flex-wrap gap-x-8 gap-y-3 pt-1">
+                      {[
+                        ['Budget-Limit', reservation.budgetCapCents],
+                        ['Für Creator', reservation.creatorPoolCapCents],
+                        ['Ausgezahlt', reservation.releasedCreatorCents],
+                        ['Gebühr', reservation.releasedFeeCents],
+                        ['Noch reserviert', reservation.reservedCents],
+                      ].map(([label, cents]) => (
+                        <div key={label}>
+                          <dt className="text-sm text-[#5C6470]">{label}</dt>
+                          <dd className="text-sm font-semibold tabular-nums text-[#202124]">{fmtEurCents(Number(cents))}</dd>
+                        </div>
+                      ))}
+                    </dl>
                   ) : (
                     <p className="text-xs text-[#5C6470]">
                       Einladungen an vorgemerkte Creator werden erst versendet, sobald das Budget
-                      {campaign.totalBudgetEur ? ` (${campaign.totalBudgetEur.toLocaleString('de-DE')} €)` : ''} aus deinem Marken-Wallet reserviert ist.
+                      {campaign.totalBudgetEur ? ` (${campaign.totalBudgetEur.toLocaleString('de-DE')} €)` : ''} aus deinem Guthaben reserviert ist.
                     </p>
                   )}
                 </div>
@@ -547,15 +576,15 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                         type="button"
                         disabled={busyId === 'reserve'}
                         onClick={reserveBudgetAndActivate}
-                        className="rounded-lg bg-[#06458F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-50"
+                        className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
                       >
                         {busyId === 'reserve' ? 'Reserviere ...' : 'Budget reservieren & aktivieren'}
                       </button>
                       <Link
                         href="/brand#wallet"
-                        className="rounded-lg border border-[#DCE2EA] bg-white px-3.5 py-2 text-xs font-semibold text-[#202124] hover:border-[#06458F]"
+                        className="inline-flex min-h-[44px] items-center rounded-button border border-[#DCE2EA] bg-white px-4 py-2 text-sm font-semibold text-[#202124] hover:border-[#06458F]"
                       >
-                        Wallet aufladen
+                        Guthaben aufladen
                       </Link>
                     </>
                   )}
@@ -564,7 +593,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                       type="button"
                       disabled={busyId === 'campaign'}
                       onClick={() => patchCampaign({ status: 'active' })}
-                      className="rounded-lg bg-[#06458F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-50"
+                      className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
                     >
                       Kampagne aktivieren &amp; Einladungen senden
                     </button>
@@ -577,7 +606,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                             type="button"
                             disabled={busyId === 'settle' || busyId === 'close-settle'}
                             onClick={() => settleCampaignViews(false)}
-                            className="rounded-lg bg-[#06458F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-50"
+                            className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
                           >
                             {busyId === 'settle' ? 'Rechne ab ...' : 'Freigegebene Views abrechnen'}
                           </button>
@@ -586,7 +615,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                         type="button"
                         disabled={busyId === 'settle' || busyId === 'close-settle'}
                         onClick={() => settleCampaignViews(true)}
-                        className="rounded-lg border border-[#06458F]/35 bg-white px-3.5 py-2 text-xs font-bold text-[#06458F] hover:bg-[#EBF2FA] disabled:opacity-50"
+                        className="rounded-button border border-[#06458F]/35 bg-white min-h-[44px] px-4 py-2 text-sm font-semibold text-[#06458F] hover:bg-[#EBF2FA] disabled:opacity-50"
                       >
                         {busyId === 'close-settle' ? 'Schließe ab ...' : 'Abschließen & Rest zurückbuchen'}
                       </button>
@@ -598,7 +627,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
           )}
 
           {(campaign.description || campaign.briefingChecklist.length > 0 || campaign.requiredMention || campaign.requiredHashtags) && (
-            <div className="mt-4 max-w-4xl space-y-3 rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4 text-sm leading-6 text-[#5C6470]">
+            <div className="mt-4 space-y-3 rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4 text-sm leading-6 text-[#5C6470]">
               {campaign.description && <p className="whitespace-pre-line">{campaign.description}</p>}
               {(campaign.requiredMention || campaign.requiredHashtags) && (
                 <div className="flex flex-wrap gap-2 text-xs">
@@ -612,7 +641,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
               )}
               {campaign.briefingChecklist.length > 0 && (
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#202124]">Briefing-Checkliste für die Beitragsprüfung</p>
+                  <p className="text-xs font-bold text-[#202124]">Briefing-Checkliste für die Beitragsprüfung</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-[#202124]">
                     {campaign.briefingChecklist.map((point) => (
                       <li key={point}>{point}</li>
@@ -627,7 +656,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
         {/* Budget-Limit & Fortschritt */}
         {campaign.totalBudgetEur && campaign.totalBudgetEur > 0 && (
           <div
-            className={`rounded-xl border p-5 ${
+            className={`rounded-card border p-5 ${
               report.capReached
                 ? 'border-[#F2072A]/40 bg-[#F2072A]/5'
                 : (report.budgetUtilizationPct ?? 0) >= 80
@@ -637,7 +666,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">
+                <p className="text-xs font-bold text-[#06458F]">
                   {campaign.tkpEurCents
                     ? `Performance-Budget · ${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`
                     : campaign.budgetPerVideoEur
@@ -651,7 +680,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                   </span>
                 </p>
               </div>
-              <div className="text-right text-xs">
+              <div className="text-xs sm:text-right">
                 {report.capReached ? (
                   <span className="inline-flex rounded-full bg-[#F2072A] px-3 py-1 font-bold text-white">
                     Budget-Limit erreicht · Kampagne pausierbar
@@ -679,41 +708,41 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                 )}
               </div>
             </div>
-            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  report.capReached ? 'bg-[#F2072A]' : (report.budgetUtilizationPct ?? 0) >= 80 ? 'bg-amber-500' : 'bg-[#06458F]'
-                }`}
-                style={{ width: `${Math.min(100, report.budgetUtilizationPct ?? 0)}%` }}
-              />
-            </div>
+            <BudgetBar
+              usedPercent={report.budgetUtilizationPct ?? 0}
+              label="Budget der Kampagne"
+              neutral={campaign.status === 'completed'}
+              className="mt-4"
+            />
           </div>
         )}
 
-        {/* 5 KPI-Karten */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+        {/* Kennzahlen; das Budget steht bei gesetzter Obergrenze im Balken darueber */}
+        <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${campaign.totalBudgetEur ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
+          {!campaign.totalBudgetEur && (
+          <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4">
             <p className="text-xs font-semibold text-[#5C6470]">Budget-Status</p>
             <p className="mt-1 text-xl font-extrabold text-[#202124]">
               {report.cappedPayoutEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
             </p>
-            <p className="mt-0.5 text-[11px] text-[#5C6470]">
+            <p className="mt-0.5 text-xs text-[#5C6470]">
               {campaign.totalBudgetEur ? `von ${campaign.totalBudgetEur.toLocaleString('de-DE')} € Limit` : 'Offenes Budget'}
             </p>
           </div>
-          <div className="rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+          )}
+          <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4">
             <p className="text-xs font-semibold text-[#5C6470]">Geprüfte Views</p>
             <p className="mt-1 text-xl font-extrabold text-[#06458F]">{report.approvedViews.toLocaleString('de-DE')}</p>
-            <p className="mt-0.5 text-[11px] text-[#5C6470]">Gesamt: {report.totalViews.toLocaleString('de-DE')}</p>
+            <p className="mt-0.5 text-xs text-[#5C6470]">Gesamt: {report.totalViews.toLocaleString('de-DE')}</p>
           </div>
-          <div className="rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+          <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4">
             <p className="text-xs font-semibold text-[#5C6470]">Beiträge</p>
             <p className="mt-1 text-xl font-extrabold text-[#202124]">{report.totalSubmissions}</p>
-            <p className="mt-0.5 text-[11px] text-[#5C6470]">
+            <p className="mt-0.5 text-xs text-[#5C6470]">
               {report.approvedSubmissions} frei · {submissions.filter((s) => s.status === 'submitted').length} in Prüfung
             </p>
           </div>
-          <div className="rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+          <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4">
             <p className="text-xs font-semibold text-[#5C6470]">{hasAffiliate ? 'Affiliate-Klicks' : 'Effektiver TKP'}</p>
             <p className="mt-1 text-xl font-extrabold text-[#202124]">
               {hasAffiliate
@@ -722,19 +751,19 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                   ? `${report.effectiveCpmEur.toFixed(2).replace('.', ',')} €`
                   : '-'}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#5C6470]">
+            <p className="mt-0.5 text-xs text-[#5C6470]">
               {hasAffiliate ? affiliateRateLabel : `Ø ER: ${report.engagementRatePct.toFixed(2).replace('.', ',')} %`}
             </p>
           </div>
-          <div className="rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+          <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4">
             <p className="text-xs font-semibold text-[#5C6470]">Aktive Creator</p>
             <p className="mt-1 text-xl font-extrabold text-emerald-700">{campaign.counts.selected}</p>
-            <p className="mt-0.5 text-[11px] text-[#5C6470]">{applications.length} im Funnel</p>
+            <p className="mt-0.5 text-xs text-[#5C6470]">{applications.length} im Funnel</p>
           </div>
         </div>
 
         {/* Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-[#DCE2EA] pb-3" role="tablist">
+        <div className="-mx-4 flex gap-2 overflow-x-auto border-b border-[#DCE2EA] px-4 pb-3 sm:mx-0 sm:px-0" role="tablist">
           {[
             { id: 'creators', label: `Creator & Bewerbungen (${applications.length})`, Icon: Users },
             { id: 'submissions', label: `Content & Freigabe (${submissions.length})`, Icon: Film },
@@ -747,7 +776,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id as typeof tab)}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-button px-4 text-sm font-semibold transition-colors ${
                 tab === id
                   ? 'bg-[#06458F] text-white'
                   : 'bg-[#F5F7FA] text-[#5C6470] hover:text-[#202124]'
@@ -770,7 +799,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                   type="button"
                   onClick={() => setShowCreatorSearch((v) => !v)}
                   aria-expanded={showCreatorSearch}
-                  className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors ${
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-button px-4 text-sm font-semibold transition-colors ${
                     showCreatorSearch
                       ? 'border border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
                       : 'bg-[#06458F] text-white hover:bg-[#053673]'
@@ -789,10 +818,10 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             </div>
 
             {showCreatorSearch && (
-              <div className="rounded-2xl border border-[#06458F]/25 bg-[#F5F7FA] p-4 sm:p-6">
+              <div className="rounded-card border border-[#06458F]/25 bg-[#F5F7FA] p-4 sm:p-6">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">
+                    <p className="text-xs font-bold text-[#06458F]">
                       Direkt-Einladung in diese Kampagne
                     </p>
                     <p className="text-xs text-[#5C6470]">
@@ -800,7 +829,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                     </p>
                   </div>
                 </div>
-                <div className="rounded-xl border border-[#DCE2EA] bg-white p-4 sm:p-5">
+                <div className="rounded-card border border-[#DCE2EA] bg-white p-4 sm:p-5">
                   <SearchBox
                     initialQuery={campaign.niche || ''}
                     showFeatured
@@ -819,7 +848,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             )}
 
             {applications.length === 0 ? (
-              <div className="rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-8 text-center text-sm text-[#5C6470]">
+              <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-8 text-center text-sm text-[#5C6470]">
                 <p>
                   Noch keine Creator in dieser Kampagne.
                   {campaign.visibility === 'open'
@@ -830,7 +859,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                   <button
                     type="button"
                     onClick={() => setShowCreatorSearch(true)}
-                    className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#06458F] px-5 text-xs font-bold text-white hover:bg-[#053673]"
+                    className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-card bg-[#06458F] px-5 text-xs font-bold text-white hover:bg-[#053673]"
                   >
                     <Search size={14} /> Jetzt Creator suchen &amp; einladen
                   </button>
@@ -841,16 +870,18 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                 {applications.map((app) => {
                   const badge = APP_STATUS_LABEL[app.status];
                   const isConnectedInPortal = ['applied', 'shortlisted', 'selected', 'delivered', 'approved'].includes(app.status);
+                  // Erneutes Auswaehlen wuerde die Mail an den Creator noch einmal ausloesen
+                  const isSelected = ['selected', 'delivered', 'approved'].includes(app.status);
                   const trackingUrl = app.affiliateCode ? `https://ugc-vz.de/r/${app.affiliateCode}` : '';
                   return (
-                    <article key={app.id} className="rounded-xl border border-[#DCE2EA] bg-white p-5">
-                      <div className="flex flex-wrap items-start justify-between gap-4">
+                    <article key={app.id} className="rounded-card border border-[#DCE2EA] bg-white p-5">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-lg font-bold text-[#202124]">{app.creatorName}</h3>
                             {app.creatorCity && <span className="text-xs text-[#5C6470]">· {app.creatorCity}</span>}
                             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.tone}`}>{badge.text}</span>
-                            <span className="rounded-full border border-[#DCE2EA] px-2 py-0.5 text-[11px] text-[#5C6470]">
+                            <span className="rounded-full border border-[#DCE2EA] px-2 py-0.5 text-xs text-[#5C6470]">
                               {app.source === 'applied' ? 'Eigenbewerbung' : 'Eingeladen'}
                             </span>
                           </div>
@@ -862,7 +893,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                             {app.availabilityNote && <> · Verfügbarkeit: <strong className="text-[#202124]">{app.availabilityNote}</strong></>}
                           </p>
                           {app.creatorPitch && (
-                            <p className="mt-3 rounded-lg bg-[#F5F7FA] p-3 text-sm leading-6 text-[#202124]">{app.creatorPitch}</p>
+                            <p className="mt-3 rounded-button bg-[#F5F7FA] p-3 text-sm leading-6 text-[#202124]">{app.creatorPitch}</p>
                           )}
 
                           {(app.targetPlatforms.length > 0 || app.productChoice) && (
@@ -879,7 +910,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                                 </span>
                               ))}
                               {app.productChoice && (
-                                <span className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 font-medium text-amber-950">
+                                <span className="rounded-button border border-amber-200 bg-amber-50 px-3 py-1 font-medium text-amber-950">
                                   Produkt-Wunsch: <strong>{app.productChoice}</strong>
                                 </span>
                               )}
@@ -925,7 +956,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
 
                           {/* Persönlicher Affiliate-Code & Tracking-Link */}
                           {app.affiliateCode && (
-                            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#06458F]/20 bg-[#F5F7FA] px-3 py-2 text-xs">
+                            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-button border border-[#06458F]/20 bg-[#F5F7FA] px-3 py-2 text-xs">
                               <span className="font-semibold text-[#202124]">
                                 Affiliate-Code: <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[#06458F]">{app.affiliateCode}</code>
                               </span>
@@ -944,31 +975,37 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                           )}
                         </div>
 
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={busyId === app.id}
-                            onClick={() => updateApplication(app.id, 'shortlisted')}
-                            className="rounded-lg border border-[#DCE2EA] px-3 py-2 text-xs font-semibold text-[#202124] hover:border-[#06458F] disabled:opacity-50"
-                          >
-                            Shortlist
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === app.id}
-                            onClick={() => updateApplication(app.id, 'selected')}
-                            className="rounded-lg bg-[#06458F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
-                          >
-                            Auswählen
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === app.id}
-                            onClick={() => updateApplication(app.id, 'declined')}
-                            className="rounded-lg border border-[#DCE2EA] px-3 py-2 text-xs font-semibold text-[#5C6470] hover:border-[#F2072A] hover:text-[#D10523] disabled:opacity-50"
-                          >
-                            Ablehnen
-                          </button>
+                        <div className="flex flex-wrap gap-2 sm:shrink-0">
+                          {!isSelected && app.status !== 'shortlisted' && (
+                            <button
+                              type="button"
+                              disabled={busyId === app.id}
+                              onClick={() => updateApplication(app.id, 'shortlisted')}
+                              className="min-h-[44px] flex-1 rounded-button px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:flex-none border border-[#DCE2EA] text-[#202124] hover:border-[#06458F]"
+                            >
+                              Shortlist
+                            </button>
+                          )}
+                          {!isSelected && (
+                            <button
+                              type="button"
+                              disabled={busyId === app.id}
+                              onClick={() => updateApplication(app.id, 'selected')}
+                              className="min-h-[44px] flex-1 rounded-button px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:flex-none order-first bg-[#06458F] text-white hover:bg-[#053673] sm:order-none"
+                            >
+                              Auswählen
+                            </button>
+                          )}
+                          {app.status !== 'declined' && (
+                            <button
+                              type="button"
+                              disabled={busyId === app.id}
+                              onClick={() => updateApplication(app.id, 'declined')}
+                              className="min-h-[44px] flex-1 rounded-button px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:flex-none border border-[#DCE2EA] text-[#5C6470] hover:border-[#F2072A] hover:text-[#D10523]"
+                            >
+                              Ablehnen
+                            </button>
+                          )}
                         </div>
                       </div>
                       <BrandPortalMessageDrawer
@@ -990,15 +1027,15 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-[#5C6470]">
                 {campaign.compensationModel === 'fixed' || campaign.compensationModel === 'hybrid'
-                  ? 'Prüfe eingereichte Videos deiner ausgewählten Creator. Mit Klick auf „Freigeben & Honorar auszahlen“ wird das Fixpreis-Honorar direkt aus deinem Budget-Wallet im Creator-Konto gutgeschrieben (0 % Gebühr für Creator).'
+                  ? 'Prüfe eingereichte Videos deiner ausgewählten Creator. Mit Klick auf „Freigeben & Honorar auszahlen“ wird das Fixpreis-Honorar direkt aus deinem Guthaben im Creator-Konto gutgeschrieben (0 % Gebühr für Creator).'
                   : 'Eingereichte TikTok-, Instagram-Reels- oder YouTube-Links deiner ausgewählten Creator. Prüfe Clips, gib sie frei und pflege aktuelle Performance-Metriken für dein Reporting.'}
               </p>
-              <Link href="/brand/wallet" className="text-xs font-bold text-[#06458F] underline">
-                Marken-Wallet verwalten →
+              <Link href="/brand#wallet" className="text-xs font-bold text-[#06458F] underline">
+                Guthaben verwalten
               </Link>
             </div>
             {submissions.length === 0 ? (
-              <div className="rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-8 text-center text-sm text-[#5C6470]">
+              <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-8 text-center text-sm text-[#5C6470]">
                 Noch keine Clips eingereicht. Sobald du Creator ausgewählt hast, können diese ihre Video-URLs direkt über ihr UGC VZ Konto einreichen.
               </div>
             ) : (
@@ -1023,22 +1060,22 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
         {tab === 'affiliate' && hasAffiliate && (
           <section className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl border border-[#06458F]/20 bg-[#F5F7FA] p-5">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">Kickback-Modell</p>
+              <div className="rounded-card border border-[#06458F]/20 bg-[#F5F7FA] p-5">
+                <p className="text-xs font-bold text-[#06458F]">Kickback-Modell</p>
                 <p className="mt-1 text-2xl font-extrabold text-[#202124]">{affiliateRateLabel}</p>
                 <p className="mt-1 text-xs text-[#5C6470]">
                   {campaign.affiliateTargetUrl ? `Ziel-URL: ${campaign.affiliateTargetUrl}` : 'Tracking über persönlichen Creator-Code'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DCE2EA] bg-white p-5">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#5C6470]">Klicks über /r/CODE</p>
+              <div className="rounded-card border border-[#DCE2EA] bg-white p-5">
+                <p className="text-xs font-bold text-[#5C6470]">Klicks über /r/CODE</p>
                 <p className="mt-1 text-2xl font-extrabold text-[#06458F]">{totalAffiliateClicks.toLocaleString('de-DE')}</p>
                 <p className="mt-1 text-xs text-[#5C6470]">
                   {applications.filter((a) => Boolean(a.affiliateCode)).length} aktive Creator-Links
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DCE2EA] bg-white p-5">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#5C6470]">Freigegebene Kickbacks</p>
+              <div className="rounded-card border border-[#DCE2EA] bg-white p-5">
+                <p className="text-xs font-bold text-[#5C6470]">Freigegebene Kickbacks</p>
                 <p className="mt-1 text-2xl font-extrabold text-emerald-700">
                   {(totalAffiliateCommissionCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
                 </p>
@@ -1049,13 +1086,13 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             </div>
 
             {/* Aktive Creator-Codes & Tracking-Links */}
-            <div className="rounded-xl border border-[#DCE2EA] bg-white p-6">
+            <div className="rounded-card border border-[#DCE2EA] bg-white p-6">
               <h2 className="text-base font-bold text-[#202124]">Persönliche Creator-Codes &amp; Tracking-Links</h2>
               <p className="mt-1 text-xs text-[#5C6470]">
                 Jeder ausgewählte Creator erhält automatisch seinen eigenen Kurzlink mit UTM-Parametern. Klicks werden in Echtzeit gezählt.
               </p>
               {affiliateEligibleApps.length === 0 ? (
-                <p className="mt-4 rounded-lg bg-[#F5F7FA] p-4 text-xs text-[#5C6470]">
+                <p className="mt-4 rounded-button bg-[#F5F7FA] p-4 text-xs text-[#5C6470]">
                   Wähle zuerst Creator im Tab „Creator &amp; Bewerbungen“ aus, damit persönliche Affiliate-Codes erzeugt werden.
                 </p>
               ) : (
@@ -1063,7 +1100,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                   {affiliateEligibleApps.map((app) => {
                     const link = app.affiliateCode ? `https://ugc-vz.de/r/${app.affiliateCode}` : '';
                     return (
-                      <div key={app.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#DCE2EA] bg-[#F5F7FA] px-4 py-3 text-xs">
+                      <div key={app.id} className="flex items-center justify-between gap-3 rounded-button border border-[#DCE2EA] bg-[#F5F7FA] px-4 py-3 text-xs">
                         <div className="min-w-0">
                           <p className="font-bold text-[#202124]">{app.creatorName}</p>
                           {app.affiliateCode ? (
@@ -1080,7 +1117,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                             <button
                               type="button"
                               onClick={() => copyText(link, 'Affiliate-Link')}
-                              className="rounded-lg border border-[#DCE2EA] bg-white p-1.5 text-[#06458F] hover:border-[#06458F]"
+                              className="rounded-button border border-[#DCE2EA] bg-white p-1.5 text-[#06458F] hover:border-[#06458F]"
                               title="Tracking-Link kopieren"
                             >
                               <Copy size={13} />
@@ -1095,16 +1132,16 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             </div>
 
             {/* Bestätigten Sale verbuchen & sofort auszahlen */}
-            <form onSubmit={handleRecordAffiliateSale} className="rounded-xl border border-[#06458F]/25 bg-[#F5F7FA] p-6 space-y-4">
+            <form onSubmit={handleRecordAffiliateSale} className="rounded-card border border-[#06458F]/25 bg-[#F5F7FA] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-[#202124]">Bestätigten Sale verbuchen &amp; Kickback freigeben</h2>
                   <p className="mt-0.5 text-xs text-[#5C6470]">
-                    Der Kickback wird direkt aus deinem Kampagnenbudget / Marken-Wallet im Creator-Guthaben gutgeschrieben (Creator wird per E-Mail benachrichtigt).
+                    Der Kickback wird direkt aus dem Kampagnenbudget oder deinem Guthaben an den Creator gutgeschrieben (Creator wird per E-Mail benachrichtigt).
                   </p>
                 </div>
                 <Link href="/brand#brand-wallet-title" className="text-xs font-bold text-[#06458F] underline">
-                  Wallet aufladen →
+                  Guthaben aufladen
                 </Link>
               </div>
 
@@ -1115,7 +1152,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                     value={saleAppId}
                     onChange={(e) => setSaleAppId(e.target.value)}
                     required
-                    className="w-full rounded-lg border border-[#DCE2EA] bg-white px-3 py-2 text-xs font-semibold text-[#202124]"
+                    className="w-full rounded-button border border-[#DCE2EA] bg-white px-3 py-2 text-xs font-semibold text-[#202124]"
                   >
                     <option value="">Creator wählen ...</option>
                     {affiliateEligibleApps.map((app) => (
@@ -1134,7 +1171,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                     value={saleOrderRef}
                     onChange={(e) => setSaleOrderRef(e.target.value)}
                     placeholder="z. B. ORD-10482"
-                    className="w-full rounded-lg border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
+                    className="w-full rounded-button border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
                   />
                 </label>
 
@@ -1147,7 +1184,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                     value={saleOrderAmountEur}
                     onChange={(e) => setSaleOrderAmountEur(e.target.value)}
                     placeholder="z. B. 89.90"
-                    className="w-full rounded-lg border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
+                    className="w-full rounded-button border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
                   />
                 </label>
 
@@ -1162,7 +1199,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                     value={saleOverrideCommissionEur}
                     onChange={(e) => setSaleOverrideCommissionEur(e.target.value)}
                     placeholder={previewKickbackEur > 0 ? `${previewKickbackEur.toFixed(2)}` : 'auto'}
-                    className="w-full rounded-lg border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
+                    className="w-full rounded-button border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
                   />
                 </label>
               </div>
@@ -1174,12 +1211,12 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                   value={saleNote}
                   onChange={(e) => setSaleNote(e.target.value)}
                   placeholder="Optionaler Vermerk (z. B. Retourenfrist abgelaufen)"
-                  className="min-w-[240px] flex-1 rounded-lg border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
+                  className="min-w-[240px] flex-1 rounded-button border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
                 />
                 <button
                   type="submit"
                   disabled={savingSale || affiliateEligibleApps.length === 0}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#06458F] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-button bg-[#06458F] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-50"
                 >
                   <Plus size={14} />
                   {savingSale
@@ -1192,7 +1229,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             </form>
 
             {/* Verbuchte Sales Tabelle */}
-            <div className="rounded-xl border border-[#DCE2EA] bg-white p-6">
+            <div className="rounded-card border border-[#DCE2EA] bg-white p-6">
               <h2 className="text-base font-bold text-[#202124]">Erfasste Affiliate-Conversions ({affiliateState.conversions.length})</h2>
               {affiliateState.loading ? (
                 <p className="mt-4 text-xs text-[#5C6470]">Lade Affiliate-Daten ...</p>
@@ -1247,7 +1284,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             </div>
 
             {/* Shop-Webhook Integration */}
-            <div className="rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-5 space-y-3">
+            <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-[#202124]">Shop-Webhook (Shopify, Shopware, WooCommerce, Custom)</h3>
@@ -1257,7 +1294,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                 </div>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 text-xs">
-                <div className="rounded-lg border border-[#DCE2EA] bg-white p-3">
+                <div className="rounded-button border border-[#DCE2EA] bg-white p-3">
                   <span className="block font-semibold text-[#5C6470]">POST Endpoint</span>
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <code className="truncate font-mono text-[#06458F]">
@@ -1272,7 +1309,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                     </button>
                   </div>
                 </div>
-                <div className="rounded-lg border border-[#DCE2EA] bg-white p-3">
+                <div className="rounded-button border border-[#DCE2EA] bg-white p-3">
                   <span className="block font-semibold text-[#5C6470]">Header: X-UGCVZ-Affiliate-Secret</span>
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <code className="truncate font-mono text-[#202124]">
@@ -1290,7 +1327,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                   </div>
                 </div>
               </div>
-              <pre className="overflow-x-auto rounded-lg bg-[#202124] p-3 text-[11px] text-white/90">
+              <pre className="overflow-x-auto rounded-button bg-[#202124] p-3 text-xs text-white/90">
 {`{ "affiliateCode": "MIA-8F2A", "orderRef": "ORD-10482", "orderAmountEur": 89.90, "autoApprove": true }`}
               </pre>
             </div>
@@ -1301,25 +1338,25 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
         {tab === 'report' && (
           <section className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl bg-[#06458F] p-5 text-white">
-                <p className="text-xs uppercase tracking-wider text-white/75">Gesamtreichweite</p>
+              <div className="rounded-card bg-[#06458F] p-5 text-white">
+                <p className="text-xs text-white/75">Gesamtreichweite</p>
                 <p className="mt-2 text-3xl font-extrabold">{report.totalViews.toLocaleString('de-DE')}</p>
                 <p className="mt-1 text-xs text-white/80">{report.approvedSubmissions} von {report.totalSubmissions} Clips freigegeben</p>
               </div>
-              <div className="rounded-xl border border-[#DCE2EA] bg-white p-5">
-                <p className="text-xs uppercase tracking-wider text-[#5C6470]">Engagements gesamt</p>
+              <div className="rounded-card border border-[#DCE2EA] bg-white p-5">
+                <p className="text-xs text-[#5C6470]">Engagements gesamt</p>
                 <p className="mt-2 text-3xl font-extrabold text-[#202124]">{report.totalEngagements.toLocaleString('de-DE')}</p>
                 <p className="mt-1 text-xs text-[#5C6470]">
                   {report.totalLikes.toLocaleString('de-DE')} Likes · {report.totalComments.toLocaleString('de-DE')} Comm. · {report.totalShares.toLocaleString('de-DE')} Shares
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DCE2EA] bg-white p-5">
-                <p className="text-xs uppercase tracking-wider text-[#5C6470]">Ø Engagement-Rate</p>
+              <div className="rounded-card border border-[#DCE2EA] bg-white p-5">
+                <p className="text-xs text-[#5C6470]">Ø Engagement-Rate</p>
                 <p className="mt-2 text-3xl font-extrabold text-[#06458F]">{report.engagementRatePct.toFixed(2).replace('.', ',')} %</p>
                 <p className="mt-1 text-xs text-[#5C6470]">(Likes + Comments + Shares) / Views</p>
               </div>
-              <div className="rounded-xl border border-[#DCE2EA] bg-white p-5">
-                <p className="text-xs uppercase tracking-wider text-[#5C6470]">Auszahlung &amp; Eff. TKP</p>
+              <div className="rounded-card border border-[#DCE2EA] bg-white p-5">
+                <p className="text-xs text-[#5C6470]">Auszahlung &amp; Eff. TKP</p>
                 <p className="mt-2 text-3xl font-extrabold text-[#202124]">
                   {report.cappedPayoutEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
                 </p>
@@ -1331,12 +1368,12 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
             </div>
 
             {report.byPlatform.length > 0 && (
-              <div className="rounded-xl border border-[#DCE2EA] bg-white p-6">
+              <div className="rounded-card border border-[#DCE2EA] bg-white p-6">
                 <h2 className="text-lg font-bold text-[#202124]">Aufschlüsselung nach Plattform</h2>
                 <div className="mt-4 grid gap-3 sm:grid-cols-3">
                   {report.byPlatform.map((p) => (
-                    <div key={p.platform} className="rounded-lg bg-[#F5F7FA] p-4">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#06458F]">{p.platform}</p>
+                    <div key={p.platform} className="rounded-button bg-[#F5F7FA] p-4">
+                      <p className="text-xs font-bold text-[#06458F]">{p.platform}</p>
                       <p className="mt-1 text-xl font-extrabold text-[#202124]">{p.views.toLocaleString('de-DE')} Views</p>
                       <p className="mt-0.5 text-xs text-[#5C6470]">
                         {p.submissions} Clip(s) · {p.engagements.toLocaleString('de-DE')} Engagements ({p.engagementRatePct.toFixed(2).replace('.', ',')} %)
@@ -1347,7 +1384,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
               </div>
             )}
 
-            <div className="rounded-xl border border-[#DCE2EA] bg-white p-6">
+            <div className="rounded-card border border-[#DCE2EA] bg-white p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-[#202124]">Performance pro Creator</h2>
                 <a
@@ -1363,7 +1400,7 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
                 <div className="mt-4 overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm">
                     <thead>
-                      <tr className="border-b border-[#DCE2EA] text-xs uppercase text-[#5C6470]">
+                      <tr className="border-b border-[#DCE2EA] text-xs text-[#5C6470]">
                         <th className="py-2.5 pr-4">Creator</th>
                         <th className="py-2.5 pr-4">Clips</th>
                         <th className="py-2.5 pr-4">Views</th>
@@ -1442,7 +1479,7 @@ function SubmissionTrackerRow({
   const liveBlocks = Math.floor(liveViews / 1000);
   const liveTkpPreview =
     tkpEurCents && tkpEurCents > 0
-      ? Math.round(((liveViews / 1000) * (tkpEurCents / 100)) * 100) / 100
+      ? calculateCountedTkpCents(liveViews, tkpEurCents) / 100
       : null;
 
   const badge = SUB_STATUS_LABEL[sub.status];
@@ -1492,7 +1529,7 @@ function SubmissionTrackerRow({
   };
 
   return (
-    <article className="space-y-4 rounded-xl border border-[#DCE2EA] bg-white p-5">
+    <article className="space-y-4 rounded-card border border-[#DCE2EA] bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1511,7 +1548,7 @@ function SubmissionTrackerRow({
             <span className="text-xs text-[#5C6470]">von <strong className="text-[#202124]">{sub.creatorName}</strong></span>
           </div>
           {sub.aiDisclosureStatus === 'ai_assisted' && sub.aiDisclosureNote && (
-            <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+            <p className="mt-1.5 rounded-button border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
               <strong>KI-Offenlegung (Creator):</strong> {sub.aiDisclosureNote}
             </p>
           )}
@@ -1530,7 +1567,7 @@ function SubmissionTrackerRow({
             type="button"
             disabled={saving}
             onClick={() => save('approved')}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#06458F] px-3 py-2 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
           >
             <CheckCircle2 size={13} />
             {isFixedModel ? 'Freigeben & Honorar auszahlen' : 'Freigeben (Zählt)'}
@@ -1539,7 +1576,7 @@ function SubmissionTrackerRow({
             type="button"
             disabled={saving}
             onClick={() => save('revision_requested')}
-            className="rounded-lg border border-[#DCE2EA] px-3 py-2 text-xs font-semibold text-[#202124] hover:border-amber-400 disabled:opacity-50"
+            className="rounded-button border border-[#DCE2EA] min-h-[44px] px-4 py-2 text-sm font-semibold text-[#202124] hover:border-amber-400 disabled:opacity-50"
           >
             Korrektur anfragen
           </button>
@@ -1547,14 +1584,14 @@ function SubmissionTrackerRow({
             type="button"
             disabled={saving}
             onClick={() => save('rejected')}
-            className="rounded-lg border border-[#DCE2EA] px-3 py-2 text-xs font-semibold text-[#D10523] hover:border-[#F2072A] disabled:opacity-50"
+            className="rounded-button border border-[#DCE2EA] min-h-[44px] px-4 py-2 text-sm font-semibold text-[#D10523] hover:border-[#F2072A] disabled:opacity-50"
           >
             Ablehnen (Zählt nicht)
           </button>
         </div>
       </div>
 
-      <div className="grid gap-3 rounded-lg border border-[#DCE2EA] bg-white p-3 sm:grid-cols-[auto_1fr] sm:items-center">
+      <div className="grid gap-3 rounded-button border border-[#DCE2EA] bg-white p-3 sm:grid-cols-[auto_1fr] sm:items-center">
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#202124]">
           <input
             type="checkbox"
@@ -1570,11 +1607,11 @@ function SubmissionTrackerRow({
           value={reviewNote}
           onChange={(e) => setReviewNote(e.target.value)}
           placeholder="Prüfnotiz / Korrekturhinweis für den Creator (optional)"
-          className="w-full rounded-lg border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-1.5 text-xs text-[#202124]"
+          className="w-full rounded-button border border-[#DCE2EA] bg-[#F5F7FA] min-h-[44px] px-3 text-base text-[#202124] sm:text-sm"
         />
       </div>
 
-      <div className="space-y-2.5 rounded-lg bg-[#F5F7FA] p-3.5">
+      <div className="space-y-2.5 rounded-button bg-[#F5F7FA] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           {liveTkpPreview !== null ? (
             <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-[#202124]">
@@ -1584,7 +1621,7 @@ function SubmissionTrackerRow({
                 onChange={(e) => setAutoTkp(e.target.checked)}
                 className="h-3.5 w-3.5 accent-[#06458F]"
               />
-              <span>Auto-TKP ({((tkpEurCents || 0) / 100).toFixed(2).replace('.', ',')} € / 1.000 Views)</span>
+              <span>Automatisch berechnen ({((tkpEurCents || 0) / 100).toFixed(2).replace('.', ',')} € / 1.000 Views)</span>
             </label>
           ) : (
             <span className="font-semibold text-[#5C6470]">
@@ -1593,30 +1630,30 @@ function SubmissionTrackerRow({
           )}
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[#5C6470]">
-              Volle 1.000er-Blöcke: <strong className="text-[#202124]">{liveBlocks.toLocaleString('de-DE')}</strong>
+              Gezählte Tausender: <strong className="text-[#202124]">{liveBlocks.toLocaleString('de-DE')}</strong>
             </span>
             {liveTkpPreview !== null && (
               <span className="font-bold text-emerald-700">
-                TKP-Verdienst: {liveTkpPreview.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                Verdienst: {liveTkpPreview.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
               </span>
             )}
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-6 sm:items-end">
+        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
             ['Views', views, setViews, false],
             ['Likes', likes, setLikes, false],
-            ['Comments', comments, setComments, false],
+            ['Kommentare', comments, setComments, false],
             ['Shares', shares, setShares, false],
             [
-              isFixedModel ? 'Fixpreis-Honorar (€)' : 'Spend (€)',
+              isFixedModel ? 'Fixpreis-Honorar (€)' : 'Ausgaben (€)',
               autoTkp && liveTkpPreview !== null ? liveTkpPreview.toFixed(2) : spendEur,
               setSpendEur,
               autoTkp && liveTkpPreview !== null,
             ],
           ].map(([lbl, val, setter, disabled]) => (
             <label key={lbl as string} className="block">
-              <span className="block text-[11px] font-semibold text-[#5C6470]">{lbl as string}</span>
+              <span className="block text-xs font-semibold text-[#5C6470]">{lbl as string}</span>
               <input
                 type="number"
                 min={0}
@@ -1624,7 +1661,7 @@ function SubmissionTrackerRow({
                 disabled={Boolean(disabled)}
                 value={val as string}
                 onChange={(e) => (setter as (v: string) => void)(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#DCE2EA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#202124] disabled:bg-[#F5F7FA] disabled:text-[#5C6470]"
+                className="mt-1 min-h-[44px] w-full rounded-button border border-[#DCE2EA] bg-white px-3 text-base font-semibold sm:text-sm text-[#202124] disabled:bg-[#F5F7FA] disabled:text-[#5C6470]"
               />
             </label>
           ))}
@@ -1632,7 +1669,7 @@ function SubmissionTrackerRow({
             type="button"
             disabled={saving}
             onClick={() => save()}
-            className="min-h-[34px] rounded-lg bg-[#202124] px-3 text-xs font-bold text-white hover:bg-[#06458F] disabled:opacity-50"
+            className="min-h-[44px] rounded-button bg-[#202124] px-3 text-sm font-semibold text-white hover:bg-[#06458F] disabled:opacity-50"
           >
             {saving ? '...' : 'Werte speichern'}
           </button>
@@ -1720,8 +1757,8 @@ function BrandPortalMessageDrawer({
       </button>
 
       {open && (
-        <div className="mt-3 space-y-3 rounded-xl border border-[#DCE2EA] bg-[#F5F7FA] p-4">
-          <p className="text-[11px] text-[#5C6470]">
+        <div className="mt-3 space-y-3 rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4">
+          <p className="text-xs text-[#5C6470]">
             Klärt Briefing, Retainer-Konditionen, Produktversand und Hooks direkt hier. {creatorName} wird automatisch per E-Mail benachrichtigt.
           </p>
           {loading ? (
@@ -1733,13 +1770,13 @@ function BrandPortalMessageDrawer({
               {messages.map((m) => (
                 <div
                   key={m.id}
-                  className={`rounded-lg px-3 py-2 text-xs leading-5 ${
+                  className={`rounded-button px-3 py-2 text-xs leading-5 ${
                     m.senderRole === 'brand'
                       ? 'ml-6 bg-[#06458F] text-white'
                       : 'mr-6 border border-[#DCE2EA] bg-white text-[#202124]'
                   }`}
                 >
-                  <div className={`flex items-center justify-between gap-2 text-[10px] ${m.senderRole === 'brand' ? 'text-white/75' : 'text-[#5C6470]'}`}>
+                  <div className={`flex items-center justify-between gap-2 text-xs ${m.senderRole === 'brand' ? 'text-white/75' : 'text-[#5C6470]'}`}>
                     <span className="font-bold">{m.senderName}</span>
                     <span>{new Date(m.createdAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                   </div>
@@ -1756,12 +1793,12 @@ function BrandPortalMessageDrawer({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={`Nachricht an ${creatorName} (z. B. Retainer-Paket, Produktwunsch, Hook-Idee) ...`}
-              className="min-w-[200px] flex-1 rounded-lg border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
+              className="min-w-[200px] flex-1 rounded-button border border-[#DCE2EA] bg-white px-3 py-2 text-xs text-[#202124]"
             />
             <button
               type="submit"
               disabled={sending || !draft.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#06458F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
             >
               <Send size={12} /> {sending ? '...' : 'Senden'}
             </button>

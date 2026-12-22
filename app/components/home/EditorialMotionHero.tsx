@@ -312,7 +312,7 @@ export default function EditorialMotionHero({
                     </span>
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#062A59]/95 via-[#062A59]/50 to-transparent p-2.5 text-white">
                       <p className="font-mono text-[11px] font-bold tabular-nums">42.800 Views</p>
-                      <p className="text-[10px] font-semibold text-[#9AF0BE]">✓ 42k zählen · 84,00 €</p>
+                      <p className="text-[10px] font-semibold text-[#9AF0BE]">42k zählen, 84,00&nbsp;€</p>
                     </div>
                   </div>
                 </div>

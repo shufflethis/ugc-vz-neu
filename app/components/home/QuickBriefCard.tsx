@@ -32,10 +32,7 @@ export default function QuickBriefCard() {
   const [budgetPerVideoInput, setBudgetPerVideoInput] = useState('200');
   const [budgetCapInput, setBudgetCapInput] = useState('500');
   const [affiliateBonus, setAffiliateBonus] = useState(false);
-  const [expandedAll, setExpandedAll] = useState(false);
   const [error, setError] = useState('');
-
-  const stepsUnlocked = expandedAll || goal.trim().length > 0;
 
   const parsedPrice = useMemo(() => {
     const num = Number(pricePerThousandInput.replace(',', '.'));
@@ -156,7 +153,6 @@ export default function QuickBriefCard() {
                 onClick={() => {
                   setModel('tkp');
                   setBudgetCapInput('500');
-                  setExpandedAll(true);
                   trackUGCEvents.quickBriefMode('tkp');
                 }}
                 className={`min-h-[38px] rounded-[8px] px-3.5 text-xs font-semibold transition-all sm:text-sm ${
@@ -172,7 +168,6 @@ export default function QuickBriefCard() {
                 onClick={() => {
                   setModel('fixed');
                   setBudgetCapInput(String(oneOffBudgetFor(1)));
-                  setExpandedAll(true);
                   setError('');
                   trackUGCEvents.quickBriefMode('fixed');
                 }}
@@ -240,7 +235,6 @@ export default function QuickBriefCard() {
                       type="button"
                       onClick={() => {
                         setGoal(example);
-                        setExpandedAll(true);
                       }}
                       className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-1 text-[11px] font-medium text-[#5C6470] transition-colors hover:border-[#06458F] hover:text-[#202124]"
                     >
@@ -250,12 +244,9 @@ export default function QuickBriefCard() {
                 </div>
               </div>
 
-              {/* Schritt 2 (immer im DOM fuer SSR & Screenshots, visuell hervorgehoben nach Schritt 1) */}
+              {/* Schritt 2 */}
               <div
-                onClick={() => setExpandedAll(true)}
-                className={`rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA]/75 p-5 transition-opacity duration-200 ${
-                  stepsUnlocked ? 'opacity-100' : 'opacity-75'
-                }`}
+                className="rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA]/75 p-5"
               >
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#06458F] font-mono text-xs font-bold text-white">
@@ -295,10 +286,7 @@ export default function QuickBriefCard() {
 
               {/* Schritt 3 */}
               <div
-                onClick={() => setExpandedAll(true)}
-                className={`rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA]/75 p-5 transition-opacity duration-200 ${
-                  stepsUnlocked ? 'opacity-100' : 'opacity-75'
-                }`}
+                className="rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA]/75 p-5"
               >
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#06458F] font-mono text-xs font-bold text-white">
@@ -325,7 +313,6 @@ export default function QuickBriefCard() {
                         value={pricePerThousandInput}
                         onChange={(e) => {
                           setPricePerThousandInput(e.target.value);
-                          setExpandedAll(true);
                         }}
                         className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-[#DCE2EA] bg-white px-3 text-sm font-semibold tabular-nums text-[#202124] outline-none focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15"
                         {...({
@@ -352,7 +339,6 @@ export default function QuickBriefCard() {
                         value={budgetPerVideoInput}
                         onChange={(e) => {
                           setBudgetPerVideoInput(e.target.value);
-                          setExpandedAll(true);
                         }}
                         className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-[#DCE2EA] bg-white px-3 text-sm font-semibold tabular-nums text-[#202124] outline-none focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15"
                         {...({
@@ -379,7 +365,6 @@ export default function QuickBriefCard() {
                       value={budgetCapInput}
                       onChange={(e) => {
                         setBudgetCapInput(e.target.value);
-                        setExpandedAll(true);
                       }}
                       className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-[#DCE2EA] bg-white px-3 text-sm font-semibold tabular-nums text-[#202124] outline-none focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15"
                       {...({
@@ -405,7 +390,6 @@ export default function QuickBriefCard() {
                           type="button"
                           onClick={() => {
                             setBudgetCapInput(String(targetBudget));
-                            setExpandedAll(true);
                           }}
                           className={`rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
                             Number(budgetCapInput) === targetBudget
@@ -424,7 +408,6 @@ export default function QuickBriefCard() {
                         type="button"
                         onClick={() => {
                           setBudgetCapInput(String(preset));
-                          setExpandedAll(true);
                         }}
                         className={`rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
                           Number(budgetCapInput) === preset
@@ -445,7 +428,6 @@ export default function QuickBriefCard() {
                     checked={affiliateBonus}
                     onChange={(e) => {
                       setAffiliateBonus(e.target.checked);
-                      setExpandedAll(true);
                     }}
                     className="h-3.5 w-3.5 rounded accent-[#06458F]"
                     {...({
@@ -517,12 +499,12 @@ export default function QuickBriefCard() {
                           Servicegebühr ({feePercent} %{calc.promoActive ? ' Aktionsrate' : ''}, 0 % für Creator
                           {affiliateBonus ? ', plus 10 % Affiliate-Kickback' : ''}).
                           {tkpUnallocatedCreatorRestCents > 0
-                            ? ` Nicht abgerufenes Restguthaben bleibt im Wallet.`
-                            : ' Nicht genutztes Budget fließt nach Kampagnenende zurück ins Wallet.'}
+                            ? ` Nicht abgerufenes Restguthaben bleibt als Guthaben erhalten.`
+                            : ' Nicht genutztes Budget fließt nach Kampagnenende zurück in dein Guthaben.'}
                         </>
                       ) : (
                         <>
-                          Budget sicher im Wallet reserviert, Freigabe erst nach Video-Abnahme. Abrechnung für{' '}
+                          Budget sicher reserviert, Freigabe erst nach Video-Abnahme. Abrechnung für{' '}
                           {fixedCalc.affordableVideos === 1 ? '1 Video' : `${fixedCalc.affordableVideos} Videos`}:{' '}
                           <strong className="font-semibold text-[#202124]">
                             {formatEuroFromCents(fixedCalc.allocatedCreatorCents, { hideZeroDecimals: true })}
@@ -540,7 +522,7 @@ export default function QuickBriefCard() {
                               <strong className="font-semibold text-[#202124]">
                                 {formatEuroFromCents(fixedCalc.unallocatedRestCents)}
                               </strong>{' '}
-                              bleibt im Wallet.
+                              bleibt als Guthaben erhalten.
                             </>
                           )}
                         </>
