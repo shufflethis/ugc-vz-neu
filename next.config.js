@@ -272,6 +272,24 @@ const nextConfig = {
         headers: [{ key: 'Vary', value: 'Accept' }],
       },
       {
+        // Service Worker fuer die Creator App (/konto/app): immer frisch laden
+        source: '/konto/sw.js',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'no-cache, no-store, must-revalidate',
+          },
+          {
+            key: 'Service-Worker-Allowed',
+            value: '/konto/',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+        ],
+      },
+      {
         // Statische Assets (_next/static/*)
         source: '/_next/static/:path*',
         headers: [

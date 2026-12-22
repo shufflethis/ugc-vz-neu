@@ -256,6 +256,7 @@ export interface CreatorCampaignItem {
     likes: number;
     comments: number;
     shares: number;
+    reviewNote?: string;
     aiDisclosureStatus?: SubmissionAiDisclosureStatus;
     aiDisclosureNote?: string;
     createdAt: string;
@@ -1809,6 +1810,7 @@ export async function listCreatorCampaigns(
            'likes', s.likes,
            'comments', s.comments,
            'shares', s.shares,
+           'reviewNote', COALESCE(s.review_note, ''),
            ${includeAiDisclosure ? "'aiDisclosureStatus', s.ai_disclosure_status, 'aiDisclosureNote', s.ai_disclosure_note," : ''}
            'createdAt', s.created_at
          ) ORDER BY s.created_at DESC) AS items

@@ -33,6 +33,7 @@
     "test:lead-gate": "node --import tsx scripts/test-lead-gate.ts",
     "test:creator-registration": "node --import tsx scripts/test-creator-registration.ts",
     "test:creator-dashboard": "node --import tsx scripts/test-creator-dashboard.ts",
+    "test:playstore-app": "node --import tsx scripts/test-creator-app-playstore.ts",
     "test:collaborations": "node --import tsx scripts/test-collaborations.ts",
     "test:creator-export": "node --import tsx scripts/test-creator-export.ts",
     "test:private-creator-export": "node --import tsx scripts/test-private-creator-export.ts",

@@ -122,7 +122,7 @@ export const loadCreatorProfile = async (
         FROM creator_portfolio_items
         WHERE creator_id = p.id
       ) f ON true
-      WHERE p.id = $1
+      WHERE p.id = $1 AND p.status <> 'archived'
       LIMIT 1
     `,
       [creatorId],
@@ -167,7 +167,7 @@ export const loadCreatorProfile = async (
         FROM creator_portfolio_items
         WHERE creator_id = p.id
       ) f ON true
-      WHERE p.id = $1
+      WHERE p.id = $1 AND p.status <> 'archived'
       LIMIT 1
     `,
       [creatorId],

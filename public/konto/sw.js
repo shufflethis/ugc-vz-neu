@@ -1,0 +1,54 @@
+// Minimaler Service Worker fuer UGC VZ Creator (/konto/).
+// Speichert ausschliesslich die statische Offline-Seite und App-Icons.
+// Authentifizierte API- oder HTML-Antworten werden bewusst NIEMALS gecacht.
+const CACHE_NAME = 'ugcvz-creator-v1';
+const OFFLINE_URL = '/konto/offline';
+const STATIC_ASSETS = [
+  OFFLINE_URL,
+  '/web-app-manifest-192x192.png',
+  '/web-app-manifest-512x512.png',
+  '/web-app-manifest-maskable-192x192.png',
+  '/web-app-manifest-maskable-512x512.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request).catch(async () => {
+        const cached = await caches.match(OFFLINE_URL);
+        return cached || new Response('Offline — bitte Internetverbindung prüfen.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }),
+    );
+    return;
+  }
+
+  if (STATIC_ASSETS.includes(url.pathname)) {
+    event.respondWith(
+      caches.match(request).then((cached) => cached || fetch(request)),
+    );
+  }
+});

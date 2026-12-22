@@ -26,6 +26,7 @@ export const metadata: Metadata = {
   },
   description: "Creator-Kampagnen, die Marken nach geprüften Views bezahlen, mit fester Budget-Obergrenze. Kein Abo, 15 % Servicegebühr im Budget enthalten, 0 % für Creator.",
   applicationName: "UGC VZ",
+  manifest: "/site.webmanifest",
   category: "Marketing",
   keywords: "UGC VZ, Creator Kampagnen, Pay per View UGC, UGC Creator Deutschland, User Generated Content, Creator Plattform DACH, TikTok Kampagnen, Instagram Reels Creator",
   authors: [{ name: "UGC VZ, track by track GmbH" }],
@@ -97,7 +98,6 @@ export default function RootLayout({
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
         <meta name="apple-mobile-web-app-title" content="UGC VZ" />
         <meta name="theme-color" content="#06458F" />
-        <link rel="manifest" href="/site.webmanifest" />
       </head>
       <body className="flex flex-col min-h-screen bg-white text-[#202124] antialiased">
         <MotionProvider>

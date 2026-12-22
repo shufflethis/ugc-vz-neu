@@ -838,6 +838,26 @@ function CampaignCard({
                         {sub.aiDisclosureStatus === 'ai_assisted' && sub.aiDisclosureNote && (
                           <p className="mt-1 text-[11px] text-amber-900">KI-Hinweis: {sub.aiDisclosureNote}</p>
                         )}
+                        {sub.reviewNote && (
+                          <p
+                            className={`mt-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${
+                              sub.status === 'revision_requested'
+                                ? 'border-amber-200 bg-amber-50 text-amber-950'
+                                : sub.status === 'rejected'
+                                  ? 'border-red-200 bg-red-50 text-red-900'
+                                  : 'border-[#DCE2EA] bg-white text-[#202124]'
+                            }`}
+                          >
+                            <span className="font-semibold">
+                              {sub.status === 'revision_requested'
+                                ? 'Korrekturhinweis der Marke: '
+                                : sub.status === 'rejected'
+                                  ? 'Begründung der Marke: '
+                                  : 'Feedback der Marke: '}
+                            </span>
+                            {sub.reviewNote}
+                          </p>
+                        )}
                         <a
                           href={sub.contentUrl}
                           target="_blank"

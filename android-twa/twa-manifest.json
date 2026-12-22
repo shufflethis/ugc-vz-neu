@@ -1,0 +1,71 @@
+{
+  "packageId": "de.ugcvz.creator",
+  "host": "ugc-vz.de",
+  "name": "UGC VZ Creator",
+  "launcherName": "UGC VZ",
+  "display": "standalone",
+  "themeColor": "#06458F",
+  "themeColorDark": "#06458F",
+  "navigationColor": "#FFFFFF",
+  "navigationColorDark": "#0B1220",
+  "navigationDividerColor": "#DCE2EA",
+  "navigationDividerColorDark": "#1F2937",
+  "backgroundColor": "#FFFFFF",
+  "enableNotifications": false,
+  "startUrl": "/konto/app",
+  "iconUrl": "https://ugc-vz.de/web-app-manifest-512x512.png",
+  "maskableIconUrl": "https://ugc-vz.de/web-app-manifest-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "ugcvz-creator-upload"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Kampagnen",
+      "shortName": "Kampagnen",
+      "url": "https://ugc-vz.de/konto/app?tab=kampagnen",
+      "chosenIconUrl": "https://ugc-vz.de/web-app-manifest-192x192.png"
+    },
+    {
+      "name": "Auszahlung",
+      "shortName": "Auszahlung",
+      "url": "https://ugc-vz.de/konto/app?tab=auszahlung",
+      "chosenIconUrl": "https://ugc-vz.de/web-app-manifest-192x192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ugc-vz.de/konto/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": false
+    },
+    "playBilling": {
+      "enabled": false
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ugc-vz.de/konto/",
+  "minSdkVersion": 21,
+  "orientation": "portrait",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "shareTarget": {
+    "action": "https://ugc-vz.de/konto/app",
+    "method": "GET",
+    "params": {
+      "title": "shared_title",
+      "text": "shared_text",
+      "url": "shared_url"
+    }
+  }
+}

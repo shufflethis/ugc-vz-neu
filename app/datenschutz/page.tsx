@@ -318,7 +318,12 @@ export default function DatenschutzPage() {
                   <p className="text-ink-soft leading-relaxed">
                     Sie haben jederzeit das Recht auf unentgeltliche Auskunft über Ihre gespeicherten personenbezogenen Daten,
                     deren Herkunft und Empfänger sowie den Zweck der Datenverarbeitung. Außerdem haben Sie ein Recht auf
-                    Berichtigung oder Löschung dieser Daten.
+                    Berichtigung oder Löschung dieser Daten. Creator können ihr Konto zudem jederzeit selbstständig unter{' '}
+                    <a href="/konto/loeschen" className="text-[#06458F] underline underline-offset-2">
+                      ugc-vz.de/konto/loeschen
+                    </a>{' '}
+                    löschen (gesetzlich aufbewahrungspflichtige Abrechnungs- und Steuerbelege nach § 147 AO / § 257 HGB
+                    bleiben im Falle bestehender Auszahlungen oder Gutschriften anonymisiert archiviert).
                   </p>
                 </div>
 

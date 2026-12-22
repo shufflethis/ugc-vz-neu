@@ -48,3 +48,16 @@ TRASH-FILES.md
 
 # Aussortierte Dateien (siehe TRASH-FILES.md)
 TRASH/
+
+# Android TWA Build & Signing Keystore (niemals committen!)
+android-twa/android.keystore
+android-twa/*.apk
+android-twa/*.aab
+android-twa/*.idsig
+android-twa/app/
+android-twa/build/
+android-twa/.gradle/
+android-twa/gradle/
+android-twa/gradlew*
+android-twa/local.properties
+android-twa/assetlinks.json
