@@ -106,6 +106,9 @@ export default async function UGCCreatorJobsPage() {
               )}
             </div>
             <div className="mt-5 flex flex-wrap gap-3 text-xs font-semibold">
+              <Link href="/creator/tiktok-shop-moderator" className="text-[#C90522] underline hover:no-underline">
+                TikTok Shop Live-Moderator werden →
+              </Link>
               <Link href="/brands/ugc-vertrag-vorlage" className="text-geo-violet underline hover:no-underline">
                 Kostenlose Vertrags-Vorlage →
               </Link>

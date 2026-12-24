@@ -13,6 +13,7 @@ const staticPages = [
   '',
   '/brands',
   '/b2b',
+  '/tiktok-shop-moderatoren',
   '/preise',
   '/creator',
   '/en',
@@ -40,6 +41,7 @@ const staticPages = [
   '/privacy',
   '/creator/ugc-creator-werden',
   '/creator/ugc-creator-jobs',
+  '/creator/tiktok-shop-moderator',
   '/brands/ugc-creator-finden',
   '/brands/ugc-creator-preise',
   '/brands/ugc-kosten-rechner',
@@ -108,12 +110,16 @@ export async function GET() {
           ? '1.0'
           : pathname === '/brands' ||
               pathname === '/b2b' ||
+              pathname === '/tiktok-shop-moderatoren' ||
               pathname === '/preise' ||
               pathname === '/creator' ||
               pathname === '/en' ||
               pathname === '/zh'
             ? '0.9'
-            : pathname === '/wissen' || pathname.startsWith('/en/') || pathname.startsWith('/zh/')
+            : pathname === '/wissen' ||
+                pathname === '/creator/tiktok-shop-moderator' ||
+                pathname.startsWith('/en/') ||
+                pathname.startsWith('/zh/')
               ? '0.8'
               : '0.7',
     })),

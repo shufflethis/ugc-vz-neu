@@ -1,3 +1,25 @@
+export type TikTokShopSetup = 'remote' | 'studio' | 'both';
+
+export function normalizeTikTokShopSetup(raw: unknown): TikTokShopSetup | null {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim().toLowerCase();
+  if (v === 'remote' || v === 'studio' || v === 'both') return v;
+  return null;
+}
+
+export function formatTikTokShopSetupLabel(setup: TikTokShopSetup | string | null | undefined): string {
+  switch (setup) {
+    case 'remote':
+      return 'Remote (eigenes Setup)';
+    case 'studio':
+      return 'Vor Ort im Studio';
+    case 'both':
+      return 'Remote & vor Ort im Studio';
+    default:
+      return '';
+  }
+}
+
 /** Public fields only; private contacts never belong in search or profile UI. */
 export interface SearchCreator {
   id: string;
@@ -16,6 +38,10 @@ export interface SearchCreator {
   primaryCategory?: string | null;
   categories?: string[];
   verifiedSocial?: boolean;
+  isTiktokShopModerator?: boolean;
+  tiktokShopHourlyRateEur?: number | null;
+  tiktokShopCommissionOpen?: boolean;
+  tiktokShopSetup?: TikTokShopSetup | null;
   evidence?: import('./casting').CastingEvidence[];
   matchReason?: string;
 }
@@ -44,6 +70,13 @@ export interface PublicCreatorProfile {
   b2b_icp_audience?: string | null;
   linkedin_post_rate_eur?: number | null;
   linkedin_followers?: number | null;
+  is_tiktok_shop_moderator?: boolean;
+  tiktok_shop_hourly_rate_eur?: number | null;
+  tiktok_shop_commission_open?: boolean;
+  tiktok_shop_setup?: TikTokShopSetup | null;
+  tiktok_shop_languages?: string | null;
+  tiktok_shop_niches?: string | null;
+  tiktok_shop_showreel_url?: string | null;
   approved_summary?: string | null;
   categories?: string[];
   content_style?: {

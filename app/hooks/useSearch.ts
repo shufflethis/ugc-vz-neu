@@ -24,6 +24,7 @@ export interface StructuredSearchFilters {
   city?: string;
   format?: string;
   verifiedOnly?: boolean;
+  tiktokShopModeratorOnly?: boolean;
 }
 
 const SESSION_SEED_KEY = 'ugcvz_search_session_seed';
@@ -110,6 +111,7 @@ export const useSearch = (initialFilters: StructuredSearchFilters = {}) => {
           city: filters.city || undefined,
           format: filters.format || undefined,
           verifiedOnly: filters.verifiedOnly || undefined,
+          tiktokShopModeratorOnly: filters.tiktokShopModeratorOnly || undefined,
           sessionSeed,
           requestId,
           timestamp: new Date().toISOString(),

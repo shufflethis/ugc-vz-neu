@@ -420,6 +420,42 @@ export async function getCreator(publicId: string) {
     }
   }
 
+  let tiktokShopFields = {
+    is_tiktok_shop_moderator: false,
+    tiktok_shop_hourly_rate_eur: null as number | null,
+    tiktok_shop_commission_open: false,
+    tiktok_shop_setup: null as 'remote' | 'studio' | 'both' | null,
+    tiktok_shop_languages: null as string | null,
+    tiktok_shop_niches: null as string | null,
+    tiktok_shop_showreel_url: null as string | null,
+  };
+  if (row.id) {
+    try {
+      const tsmRows = (await sql.query(
+        `SELECT is_tiktok_shop_moderator, tiktok_shop_hourly_rate_eur, tiktok_shop_commission_open,
+                tiktok_shop_setup, tiktok_shop_languages, tiktok_shop_niches, tiktok_shop_showreel_url
+         FROM creator_profiles WHERE id = $1 LIMIT 1`,
+        [row.id],
+      )) as Array<any>;
+      if (tsmRows[0]) {
+        const rawSetup = String(tsmRows[0].tiktok_shop_setup || '').trim().toLowerCase();
+        tiktokShopFields = {
+          is_tiktok_shop_moderator: tsmRows[0].is_tiktok_shop_moderator === true,
+          tiktok_shop_hourly_rate_eur:
+            tsmRows[0].tiktok_shop_hourly_rate_eur != null ? Number(tsmRows[0].tiktok_shop_hourly_rate_eur) : null,
+          tiktok_shop_commission_open: tsmRows[0].tiktok_shop_commission_open === true,
+          tiktok_shop_setup:
+            rawSetup === 'remote' || rawSetup === 'studio' || rawSetup === 'both' ? rawSetup : null,
+          tiktok_shop_languages: tsmRows[0].tiktok_shop_languages || null,
+          tiktok_shop_niches: tsmRows[0].tiktok_shop_niches || null,
+          tiktok_shop_showreel_url: tsmRows[0].tiktok_shop_showreel_url || null,
+        };
+      }
+    } catch {
+      // Migration 036 optional
+    }
+  }
+
   const steckbriefGroups = deriveSteckbriefGroups({
     explicitGroups: Array.isArray(row.steckbrief_groups) ? row.steckbrief_groups.map(String) : [],
     categories,
@@ -455,6 +491,7 @@ export async function getCreator(publicId: string) {
     steckbrief_groups: steckbriefGroups,
     public_steckbrief_enabled: row.public_steckbrief_enabled === true,
     ...b2bFields,
+    ...tiktokShopFields,
     approved_summary: approvedSummary,
     categories,
     content_style: contentStyle,

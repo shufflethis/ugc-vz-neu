@@ -14,6 +14,7 @@ import { extractPdfSignals, isPdfBuffer } from '../app/lib/pdf-extract';
 import { autofillCreatorSteckbrief } from '../app/lib/creator-autofill';
 import { POST as postCreatorSteckbrief } from '../app/api/creator/steckbrief/route';
 import { POST as postCreatorAutofill } from '../app/api/creators/autofill/route';
+import { POST as postSearch } from '../app/api/search/route';
 
 function buildSyntheticPdf(textLines: string[], uriLinks: string[]): Buffer {
   const streamText = [
@@ -120,6 +121,8 @@ async function main() {
     for (const migration of [
       '001_creator_platform',
       '002_creator_registration',
+      '007_social_avatars',
+      '010_contact_reachable',
       '012_search_log',
       '017_brand_workspace',
       '018_campaign_tkp_platforms_and_oauth',
@@ -127,6 +130,7 @@ async function main() {
       '023_creator_taxonomy_and_consent',
       '028_creator_steckbrief',
       '029_b2b_linkedin_creators',
+      '036_tiktok_shop_moderators',
     ]) {
       const sqlText = await readFile(`db/migrations/${migration}.sql`, 'utf8');
       const cleaned = sqlText.replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', '');
@@ -135,7 +139,9 @@ async function main() {
 
     await db.exec(`
       INSERT INTO creator_profiles (id, public_id, display_name, legal_name, city, topics, preferred_content, rate_text, status)
-      VALUES (gen_random_uuid(), 'UGC-AAAA111122', 'Mina Creates', 'Mina Geheimname', 'Hamburg', 'Skincare, Beauty', 'TikTok, Unboxing', 'Ab 220 €', 'active');
+      VALUES
+        (gen_random_uuid(), 'UGC-AAAA111122', 'Mina Creates', 'Mina Geheimname', 'Hamburg', 'Skincare, Beauty', 'TikTok, Unboxing', 'Ab 220 €', 'active'),
+        (gen_random_uuid(), 'UGC-BBBB222233', 'Lukas Standard', 'Lukas Geheimname', 'Berlin', 'Skincare, Beauty', 'TikTok, Reels', 'Ab 200 €', 'active');
     `);
     const { rows: [creator] } = await db.query<{ id: string }>(
       "SELECT id FROM creator_profiles WHERE public_id = 'UGC-AAAA111122'",
@@ -172,8 +178,21 @@ async function main() {
     );
     assert.equal(unauthToggle.status, 401);
 
-    // Authenticated creator enables opt-in Steckbrief + motto + groups + B2B LinkedIn Creator fields
+    // Invalid TikTok Shop showreel URL must be rejected with HTTP 400
     const creatorCookie = `${CREATOR_SESSION_COOKIE}=${signSession(creator.id)}`;
+    const badShowreelRes = await postCreatorSteckbrief(
+      new NextRequest('https://ugc-vz.de/api/creator/steckbrief', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creatorCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          isTiktokShopModerator: true,
+          tiktokShopShowreelUrl: 'javascript:alert(1)',
+        }),
+      }),
+    );
+    assert.equal(badShowreelRes.status, 400, 'Unsafe javascript: showreel URL must be rejected');
+
+    // Authenticated creator enables opt-in Steckbrief + motto + groups + B2B + TikTok Shop Live-Moderator fields
     const enableRes = await postCreatorSteckbrief(
       new NextRequest('https://ugc-vz.de/api/creator/steckbrief', {
         method: 'POST',
@@ -187,6 +206,13 @@ async function main() {
           b2bIcpAudience: 'CMOs, Founder & B2B SaaS Teams in DACH',
           linkedinPostRateEur: 950,
           linkedinFollowers: 18500,
+          isTiktokShopModerator: true,
+          tiktokShopHourlyRateEur: 55,
+          tiktokShopCommissionOpen: true,
+          tiktokShopSetup: 'both',
+          tiktokShopLanguages: 'Deutsch, Englisch',
+          tiktokShopNiches: 'Beauty, Skincare, Gadgets',
+          tiktokShopShowreelUrl: 'https://www.tiktok.com/@minacreates/video/7400000000000000001',
         }),
       }),
     );
@@ -198,8 +224,18 @@ async function main() {
     assert.equal(enableJson.b2bRole, 'Head of Growth & SaaS-Beraterin');
     assert.equal(enableJson.linkedinPostRateEur, 950);
     assert.equal(enableJson.linkedinFollowers, 18500);
+    assert.equal(enableJson.isTiktokShopModerator, true);
+    assert.equal(enableJson.tiktokShopHourlyRateEur, 55);
+    assert.equal(enableJson.tiktokShopCommissionOpen, true);
+    assert.equal(enableJson.tiktokShopSetup, 'both');
+    assert.equal(enableJson.tiktokShopLanguages, 'Deutsch, Englisch');
+    assert.equal(enableJson.tiktokShopNiches, 'Beauty, Skincare, Gadgets');
+    assert.equal(
+      enableJson.tiktokShopShowreelUrl,
+      'https://www.tiktok.com/@minacreates/video/7400000000000000001',
+    );
 
-    // Now /c/[publicId] opt-in load succeeds including B2B fields!
+    // Now /c/[publicId] opt-in load succeeds including B2B & TikTok Shop Live-Moderator fields!
     const afterOptIn = await loadPublicSteckbrief('UGC-AAAA111122', { requirePublicOptIn: true });
     assert.ok(afterOptIn, 'Public Steckbrief must load after creator opts in');
     assert.equal(afterOptIn.steckbrief_motto, 'Ehrliche Skincare-Reviews ohne Filter');
@@ -209,7 +245,52 @@ async function main() {
     assert.equal(afterOptIn.b2b_icp_audience, 'CMOs, Founder & B2B SaaS Teams in DACH');
     assert.equal(afterOptIn.linkedin_post_rate_eur, 950);
     assert.equal(afterOptIn.linkedin_followers, 18500);
+    assert.equal(afterOptIn.is_tiktok_shop_moderator, true);
+    assert.equal(afterOptIn.tiktok_shop_hourly_rate_eur, 55);
+    assert.equal(afterOptIn.tiktok_shop_commission_open, true);
+    assert.equal(afterOptIn.tiktok_shop_setup, 'both');
+    assert.equal(afterOptIn.tiktok_shop_languages, 'Deutsch, Englisch');
+    assert.equal(afterOptIn.tiktok_shop_niches, 'Beauty, Skincare, Gadgets');
+    assert.equal(
+      afterOptIn.tiktok_shop_showreel_url,
+      'https://www.tiktok.com/@minacreates/video/7400000000000000001',
+    );
     assert.equal(JSON.stringify(afterOptIn).includes('mina.geheim@example.test'), false);
+
+    // Search API with tiktokShopModeratorOnly must return ONLY opted-in moderators
+    const searchRes = await postSearch(
+      new NextRequest('https://ugc-vz.de/api/search', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.77' },
+        body: JSON.stringify({
+          query: 'TikTok Shop Live-Moderator für Produkt-Livestreams in DACH',
+          platform: 'tiktok',
+          tiktokShopModeratorOnly: true,
+        }),
+      }),
+    );
+    assert.equal(searchRes.status, 200, 'TikTok Shop moderator search must return HTTP 200');
+    const searchJson = await searchRes.json();
+    assert.equal(searchJson.success, true);
+    assert.equal(searchJson.creators.length, 1, 'Only opted-in TikTok Shop moderators must be returned');
+    assert.equal(searchJson.creators[0].id, 'UGC-AAAA111122');
+    assert.equal(searchJson.creators[0].isTiktokShopModerator, true);
+    assert.equal(searchJson.creators[0].tiktokShopHourlyRateEur, 55);
+    assert.equal(searchJson.creators[0].tiktokShopCommissionOpen, true);
+    assert.equal(searchJson.creators[0].tiktokShopSetup, 'both');
+
+    // Filter-only call without free-text query also works for tiktokShopModeratorOnly
+    const filterOnlySearchRes = await postSearch(
+      new NextRequest('https://ugc-vz.de/api/search', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.78' },
+        body: JSON.stringify({ query: '', tiktokShopModeratorOnly: true }),
+      }),
+    );
+    assert.equal(filterOnlySearchRes.status, 200);
+    const filterOnlyJson = await filterOnlySearchRes.json();
+    assert.equal(filterOnlyJson.creators.length, 1);
+    assert.equal(filterOnlyJson.creators[0].id, 'UGC-AAAA111122');
 
     // Creator can disable opt-in again at any time
     const disableRes = await postCreatorSteckbrief(
@@ -223,7 +304,7 @@ async function main() {
     const afterDisable = await loadPublicSteckbrief('UGC-AAAA111122', { requirePublicOptIn: true });
     assert.equal(afterDisable, null, 'Public Steckbrief must disappear immediately when disabled');
 
-    console.log('OK: Step 2 Steckbrief (Migration 028, Opt-in /c/[id], PII-free loader, Motto/Groups API, PDF parser & Autofill guards)');
+    console.log('OK: Steckbrief + TikTok Shop Live-Moderator (Migration 028/029/036, Opt-in /c/[id], PII-free loader, Showreel validation, Search filter & Autofill guards)');
   } finally {
     await db.close();
   }

@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Hand,
   Play,
+  Radio,
   ShieldCheck,
   Video,
   X,
@@ -20,6 +21,7 @@ import {
   cleanSpecialTraitsField,
   dedupeSteckbriefGroups,
   fixCreatorTypos,
+  formatTikTokShopSetupLabel,
   humanizeCreatorText,
   normalizeCreatorDisplayName,
   normalizeCreatorPrice,
@@ -201,6 +203,7 @@ interface VzInfoRow {
   label: string;
   value: string;
   accent?: 'blue' | 'red' | 'pill';
+  href?: string;
 }
 
 function VzSubGroup({ title, rows }: { title: string; rows: VzInfoRow[] }) {
@@ -213,7 +216,17 @@ function VzSubGroup({ title, rows }: { title: string; rows: VzInfoRow[] }) {
           <div key={row.label} className="grid grid-cols-1 gap-0.5 sm:grid-cols-12 sm:gap-3">
             <dt className="text-xs text-[#5C6470] sm:col-span-4">{row.label}:</dt>
             <dd className="min-w-0 whitespace-pre-line break-words sm:col-span-8">
-              {row.accent === 'pill' ? (
+              {row.href ? (
+                <a
+                  href={row.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#06458F] hover:underline"
+                >
+                  <span>{row.value}</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              ) : row.accent === 'pill' ? (
                 <span className="inline-block rounded bg-[#EBF2FA] px-2 py-0.5 font-semibold text-[#06458F]">
                   {row.value}
                 </span>
@@ -299,12 +312,13 @@ export default function CreatorSteckbrief({
     ...(profile.experience_since
       ? [{ label: 'Aktiv seit', value: fixCreatorTypos(humanizeCreatorText(profile.experience_since)) }]
       : []),
-    ...(verifiedSocialCount > 0 || profile.is_b2b_creator
+    ...(verifiedSocialCount > 0 || profile.is_b2b_creator || profile.is_tiktok_shop_moderator
       ? [
           {
             label: 'Auszeichnung',
             value: [
               verifiedSocialCount > 0 ? `${verifiedSocialCount} Kanal verifiziert` : '',
+              profile.is_tiktok_shop_moderator ? 'TikTok Shop Live-Moderator' : '',
               profile.is_b2b_creator ? 'B2B LinkedIn Creator' : '',
             ]
               .filter(Boolean)
@@ -378,6 +392,36 @@ export default function CreatorSteckbrief({
       : []),
   ];
 
+  const safeShowreelUrl = profile.tiktok_shop_showreel_url
+    ? safePortfolioUrl(profile.tiktok_shop_showreel_url)
+    : null;
+  const setupLabel = formatTikTokShopSetupLabel(profile.tiktok_shop_setup);
+  const tiktokShopRows: VzInfoRow[] = profile.is_tiktok_shop_moderator
+    ? [
+        {
+          label: 'Stundensatz / Modell',
+          value: profile.tiktok_shop_hourly_rate_eur
+            ? `Ab ${profile.tiktok_shop_hourly_rate_eur.toLocaleString('de-DE')} € / Std.${profile.tiktok_shop_commission_open ? ' (auch Hybrid / GMV-Bonus)' : ''}`
+            : profile.tiktok_shop_commission_open
+              ? 'Auf Anfrage (auch Hybrid / GMV-Bonus)'
+              : 'Auf Anfrage',
+          accent: 'pill' as const,
+        },
+        ...(setupLabel
+          ? [{ label: 'Einsatzort & Setup', value: setupLabel, accent: 'blue' as const }]
+          : []),
+        ...(profile.tiktok_shop_niches
+          ? [{ label: 'Live-Branchen', value: humanizeCreatorText(profile.tiktok_shop_niches) }]
+          : []),
+        ...(profile.tiktok_shop_languages
+          ? [{ label: 'Sprachen', value: humanizeCreatorText(profile.tiktok_shop_languages) }]
+          : []),
+        ...(safeShowreelUrl
+          ? [{ label: 'Live-Showreel', value: 'Live-Demo ansehen', href: safeShowreelUrl }]
+          : []),
+      ]
+    : [];
+
   const handleCopyPublicLink = async () => {
     if (typeof window === 'undefined') return;
     const url = `${window.location.origin}/c/${encodeURIComponent(profile.public_id)}`;
@@ -397,9 +441,11 @@ export default function CreatorSteckbrief({
 
   const regionTag = displayCity !== 'DACH / Remote'
     ? displayCity
-    : profile.is_b2b_creator
-      ? 'B2B LinkedIn · DACH'
-      : 'DACH / Remote';
+    : profile.is_tiktok_shop_moderator
+      ? 'TikTok Shop Live · DACH'
+      : profile.is_b2b_creator
+        ? 'B2B LinkedIn · DACH'
+        : 'DACH / Remote';
 
   const hasVerifiedHighlights = verifiedSocialCount > 0 || (profile.completed_jobs_count ?? 0) > 0;
 
@@ -451,6 +497,12 @@ export default function CreatorSteckbrief({
             {formatVzPageTitle(displayName)}
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-white/90">
+            {profile.is_tiktok_shop_moderator && (
+              <span className="inline-flex items-center gap-1 rounded bg-[#D10523] px-2 py-0.5 text-[11px] font-bold text-white">
+                <Radio size={12} aria-hidden="true" />
+                TikTok Shop Live-Host
+              </span>
+            )}
             {profile.is_b2b_creator && (
               <span className="inline-flex items-center gap-1 rounded bg-white/15 px-2 py-0.5 text-[11px] font-bold text-white">
                 <NetworkLogo platform="linkedin" size={12} monochrome />
@@ -641,6 +693,9 @@ export default function CreatorSteckbrief({
               <VzSubGroup title="Profil" rows={profilRows} />
               <VzSubGroup title="Allgemeines" rows={allgemeinesRows} />
               <VzSubGroup title="Content & Setup" rows={contentRows} />
+              {tiktokShopRows.length > 0 && (
+                <VzSubGroup title="TikTok Shop Live-Moderation" rows={tiktokShopRows} />
+              )}
               {b2bRows.length > 0 && <VzSubGroup title="B2B & LinkedIn" rows={b2bRows} />}
             </div>
           </section>

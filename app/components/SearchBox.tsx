@@ -9,10 +9,12 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import NoResults from '../../components/NoResults';
 import CreatorSelectionPopup from './CreatorSelectionPopup';
 import CreatorProfileDialog from './CreatorProfileDialog';
+import { Radio } from 'lucide-react';
 import {
   cleanCreatorCity,
   extractCardTags,
   extractPlatformReaches,
+  formatTikTokShopSetupLabel,
   isConcreteMatchReason,
   normalizeCreatorDisplayName,
   normalizeCreatorPrice,
@@ -59,6 +61,8 @@ interface SearchBoxProps {
   initialQuery?: string;
   /** Optionale vorab ausgewaehlte Netzwerk-Filterung (z. B. 'linkedin' auf /b2b). */
   initialPlatform?: 'tiktok' | 'instagram' | 'youtube' | 'linkedin';
+  /** Optionale Vorauswahl fuer buchbare TikTok Shop Live-Moderatoren (z. B. auf /tiktok-shop-moderatoren). */
+  initialTikTokShopModeratorOnly?: boolean;
   showFeatured?: boolean;
   /** Blendet die 11 Nischen-Chips aus (z. B. Startseite, wo Branchen bereits einmalig stehen). */
   hideNicheChips?: boolean;
@@ -102,7 +106,7 @@ const understoodSummary = (analysis: SearchAnalysis | null): string => {
   ].filter(Boolean).join(' · ');
 };
 
-export default function SearchBox({ initialQuery = '', initialPlatform, showFeatured = false, hideNicheChips = false, demoMode = false, inviteMode }: SearchBoxProps) {
+export default function SearchBox({ initialQuery = '', initialPlatform, initialTikTokShopModeratorOnly = false, showFeatured = false, hideNicheChips = false, demoMode = false, inviteMode }: SearchBoxProps) {
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [featuredCreators, setFeaturedCreators] = useState<SearchCreator[]>([]);
   const [featuredLoading, setFeaturedLoading] = useState(showFeatured);
@@ -149,7 +153,10 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
     trackSearchOutreach,
     resetSearch,
     clearSelection
-  } = useSearch(initialPlatform ? { platform: initialPlatform } : {});
+  } = useSearch({
+    ...(initialPlatform ? { platform: initialPlatform } : {}),
+    ...(initialTikTokShopModeratorOnly ? { tiktokShopModeratorOnly: true } : {}),
+  });
 
   const updateFilter = (patch: Partial<StructuredSearchFilters>) => {
     const nextFilters = { ...activeFilters, ...patch };
@@ -659,6 +666,24 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
             </button>
           );
         })}
+        <button
+          type="button"
+          aria-pressed={Boolean(activeFilters.tiktokShopModeratorOnly)}
+          disabled={isLoading}
+          onClick={() =>
+            updateFilter({
+              tiktokShopModeratorOnly: !activeFilters.tiktokShopModeratorOnly,
+            })
+          }
+          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D10523] disabled:opacity-50 ${
+            activeFilters.tiktokShopModeratorOnly
+              ? 'border-[#D10523] bg-[#D10523] text-white shadow-[0_2px_8px_rgba(209,5,35,0.22)]'
+              : 'border-[#F2072A]/35 bg-[#FFF5F6] text-[#C90522] hover:border-[#D10523] hover:bg-[#FDECEF]'
+          }`}
+        >
+          <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>TikTok Shop Live-Host</span>
+        </button>
       </div>
 
       {/* Privacy / KI-Hinweis dezent unter der Eingabe */}
@@ -815,7 +840,7 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
                 Nur mit Nachweis
               </button>
 
-              {(activeFilters.category || activeFilters.platform || activeFilters.format || activeFilters.city || activeFilters.verifiedOnly) && (
+              {(activeFilters.category || activeFilters.platform || activeFilters.format || activeFilters.city || activeFilters.verifiedOnly || activeFilters.tiktokShopModeratorOnly) && (
                 <button
                   type="button"
                   onClick={() => performSearch(submittedQuery, removedFilters, {})}
@@ -872,6 +897,7 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
                 const normalizedPrice = normalizeCreatorPrice(creator.priceRange);
                 const showReason = isConcreteMatchReason(creator.matchReason);
                 const isSelected = selectedCreators.includes(creator.id);
+                const tiktokShopSetupLabel = formatTikTokShopSetupLabel(creator.tiktokShopSetup);
 
                 return (
                   <div
@@ -888,6 +914,25 @@ export default function SearchBox({ initialQuery = '', initialPlatform, showFeat
 
                     <div className="min-w-0 space-y-2.5 text-left">
                       <CastingEvidenceList evidence={creator.evidence} />
+
+                      {creator.isTiktokShopModerator && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#F2072A]/25 bg-[#FDECEF] px-2.5 py-0.5 text-[11px] font-bold text-[#C90522]">
+                            <Radio className="h-3 w-3" aria-hidden="true" />
+                            <span>TikTok Shop Live-Host</span>
+                          </span>
+                          {creator.tiktokShopHourlyRateEur && (
+                            <span className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#202124]">
+                              ab {creator.tiktokShopHourlyRateEur} €/Std.
+                            </span>
+                          )}
+                          {tiktokShopSetupLabel && (
+                            <span className="rounded-full border border-[#DCE2EA] bg-white px-2 py-0.5 text-[11px] font-medium text-[#5C6470]">
+                              {tiktokShopSetupLabel}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {cardTags.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">

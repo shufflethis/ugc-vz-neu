@@ -300,6 +300,50 @@ export async function loadPublicSteckbrief(
     // Migration 029 optional
   }
 
+  let tiktokShop: {
+    is_tiktok_shop_moderator: boolean;
+    tiktok_shop_hourly_rate_eur: number | null;
+    tiktok_shop_commission_open: boolean;
+    tiktok_shop_setup: import('@/app/lib/creator-public').TikTokShopSetup | null;
+    tiktok_shop_languages: string | null;
+    tiktok_shop_niches: string | null;
+    tiktok_shop_showreel_url: string | null;
+  } = {
+    is_tiktok_shop_moderator: false,
+    tiktok_shop_hourly_rate_eur: null,
+    tiktok_shop_commission_open: false,
+    tiktok_shop_setup: null,
+    tiktok_shop_languages: null,
+    tiktok_shop_niches: null,
+    tiktok_shop_showreel_url: null,
+  };
+  try {
+    const tsmRows = (await sql.query(
+      `SELECT is_tiktok_shop_moderator, tiktok_shop_hourly_rate_eur, tiktok_shop_commission_open,
+              tiktok_shop_setup, tiktok_shop_languages, tiktok_shop_niches, tiktok_shop_showreel_url
+       FROM creator_profiles
+       WHERE id = $1
+       LIMIT 1`,
+      [creatorId],
+    )) as unknown as Array<any>;
+    if (tsmRows[0]) {
+      const rawSetup = String(tsmRows[0].tiktok_shop_setup || '').trim().toLowerCase();
+      tiktokShop = {
+        is_tiktok_shop_moderator: tsmRows[0].is_tiktok_shop_moderator === true,
+        tiktok_shop_hourly_rate_eur:
+          tsmRows[0].tiktok_shop_hourly_rate_eur != null ? Number(tsmRows[0].tiktok_shop_hourly_rate_eur) : null,
+        tiktok_shop_commission_open: tsmRows[0].tiktok_shop_commission_open === true,
+        tiktok_shop_setup:
+          rawSetup === 'remote' || rawSetup === 'studio' || rawSetup === 'both' ? rawSetup : null,
+        tiktok_shop_languages: tsmRows[0].tiktok_shop_languages || null,
+        tiktok_shop_niches: tsmRows[0].tiktok_shop_niches || null,
+        tiktok_shop_showreel_url: tsmRows[0].tiktok_shop_showreel_url || null,
+      };
+    }
+  } catch {
+    // Migration 036 optional
+  }
+
   const socials = (typeof row.socials === 'string' ? JSON.parse(row.socials) : row.socials || []) as Array<{
     platform: string;
     url: string;
@@ -347,6 +391,7 @@ export async function loadPublicSteckbrief(
     b2b_icp_audience: b2b.b2b_icp_audience,
     linkedin_post_rate_eur: b2b.linkedin_post_rate_eur,
     linkedin_followers: b2b.linkedin_followers,
+    ...tiktokShop,
     approved_summary: approvedSummary,
     categories,
     content_style: contentStyle,

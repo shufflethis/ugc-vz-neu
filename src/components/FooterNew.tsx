@@ -10,6 +10,7 @@ const FOOTER_COLUMNS = [
     links: [
       { label: "So funktioniert's", href: '/#so-funktionierts' },
       { label: 'B2B LinkedIn Creator', href: '/b2b' },
+      { label: 'TikTok Shop Live-Hosts', href: '/tiktok-shop-moderatoren' },
       { label: 'Preise', href: '/preise' },
       { label: 'Kostenrechner', href: '/brands/ugc-kosten-rechner' },
       { label: 'Vertragsvorlage', href: '/brands/ugc-vertrag-vorlage' },
@@ -23,6 +24,7 @@ const FOOTER_COLUMNS = [
       { label: 'Kampagnen ansehen', href: '/creator' },
       { label: 'So verdienst du', href: '/creator#so-funktionierts' },
       { label: 'UGC Creator werden', href: '/creator/ugc-creator-werden' },
+      { label: 'TikTok Shop Moderator werden', href: '/creator/tiktok-shop-moderator' },
       { label: 'Login', href: '/konto' },
     ],
   },

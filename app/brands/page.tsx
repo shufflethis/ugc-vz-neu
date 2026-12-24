@@ -71,6 +71,7 @@ const EXTRA_ACCORDIONS = [
 
 const BRAND_RESOURCE_LINKS = [
   { href: '/b2b', label: 'B2B LinkedIn Creator' },
+  { href: '/tiktok-shop-moderatoren', label: 'TikTok Shop Live-Moderatoren' },
   { href: '/preise', label: 'Preise & Servicegebühr' },
   { href: '/brands/ugc-creator-finden', label: 'Creator-Verzeichnis' },
   { href: '/brands/ugc-kosten-rechner', label: 'UGC Kosten Rechner' },

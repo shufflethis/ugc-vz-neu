@@ -62,6 +62,19 @@ export default function SteckbriefSettingsCard({
   const [linkedinFollowers, setLinkedinFollowers] = useState(
     profile.linkedinFollowers != null ? String(profile.linkedinFollowers) : '',
   );
+  const [isTiktokShopModerator, setIsTiktokShopModerator] = useState(Boolean(profile.isTiktokShopModerator));
+  const [tiktokShopHourlyRateEur, setTiktokShopHourlyRateEur] = useState(
+    profile.tiktokShopHourlyRateEur != null ? String(profile.tiktokShopHourlyRateEur) : '',
+  );
+  const [tiktokShopCommissionOpen, setTiktokShopCommissionOpen] = useState(
+    Boolean(profile.tiktokShopCommissionOpen),
+  );
+  const [tiktokShopSetup, setTiktokShopSetup] = useState<'' | 'remote' | 'studio' | 'both'>(
+    profile.tiktokShopSetup || '',
+  );
+  const [tiktokShopLanguages, setTiktokShopLanguages] = useState(profile.tiktokShopLanguages || '');
+  const [tiktokShopNiches, setTiktokShopNiches] = useState(profile.tiktokShopNiches || '');
+  const [tiktokShopShowreelUrl, setTiktokShopShowreelUrl] = useState(profile.tiktokShopShowreelUrl || '');
   const [showPreview, setShowPreview] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -101,6 +114,13 @@ export default function SteckbriefSettingsCard({
           b2bIcpAudience,
           linkedinPostRateEur: linkedinPostRateEur.trim() ? Number(linkedinPostRateEur) : null,
           linkedinFollowers: linkedinFollowers.trim() ? Number(linkedinFollowers) : null,
+          isTiktokShopModerator,
+          tiktokShopHourlyRateEur: tiktokShopHourlyRateEur.trim() ? Number(tiktokShopHourlyRateEur) : null,
+          tiktokShopCommissionOpen,
+          tiktokShopSetup: tiktokShopSetup || null,
+          tiktokShopLanguages,
+          tiktokShopNiches,
+          tiktokShopShowreelUrl: tiktokShopShowreelUrl.trim(),
         }),
       });
       const data = await res.json();
@@ -110,6 +130,12 @@ export default function SteckbriefSettingsCard({
       setPublicEnabled(Boolean(data.publicSteckbriefEnabled));
       setMotto(String(data.steckbriefMotto || ''));
       setGroups(Array.isArray(data.steckbriefGroups) ? data.steckbriefGroups : []);
+      if (typeof data.isTiktokShopModerator === 'boolean') {
+        setIsTiktokShopModerator(data.isTiktokShopModerator);
+      }
+      if (typeof data.tiktokShopShowreelUrl === 'string') {
+        setTiktokShopShowreelUrl(data.tiktokShopShowreelUrl);
+      }
       setStatusMsg(data.message || 'Gespeichert.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Speichern fehlgeschlagen.');
@@ -244,6 +270,13 @@ export default function SteckbriefSettingsCard({
     b2b_icp_audience: b2bIcpAudience || null,
     linkedin_post_rate_eur: linkedinPostRateEur.trim() ? Number(linkedinPostRateEur) : null,
     linkedin_followers: linkedinFollowers.trim() ? Number(linkedinFollowers) : null,
+    is_tiktok_shop_moderator: isTiktokShopModerator,
+    tiktok_shop_hourly_rate_eur: tiktokShopHourlyRateEur.trim() ? Number(tiktokShopHourlyRateEur) : null,
+    tiktok_shop_commission_open: tiktokShopCommissionOpen,
+    tiktok_shop_setup: tiktokShopSetup || null,
+    tiktok_shop_languages: tiktokShopLanguages || null,
+    tiktok_shop_niches: tiktokShopNiches || null,
+    tiktok_shop_showreel_url: tiktokShopShowreelUrl.trim() || null,
     approved_summary: aiProfile?.status === 'approved' ? aiProfile.approvedSummary : null,
     avatar_url: `/api/avatar/${encodeURIComponent(profile.publicId)}`,
     portfolio: currentPortfolioLinks,
@@ -503,6 +536,116 @@ export default function SteckbriefSettingsCard({
         )}
       </div>
 
+      {/* TikTok Shop Live-Moderator / Live-Host Option */}
+      <div className="mt-4 rounded-2xl border border-[#F2072A]/25 bg-[#FFF5F6]/55 p-4 sm:p-5">
+        <label className="flex cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            checked={isTiktokShopModerator}
+            onChange={(e) => setIsTiktokShopModerator(e.target.checked)}
+            className="mt-1 h-4 w-4 accent-[#D10523]"
+          />
+          <span className="text-sm text-[#202124]">
+            <strong className="inline-flex flex-wrap items-center gap-2">
+              <span>Auch als TikTok Shop Live-Moderator / Live-Host buchbar sein</span>
+              <span className="rounded-full bg-[#D10523] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                Neu · Live-Shopping
+              </span>
+            </strong>
+            <span className="mt-0.5 block text-xs text-[#5C6470]">
+              Für bezahlte TikTok Shop Livestreams (Remote aus deinem Home-Studio oder vor Ort bei Marken &amp; Agenturen). 0 % Plattformgebühr – du legst Stundensatz und Provisions-Option selbst fest.
+            </span>
+          </span>
+        </label>
+
+        {isTiktokShopModerator && (
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="konto-tsm-rate" className="mb-1 block text-xs font-semibold text-[#202124]">
+                Stundensatz für Live-Moderation (€ / Std.)
+              </label>
+              <input
+                id="konto-tsm-rate"
+                type="number"
+                min={0}
+                max={5000}
+                value={tiktokShopHourlyRateEur}
+                onChange={(e) => setTiktokShopHourlyRateEur(e.target.value)}
+                placeholder="z. B. 45"
+                className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+              />
+            </div>
+            <div>
+              <label htmlFor="konto-tsm-setup" className="mb-1 block text-xs font-semibold text-[#202124]">
+                Einsatzort &amp; Setup
+              </label>
+              <select
+                id="konto-tsm-setup"
+                value={tiktokShopSetup}
+                onChange={(e) => setTiktokShopSetup(e.target.value as '' | 'remote' | 'studio' | 'both')}
+                className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+              >
+                <option value="">Bitte wählen (optional)</option>
+                <option value="remote">Remote (eigenes Setup / Home-Studio)</option>
+                <option value="studio">Vor Ort im Brand-/Agentur-Studio</option>
+                <option value="both">Remote &amp; vor Ort im Studio</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="konto-tsm-languages" className="mb-1 block text-xs font-semibold text-[#202124]">
+                Moderations-Sprachen
+              </label>
+              <input
+                id="konto-tsm-languages"
+                type="text"
+                maxLength={120}
+                value={tiktokShopLanguages}
+                onChange={(e) => setTiktokShopLanguages(e.target.value)}
+                placeholder="z. B. Deutsch (Muttersprache), Englisch"
+                className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+              />
+            </div>
+            <div>
+              <label htmlFor="konto-tsm-niches" className="mb-1 block text-xs font-semibold text-[#202124]">
+                Live-Shopping-Branchen &amp; Stärken
+              </label>
+              <input
+                id="konto-tsm-niches"
+                type="text"
+                maxLength={160}
+                value={tiktokShopNiches}
+                onChange={(e) => setTiktokShopNiches(e.target.value)}
+                placeholder="z. B. Beauty, Gadgets, Mode, Supplements"
+                className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="konto-tsm-showreel" className="mb-1 block text-xs font-semibold text-[#202124]">
+                Showreel / Live-Demo-Link (optional, 30–60 Sek. Produkt-Pitch)
+              </label>
+              <input
+                id="konto-tsm-showreel"
+                type="url"
+                maxLength={500}
+                value={tiktokShopShowreelUrl}
+                onChange={(e) => setTiktokShopShowreelUrl(e.target.value)}
+                placeholder="https://www.tiktok.com/@deinprofil/video/... oder Google Drive / YouTube"
+                className="min-h-[42px] w-full rounded-xl border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+              />
+            </div>
+            <label className="sm:col-span-2 flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#202124]">
+              <input
+                type="checkbox"
+                checked={tiktokShopCommissionOpen}
+                onChange={(e) => setTiktokShopCommissionOpen(e.target.checked)}
+                className="h-4 w-4 accent-[#D10523]"
+              />
+              <span>Auch offen für Hybrid-Vergütung (Stundensatz + Umsatzbeteiligung / GMV-Bonus)</span>
+            </label>
+          </div>
+        )}
+      </div>
+
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -511,7 +654,7 @@ export default function SteckbriefSettingsCard({
           className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#06458F] px-5 text-xs font-bold text-white hover:bg-[#053673] disabled:opacity-60"
         >
           <Check size={14} aria-hidden="true" />
-          <span>{saving ? 'Wird gespeichert …' : 'Steckbrief & B2B-Angaben speichern'}</span>
+          <span>{saving ? 'Wird gespeichert …' : 'Steckbrief & Buchungs-Optionen speichern'}</span>
         </button>
         {statusMsg && <span role="status" className="text-xs font-semibold text-emerald-700">{statusMsg}</span>}
       </div>

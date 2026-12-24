@@ -76,7 +76,11 @@ export const CREATOR_TAXONOMY: readonly CreatorCategoryDefinition[] = [
       'mode', 'fashion', 'schmuck', 'kleidung', 'outfit', 'outfits', 'streetwear',
       'sneaker', 'schuhe', 'accessoires', 'taschen', 'uhren', 'styling', 'apparel', 'unterwäsche', 'brillen',
     ],
-    compoundPrefixes: ['mode', 'fashion', 'schmuck', 'outfit', 'streetwear', 'sneaker', 'kleidung'],
+    compoundPrefixes: [
+      'modeblog', 'modemarke', 'modetrend', 'modestil', 'modeaccessoir',
+      'damenmode', 'herrenmode', 'kindermode', 'sommermode', 'wintermode', 'bademode', 'sportmode',
+      'fashion', 'schmuck', 'outfit', 'streetwear', 'sneaker', 'kleidung',
+    ],
   },
   {
     id: 'food_getraenke',

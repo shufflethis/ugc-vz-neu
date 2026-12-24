@@ -20,6 +20,7 @@ export const metadata: Metadata = {
 const CORE_BRAND_LINKS = [
   { href: '/brands', label: 'UGC VZ für Marken' },
   { href: '/b2b', label: 'B2B LinkedIn Creator' },
+  { href: '/tiktok-shop-moderatoren', label: 'TikTok Shop Live-Moderatoren' },
   { href: '/preise', label: 'Preise & Konditionen' },
   { href: '/brands/ugc-creator-finden', label: 'Creator-Verzeichnis durchsuchen' },
   { href: '/brands/ugc-kosten-rechner', label: 'UGC Kosten Rechner' },
@@ -36,6 +37,7 @@ const CORE_CREATOR_LINKS = [
   { href: '/creator', label: 'Für Creator & Kampagnen' },
   { href: '/creator/ugc-creator-werden', label: 'UGC Creator werden' },
   { href: '/creator/ugc-creator-jobs', label: 'UGC Creator Jobs & Aufträge' },
+  { href: '/creator/tiktok-shop-moderator', label: 'TikTok Shop Moderator werden' },
   { href: '/konto', label: 'Creator-Login' },
 ];
 

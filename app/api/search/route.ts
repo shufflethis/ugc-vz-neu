@@ -61,6 +61,11 @@ import {
   getCategoryLabel,
   type CreatorCategoryId,
 } from '@/app/lib/creator-taxonomy';
+import {
+  formatTikTokShopSetupLabel,
+  normalizeTikTokShopSetup,
+  type TikTokShopSetup,
+} from '@/app/lib/creator-public';
 import { diversifyAndRotateCandidates } from '@/app/lib/search-diversify';
 
 type ProcessedCreator = {
@@ -80,6 +85,10 @@ type ProcessedCreator = {
   categoryIds: CreatorCategoryId[];
   categories: string[];
   verifiedSocial: boolean;
+  isTiktokShopModerator?: boolean;
+  tiktokShopHourlyRateEur?: number | null;
+  tiktokShopCommissionOpen?: boolean;
+  tiktokShopSetup?: TikTokShopSetup | null;
   gender: string | undefined;
   score: number;
   relevanceScore: number;
@@ -99,6 +108,10 @@ type CachedSearchPool = {
       specialistBonus: number;
       isGeneralist: boolean;
       detectedStyles: string[];
+      isTiktokShopModerator: boolean;
+      tiktokShopHourlyRateEur: number | null;
+      tiktokShopCommissionOpen: boolean;
+      tiktokShopSetup: TikTokShopSetup | null;
     }
   >;
   embeddings: Map<string, number[]>;
@@ -186,7 +199,7 @@ function consumeSearchRateLimit(ip: string): { allowed: boolean; retryAfter: num
 
 const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSearchPool> => {
   const sql = getDatabase();
-  const [rows, indexedData, taxonomyRows, b2bRows] = await Promise.all([
+  const [rows, indexedData, taxonomyRows, b2bRows, tsmRows] = await Promise.all([
     sql.query(`
       SELECT
         public_id, display_name, stage_name, birth_year, gender, city, height_cm,
@@ -214,6 +227,15 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
          WHERE status = 'active' AND (is_b2b_creator = true OR b2b_role IS NOT NULL OR b2b_icp_audience IS NOT NULL)`,
       )
       .catch(() => [] as any[]),
+    sql
+      .query(
+        `SELECT public_id, is_tiktok_shop_moderator, tiktok_shop_hourly_rate_eur,
+                tiktok_shop_commission_open, tiktok_shop_setup,
+                tiktok_shop_languages, tiktok_shop_niches
+         FROM creator_profiles
+         WHERE status = 'active' AND is_tiktok_shop_moderator = true`,
+      )
+      .catch(() => [] as any[]),
   ]);
   const taxonomyByPublicId = new Map<string, { primary: string | null; secondary: string[] }>();
   for (const t of taxonomyRows as any[]) {
@@ -232,6 +254,27 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
       role: String(b.b2b_role || '').trim(),
       icp: String(b.b2b_icp_audience || '').trim(),
       postRateEur: b.linkedin_post_rate_eur ? Number(b.linkedin_post_rate_eur) : null,
+    });
+  }
+  const tsmByPublicId = new Map<
+    string,
+    {
+      isModerator: boolean;
+      hourlyRateEur: number | null;
+      commissionOpen: boolean;
+      setup: TikTokShopSetup | null;
+      languages: string;
+      niches: string;
+    }
+  >();
+  for (const m of tsmRows as any[]) {
+    tsmByPublicId.set(String(m.public_id), {
+      isModerator: m.is_tiktok_shop_moderator === true,
+      hourlyRateEur: m.tiktok_shop_hourly_rate_eur ? Number(m.tiktok_shop_hourly_rate_eur) : null,
+      commissionOpen: m.tiktok_shop_commission_open === true,
+      setup: normalizeTikTokShopSetup(m.tiktok_shop_setup),
+      languages: String(m.tiktok_shop_languages || '').trim(),
+      niches: String(m.tiktok_shop_niches || '').trim(),
     });
   }
   const currentYear = new Date().getFullYear();
@@ -298,6 +341,7 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
     // Topic-focused text intentionally excludes display_name and rate_text so creator names
     // (e.g. "Carina") or price descriptions ("Preise auf Anfrage") never cause false topic hits.
     const b2bMeta = b2bByPublicId.get(id);
+    const tsmMeta = tsmByPublicId.get(id);
     const topicSearchText = [
       topicsText,
       formatsText,
@@ -310,6 +354,12 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
       b2bMeta?.isB2b ? 'b2b linkedin creator' : '',
       b2bMeta?.role || '',
       b2bMeta?.icp || '',
+      tsmMeta?.isModerator
+        ? 'tiktok shop live moderator host live shopping livestream moderation'
+        : '',
+      tsmMeta?.niches || '',
+      tsmMeta?.languages || '',
+      tsmMeta?.setup ? formatTikTokShopSetupLabel(tsmMeta.setup) || '' : '',
       aiProfile?.summary || '',
       aiProfile?.niches?.join(' ') || '',
       aiProfile?.visualSignalsText || '',
@@ -354,7 +404,7 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
       socialLinks,
       networksList,
       platforms: {
-        tiktok: socialLower.includes('tiktok'),
+        tiktok: socialLower.includes('tiktok') || Boolean(tsmMeta?.isModerator),
         instagram: socialLower.includes('instagram'),
         youtube: socialLower.includes('youtube') || socialLower.includes('youtu.be'),
         linkedin: socialLower.includes('linkedin') || Boolean(b2bMeta?.isB2b),
@@ -395,6 +445,10 @@ const fetchNeonCreatorPool = async (withWorkSamples = false): Promise<CachedSear
       specialistBonus: classified.specialistBonus,
       isGeneralist: classified.isGeneralist,
       detectedStyles,
+      isTiktokShopModerator: Boolean(tsmMeta?.isModerator),
+      tiktokShopHourlyRateEur: tsmMeta?.hourlyRateEur ?? null,
+      tiktokShopCommissionOpen: Boolean(tsmMeta?.commissionOpen),
+      tiktokShopSetup: tsmMeta?.setup ?? null,
     };
   });
 
@@ -448,10 +502,11 @@ export async function POST(req: Request) {
         }, { status: 413 });
       }
       reqBody = JSON.parse(rawText);
-      if (!reqBody || typeof reqBody.query !== 'string' || !reqBody.query.trim()) {
+      const rawQuery = typeof reqBody?.query === 'string' ? reqBody.query.trim() : '';
+      if (!reqBody || (!rawQuery && reqBody.tiktokShopModeratorOnly !== true)) {
         throw new Error('Invalid query parameter');
       }
-      query = reqBody.query.trim().slice(0, MAX_QUERY_CHARS);
+      query = (rawQuery || 'TikTok Shop Live-Moderator').slice(0, MAX_QUERY_CHARS);
     } catch (parseError) {
       return NextResponse.json({
         success: false,
@@ -592,6 +647,10 @@ export async function POST(req: Request) {
     const platformFilter = typeof reqBody.platform === 'string' ? reqBody.platform.trim().toLowerCase() : '';
     const formatFilter = typeof reqBody.format === 'string' ? reqBody.format.trim().toLowerCase() : '';
     const verifiedOnly = reqBody.verifiedOnly === true;
+    const tiktokShopModeratorOnly = reqBody.tiktokShopModeratorOnly === true;
+    const isTikTokShopQuery =
+      tiktokShopModeratorOnly ||
+      /\b(tiktok\s*shop|live[-\s]?shopping|live[-\s]?host|live[-\s]?moderator|livestream[-\s]?moderator|shop[-\s]?moderator)\b/i.test(query);
     const minReachFilter = typeof reqBody.minReach === 'number' && Number.isFinite(reqBody.minReach) ? reqBody.minReach : null;
     const maxReachFilter = typeof reqBody.maxReach === 'number' && Number.isFinite(reqBody.maxReach) ? reqBody.maxReach : null;
     const sessionSeed =
@@ -603,6 +662,10 @@ export async function POST(req: Request) {
 
     for (const profile of searchRecords) {
       try {
+        if (tiktokShopModeratorOnly && !profile.isTiktokShopModerator) {
+          droppedRelevanceFilter += 1;
+          continue;
+        }
         const exact = matchCasting(profile, effectiveCastingFilters);
         const related = exact ? null : relatedCasting(profile, effectiveCastingFilters);
         const evidence = exact || related?.evidence;
@@ -695,7 +758,8 @@ export async function POST(req: Request) {
       }
 
       const categoryPromoted = hasPrimaryCategoryMatch || hasSecondaryCategoryMatch;
-      const keep = !entry.evaluation.hardExcluded || hybrid.hybridPromoted || categoryPromoted;
+      const moderatorPromoted = Boolean(tiktokShopModeratorOnly && profile.isTiktokShopModerator);
+      const keep = !entry.evaluation.hardExcluded || hybrid.hybridPromoted || categoryPromoted || moderatorPromoted;
       if (!keep) {
         droppedRelevanceFilter += 1;
         continue;
@@ -706,10 +770,12 @@ export async function POST(req: Request) {
         : hasSecondaryCategoryMatch
           ? 24 + Math.max(0, profile.specialistBonus)
           : 0;
+      const moderatorBoost = isTikTokShopQuery && profile.isTiktokShopModerator ? 80 : 0;
 
       const prelimScore =
         entry.evaluation.totalScore +
         categoryBoost +
+        moderatorBoost +
         Math.round(hybrid.rrfScore * 3_500) +
         (hybrid.vectorSimilarity > 0 ? Math.round(hybrid.vectorSimilarity * 120) : 0);
 
@@ -718,7 +784,7 @@ export async function POST(req: Request) {
         ftsRank: hybrid.ftsRank,
         vectorSimilarity: hybrid.vectorSimilarity,
         rrfScore: hybrid.rrfScore,
-        hybridPromoted: hybrid.hybridPromoted || categoryPromoted,
+        hybridPromoted: hybrid.hybridPromoted || categoryPromoted || moderatorPromoted,
         prelimScore,
       });
     }
@@ -738,6 +804,7 @@ export async function POST(req: Request) {
           : undefined;
 
     const agentFiltered = candidatesForRanking.filter(({ profile }) => {
+      if (tiktokShopModeratorOnly && !profile.isTiktokShopModerator) return false;
       if (explicitCategory && !profile.categoryIds.includes(explicitCategory)) return false;
       if (platformFilter) {
         const pMap = profile.platforms as Record<string, boolean>;
@@ -767,7 +834,7 @@ export async function POST(req: Request) {
 
     // Stage C: Grounded LLM Reranking on Top N candidates (only for thematic searches, with strict timeout & fallback)
     let rerankVerdicts: Map<string, { fit: 'exact' | 'related' | 'reject'; score: number; reason: string }> | null = null;
-    if (hasThematicQuery && !hasNonGenderCasting && agentFiltered.length > 0 && Date.now() - startedAt < TIMEOUT_MS - 6_000) {
+    if (hasThematicQuery && !hasNonGenderCasting && !tiktokShopModeratorOnly && agentFiltered.length > 0 && Date.now() - startedAt < TIMEOUT_MS - 6_000) {
       const topCandidates = agentFiltered.slice(0, MAX_RERANK_CANDIDATES);
       rerankVerdicts = await rerankCandidatesWithLLM({
         query,
@@ -784,6 +851,12 @@ export async function POST(req: Request) {
     ): string | undefined => {
       if (fallbackReason && isConcreteMatchReason(fallbackReason)) return fallbackReason;
       const parts: string[] = [];
+      if (profile.isTiktokShopModerator && isTikTokShopQuery) {
+        const setupText = formatTikTokShopSetupLabel(profile.tiktokShopSetup);
+        const rateText = profile.tiktokShopHourlyRateEur ? `ab ${profile.tiktokShopHourlyRateEur} €/Std.` : '';
+        const details = [rateText, setupText].filter(Boolean).join(' · ');
+        parts.push(details ? `TikTok Shop Live-Moderator (${details})` : 'TikTok Shop Live-Moderator');
+      }
       if (primaryQueryCategory && profile.primaryCategory === primaryQueryCategory) {
         parts.push(`${getCategoryLabel(primaryQueryCategory)} als Hauptthema`);
       } else if (profile.primaryCategory && (!primaryQueryCategory || profile.categoryIds.includes(primaryQueryCategory))) {
@@ -815,6 +888,14 @@ export async function POST(req: Request) {
       const verdict = rerankVerdicts?.get(profile.id);
       const hasPrimaryCat = Boolean(primaryQueryCategory && profile.primaryCategory === primaryQueryCategory);
       const hasSecondaryCat = Boolean(primaryQueryCategory && !hasPrimaryCat && profile.categoryIds.includes(primaryQueryCategory));
+      const tiktokShopFields = profile.isTiktokShopModerator
+        ? {
+            isTiktokShopModerator: true,
+            ...(profile.tiktokShopHourlyRateEur ? { tiktokShopHourlyRateEur: profile.tiktokShopHourlyRateEur } : {}),
+            ...(profile.tiktokShopCommissionOpen ? { tiktokShopCommissionOpen: true } : {}),
+            ...(profile.tiktokShopSetup ? { tiktokShopSetup: profile.tiktokShopSetup } : {}),
+          }
+        : {};
 
       if (verdict) {
         if (verdict.fit === 'reject') {
@@ -830,7 +911,8 @@ export async function POST(req: Request) {
         const score =
           verdict.score * 10 +
           Math.round(evaluation.qualityScore) +
-          (hasPrimaryCat ? 35 + profile.specialistBonus : hasSecondaryCat ? 15 : 0);
+          (hasPrimaryCat ? 35 + profile.specialistBonus : hasSecondaryCat ? 15 : 0) +
+          (isTikTokShopQuery && profile.isTiktokShopModerator ? 40 : 0);
         const explain = buildExplainReason(
           profile,
           verdict.reason || (isAlternative ? evaluation.relatedReason : evaluation.matchReason),
@@ -853,6 +935,7 @@ export async function POST(req: Request) {
           categories: profile.categoryLabels,
           verifiedSocial: profile.verificationLevel >= 1,
           gender: profile.gender,
+          ...tiktokShopFields,
           ...(evidence.length ? { evidence } : {}),
           ...(explain ? { matchReason: explain } : {}),
           relatedPriority,
@@ -877,7 +960,8 @@ export async function POST(req: Request) {
           evaluation.hasThematicMatch ||
           strongSemanticExact ||
           hasPrimaryCat ||
-          (hasSecondaryCat && !profile.isGeneralist));
+          (hasSecondaryCat && !profile.isGeneralist) ||
+          (tiktokShopModeratorOnly && profile.isTiktokShopModerator));
 
       if (rerankVerdicts && !isPrimaryMatch) {
         continue;
@@ -913,6 +997,7 @@ export async function POST(req: Request) {
         categories: profile.categoryLabels,
         verifiedSocial: profile.verificationLevel >= 1,
         gender: profile.gender,
+        ...tiktokShopFields,
         ...(evidence.length ? { evidence } : {}),
         ...(explain ? { matchReason: explain } : {}),
         relatedPriority,

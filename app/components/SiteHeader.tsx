@@ -18,6 +18,7 @@ import {
 const NAV_ITEMS = [
   { href: '/brands', label: 'Für Marken' },
   { href: '/b2b', label: 'B2B' },
+  { href: '/tiktok-shop-moderatoren', label: 'Live-Hosts' },
   { href: '/brands/ugc-creator-finden', label: 'Creator finden' },
   { href: '/creator', label: 'Für Creator' },
   { href: '/preise', label: 'Preise' },
