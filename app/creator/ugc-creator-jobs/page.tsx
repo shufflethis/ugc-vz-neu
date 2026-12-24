@@ -14,7 +14,32 @@ export const metadata: Metadata = pageMetadata({
   description: `UGC Creator Jobs finden ohne Plattform-Provision: Wie Marken im DACH-Raum Creator auswählen, welche Profilangaben Anfragen bringen und wie du dich kostenlos bei UGC VZ einträgst.`,
 });
 
+const WEGE = [
+  {
+    title: '1. Auf Kampagnen bewerben',
+    copy: 'Im Creator-Konto siehst du offene View-Kampagnen mit Preis pro 1.000 geprüfte Views, Checkliste und Budget. Du postest auf deinem eigenen Kanal und reichst den Link ein.',
+  },
+  {
+    title: '2. Von Marken gefunden werden',
+    copy: 'Marken durchsuchen das Verzeichnis und fragen passende Profile direkt für Einzelvideos an. Dafür musst du nichts auf deinem eigenen Kanal posten.',
+  },
+  {
+    title: '3. Selbst pitchen',
+    copy: 'Schreib Marken an, deren Produkte du ohnehin nutzt. Schick zwei passende Arbeitsproben, eine konkrete Videoidee und deinen Preis inklusive Nutzungsrechten mit.',
+  },
+];
+
 const faqs = [
+  {
+    question: 'Was macht ein UGC Creator?',
+    answer:
+      'Ein UGC Creator dreht im Auftrag von Marken Videos, die wie Inhalte echter Nutzer wirken, zum Beispiel Produkttests, Testimonials oder Anleitungen. Die Marke nutzt sie für Anzeigen, Social Media oder Produktseiten. Bei Einzelvideos zahlt sie für Produktion und Nutzungsrechte, nicht für Reichweite.',
+  },
+  {
+    question: 'Kann ich UGC Aufträge ohne viele Follower bekommen?',
+    answer:
+      'Ja. Bei Einzelvideos zum Festpreis zählen Arbeitsproben und Videoqualität, nicht die Followerzahl. Bei View-Kampagnen postest du auf deinem eigenen Kanal und wirst nach geprüften Views bezahlt.',
+  },
   {
     question: 'Wie kommen UGC Creator Jobs über UGC VZ zustande?',
     answer:
@@ -77,6 +102,28 @@ export default async function UGCCreatorJobsPage() {
               Bestehendes Profil aktualisieren
             </Link>
           </div>
+        </section>
+
+        <section className="mb-12">
+          <h2 className="text-2xl sm:text-3xl font-bold text-ink mb-4">UGC Aufträge finden: drei Wege für Creator</h2>
+          <p className="max-w-3xl leading-relaxed text-ink-soft mb-6">
+            UGC Aufträge findest du über offene Kampagnen, über Anfragen von Marken an dein Profil und über eigene Pitches. Nutze am besten alle drei Wege parallel, denn kein einzelner Kanal bringt verlässlich jede Woche neue Jobs.
+          </p>
+          <div className="grid gap-5 md:grid-cols-3">
+            {WEGE.map((weg) => (
+              <div key={weg.title} className="surface-card rounded-2xl p-6">
+                <h3 className="font-bold text-geo-violet mb-2.5">{weg.title}</h3>
+                <p className="text-sm leading-6 text-ink-soft">{weg.copy}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-5 text-sm leading-6 text-ink-soft">
+            Noch ganz am Anfang? Der Leitfaden{' '}
+            <Link href="/creator/ugc-creator-werden" className="font-semibold text-geo-violet underline hover:no-underline">
+              UGC Creator werden
+            </Link>{' '}
+            erklärt die ersten Schritte.
+          </p>
         </section>
 
         <section className="mb-12 grid gap-6 md:grid-cols-2">
