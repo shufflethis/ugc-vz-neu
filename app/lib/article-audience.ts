@@ -95,10 +95,10 @@ const BRAND_CTA: AudienceCta = {
   header: { href: '/brands', label: 'Creator suchen' },
   footer: {
     heading: 'Passende Creator für deine Kampagne finden',
-    text: 'Beschreibe deine Kampagne und erhalte Profile aus dem Verzeichnis. Kostenlos, mit direkten Kontaktdaten der Creator, die du auswählst.',
-    primary: { href: '/brands', label: 'Creator kostenlos suchen' },
+    text: 'Beschreibe deine Kampagne, prüfe echte DACH-Profile mit Portfolio und starte ohne Abo mit fester Budget-Obergrenze (15 % Servicegebühr im Budget enthalten).',
+    primary: { href: '/brands', label: 'Creator im Verzeichnis finden' },
     secondary:
-      'Wenn ihr Auswahl, Briefing und Abwicklung abgeben wollt, geht das optional als Agenturleistung. Voraussetzung ist es nicht.',
+      'Wenn ihr Auswahl, Briefing und Abwicklung abgeben wollt, geht das optional als Agenturleistung über famefact in Berlin.',
   },
 };
 
@@ -106,8 +106,8 @@ const BOTH_CTA: AudienceCta = {
   header: { href: '/brands', label: 'Creator suchen' },
   footer: {
     heading: 'Für Marken und für Creator',
-    text: 'Marken beschreiben ihre Kampagne und erhalten passende Profile. Creator legen ein kostenloses Profil an und werden gefunden. Beides ohne Gebühr.',
-    primary: { href: '/brands', label: 'Creator kostenlos suchen' },
+    text: 'Marken starten ohne Abo mit fester Budget-Obergrenze oder Direktkontakt. Creator legen ein kostenloses Profil an und zahlen 0 % Plattformgebühr.',
+    primary: { href: '/brands', label: 'Creator im Verzeichnis finden' },
     secondary: 'Du bist selbst Creator? Leg dein kostenloses Profil unter /creator an.',
   },
 };

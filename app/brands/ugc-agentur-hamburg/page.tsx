@@ -32,6 +32,13 @@ export default function UGCAgenturHamburgPage() {
             <p className="text-ink-soft">Oft zählt nicht der Wohnort, sondern Sprache, Stil, Produktfit und ob Creator das Format glaubwürdig umsetzen können.</p>
           </div>
         </section>
+        <p className="mt-8 text-sm text-ink-soft flex flex-wrap gap-x-4 gap-y-2">
+          <Link href="/brands/ugc-creator-finden" className="font-semibold text-geo-violet underline hover:no-underline">Creator im Verzeichnis finden</Link>
+          <Link href="/preise" className="font-semibold text-geo-violet underline hover:no-underline">Preise &amp; Konditionen</Link>
+          <Link href="/b2b" className="font-semibold text-geo-violet underline hover:no-underline">B2B LinkedIn Creator</Link>
+          <Link href="/brands/ugc-kosten-rechner" className="font-semibold text-geo-violet underline hover:no-underline">UGC Kosten Rechner</Link>
+          <Link href="/brands/ugc-vertrag-vorlage" className="font-semibold text-geo-violet underline hover:no-underline">Vertragsvorlage</Link>
+        </p>
       </div>
     </div>
   );

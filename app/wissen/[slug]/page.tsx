@@ -6,6 +6,7 @@ import ContactButton from '../../components/ContactButton';
 import ArticleAction from '../../components/ArticleAction';
 import { getArticleQuickStart } from '../../lib/article-quick-start';
 import { getArticleAudience, getAudienceCta } from '../../lib/article-audience';
+import { injectTieredInternalLinks } from '../../lib/internal-link-pyramid';
 import JsonLdScript from './JsonLdScript';
 import BreadcrumbSchema from '../../components/BreadcrumbSchema';
 import {
@@ -112,6 +113,14 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
     })),
   } : null;
   const relatedPosts = getRelatedPosts(post.slug);
+  const { plan: linkPlan, result: enrichedContent } = injectTieredInternalLinks({
+    slug: post.slug,
+    title: post.title,
+    excerpt: post.excerpt,
+    contentHtml: post.contentHtml,
+    relatedPosts,
+  });
+  const upwardHubs = [linkPlan.primaryTier1, ...linkPlan.tier2Hubs];
 
   return (
     <div className="min-h-screen text-ink">
@@ -165,9 +174,47 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
               </div>
             )}
           </header>
-          <div className="prose prose-lg max-w-none" dangerouslySetInnerHTML={{ __html: post.contentHtml }} />
+          <div className="prose prose-lg max-w-none" dangerouslySetInnerHTML={{ __html: enrichedContent.html }} />
         </article>
       </div>
+
+      {/* Tier 3 -> Tier 2 & Tier 1 Cluster-Hubs */}
+      <section className="px-4 sm:px-8 md:px-16 lg:px-24 pb-16 bg-white" aria-labelledby="article-upward-hubs">
+        <div className="max-w-4xl mx-auto">
+          <h2 id="article-upward-hubs" className="text-2xl font-bold mb-6 text-[#202124]">
+            Passende Bereiche &amp; Tools auf UGC VZ
+          </h2>
+          <div className="grid md:grid-cols-3 gap-5">
+            {upwardHubs.map((hub) => (
+              <Link
+                key={hub.href}
+                href={hub.href}
+                data-link-tier={hub.tier}
+                className={`surface-card rounded-xl p-5 flex flex-col justify-between transition-colors ${
+                  hub.tier === 1
+                    ? 'border-[#06458F]/35 bg-[#F5F8FC] hover:border-[#06458F]'
+                    : 'hover:border-[#06458F]'
+                }`}
+              >
+                <div>
+                  <span
+                    className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      hub.tier === 1
+                        ? 'bg-[#06458F] text-white'
+                        : 'bg-[#EBF2FA] text-[#06458F]'
+                    }`}
+                  >
+                    {hub.label}
+                  </span>
+                  <h3 className="mt-3 text-base font-bold text-[#202124] leading-snug">{hub.title}</h3>
+                  <p className="mt-2 text-xs leading-5 text-ink-soft">{hub.description}</p>
+                </div>
+                <span className="mt-4 text-xs font-bold text-[#06458F]">Jetzt ansehen →</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
 
       {relatedPosts.length > 0 && (
         <section className="px-4 sm:px-8 md:px-16 lg:px-24 pb-16 bg-white">
@@ -178,6 +225,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
                 <Link
                   key={related.slug}
                   href={`/wissen/${related.slug}`}
+                  data-link-tier={3}
                   className="surface-card rounded-lg p-6 hover:border-geo-violet transition-colors"
                 >
                   <h3 className="text-lg font-bold text-geo-violet mb-2 leading-snug">{related.title}</h3>
@@ -202,19 +250,6 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
           {cta.footer.secondary && (
             <p className="text-sm text-ink-soft/80 mt-6 max-w-2xl mx-auto">{cta.footer.secondary}</p>
           )}
-        </div>
-      </section>
-
-      <section className="px-4 sm:px-8 md:px-16 lg:px-24 pb-20 bg-surface">
-        <div className="max-w-4xl mx-auto grid md:grid-cols-2 gap-6">
-          <Link href="/brands" className="surface-card rounded-lg p-6 hover:border-[#06458F] transition-colors">
-            <h2 className="text-xl font-bold text-[#202124] mb-3">Creator-Kampagne starten</h2>
-            <p className="text-ink-soft leading-relaxed">Bezahle nach geprüften Views mit fester Budget-Obergrenze und ohne Abo.</p>
-          </Link>
-          <Link href="/creator" className="surface-card rounded-lg p-6 hover:border-[#06458F] transition-colors">
-            <h2 className="text-xl font-bold text-[#202124] mb-3">Als Creator mitmachen</h2>
-            <p className="text-ink-soft leading-relaxed">Kostenlos anmelden, Kampagnen auswählen und pro 1.000 Views verdienen bei 0 % Gebühr.</p>
-          </Link>
         </div>
       </section>
     </div>

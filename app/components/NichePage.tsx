@@ -235,6 +235,18 @@ export default async function NichePage({ niche }: { niche: Niche }) {
             <Link href="/brands/ugc-creator-preise" className="font-semibold text-geo-violet underline">UGC Preise im Überblick</Link>
             {' · '}
             <Link href="/brands/ugc-creator-finden" className="font-semibold text-geo-violet underline">UGC Creator finden</Link>
+            {(['beauty', 'mode-fashion', 'food', 'fitness-wellness', 'home-interior', 'hunde-haustiere', 'maenner-grooming'].includes(niche.slug)) && (
+              <>
+                {' · '}
+                <Link href="/tiktok-shop-moderatoren" className="font-semibold text-[#C90522] underline">TikTok Shop Live-Moderatoren buchen</Link>
+              </>
+            )}
+            {(['app-demo', 'finanzen-talking-head'].includes(niche.slug)) && (
+              <>
+                {' · '}
+                <Link href="/b2b" className="font-semibold text-geo-violet underline">B2B LinkedIn Creator buchen</Link>
+              </>
+            )}
           </p>
         </section>
 

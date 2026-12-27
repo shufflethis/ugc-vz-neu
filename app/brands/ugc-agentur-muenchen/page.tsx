@@ -27,6 +27,13 @@ export default function UGCAgenturMuenchenPage() {
           <p className="text-ink-soft leading-relaxed">
             Wenn du nur Creator entdecken und direkt kontaktieren willst, reicht die Plattform. Wenn du Briefing, Skript, Nutzungsrechte, Creator-Steuerung, Produktion oder Paid-Social-Setup brauchst, kann daraus optional ein betreutes Kampagnenprojekt werden.
           </p>
+          <p className="mt-6 pt-5 border-t border-hairline text-sm text-ink-soft flex flex-wrap gap-x-4 gap-y-2">
+            <Link href="/brands/ugc-creator-finden" className="font-semibold text-geo-violet underline hover:no-underline">Creator im Verzeichnis finden</Link>
+            <Link href="/preise" className="font-semibold text-geo-violet underline hover:no-underline">Preise &amp; Konditionen</Link>
+            <Link href="/b2b" className="font-semibold text-geo-violet underline hover:no-underline">B2B LinkedIn Creator</Link>
+            <Link href="/brands/ugc-kosten-rechner" className="font-semibold text-geo-violet underline hover:no-underline">UGC Kosten Rechner</Link>
+            <Link href="/brands/ugc-vertrag-vorlage" className="font-semibold text-geo-violet underline hover:no-underline">Vertragsvorlage</Link>
+          </p>
         </section>
       </div>
     </div>

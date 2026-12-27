@@ -184,8 +184,14 @@ export default function VergleichDetailPage({ params }: { params: { slug: string
               Creator finden &amp; starten
             </Link>
             <Link
+              href="/brands/ugc-creator-finden"
+              className="inline-block px-7 py-4 rounded-full border border-hairline bg-white text-ink font-semibold hover:border-geo-violet transition-colors"
+            >
+              DACH-Verzeichnis durchsuchen
+            </Link>
+            <Link
               href="/preise"
-              className="inline-block px-8 py-4 rounded-full border border-hairline bg-white text-ink font-semibold hover:border-geo-violet transition-colors"
+              className="inline-block px-7 py-4 rounded-full border border-hairline bg-white text-ink font-semibold hover:border-geo-violet transition-colors"
             >
               Preise im Detail
             </Link>
