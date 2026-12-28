@@ -18,6 +18,10 @@ const fbDomainVerification = (
   process.env.FACEBOOK_DOMAIN_VERIFICATION || '6ph84xad5h7jz8aunru7ey7736mpfd'
 ).trim();
 
+const pinterestDomainVerification = (
+  process.env.PINTEREST_DOMAIN_VERIFICATION || 'f17b0f1089fb23e252559937bae58aaa'
+).trim();
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://ugc-vz.de"),
   title: {
@@ -83,6 +87,9 @@ export default function RootLayout({
       <head>
         {fbDomainVerification && (
           <meta name="facebook-domain-verification" content={fbDomainVerification} />
+        )}
+        {pinterestDomainVerification && (
+          <meta name="p:domain_verify" content={pinterestDomainVerification} />
         )}
         {/* Optional Dark Mode (Light Mode remains default) + Locale lang sync before first paint */}
         <script
