@@ -6,6 +6,7 @@ import {
   buildCreatorInvitedNotification,
   sendCampaignNotificationEmail,
 } from '@/app/lib/campaign-notification-email';
+import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   if (!isTrustedSameOrigin(request)) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) {
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) {
     return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   }
   if (!isDatabaseConfigured()) {
@@ -43,7 +44,11 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
   try {
     const sql = getDatabase();
-    const result = await inviteCreatorsToCampaign(sql, brandId, params.id, creatorIds);
+    const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, params.id);
+    if (!access) {
+      return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
+    }
+    const result = await inviteCreatorsToCampaign(sql, access.ownerBrandId, params.id, creatorIds);
     if (!result) {
       return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
     }

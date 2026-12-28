@@ -1,8 +1,8 @@
 'use client';
 
-import { type FormEvent, type KeyboardEvent, useEffect, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, LogOut, Mail, Plus, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, LogOut, Mail, Plus, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { BrandAccount, CampaignSummary, CompensationModel } from '@/app/lib/brand-workspace';
 import {
   detectHighRiskKeywords,
@@ -20,6 +20,7 @@ import InlineError from '@/app/components/auth/InlineError';
 import SearchBox from '@/app/components/SearchBox';
 import BudgetBar from '@/app/components/motion/BudgetBar';
 import { StepSlide } from '@/app/components/motion/Reveal';
+import AdminBrandsPanel from './AdminBrandsPanel';
 import BrandWalletPanel from './BrandWalletPanel';
 import BalanceBar from './wallet/BalanceBar';
 import { fmtEur, useBrandWallet, type BrandWallet } from './wallet/useBrandWallet';
@@ -49,13 +50,15 @@ export default function BrandWorkspaceClient({
   brand,
   initialCampaigns,
   initialTab = 'login',
+  isSuperAdmin = false,
 }: {
   brand: BrandAccount | null;
   initialCampaigns: CampaignSummary[];
   initialTab?: 'login' | 'signup';
+  isSuperAdmin?: boolean;
 }) {
   if (!brand) return <BrandLoginView initialTab={initialTab} />;
-  return <BrandDashboard brand={brand} initialCampaigns={initialCampaigns} />;
+  return <BrandDashboard brand={brand} initialCampaigns={initialCampaigns} isSuperAdmin={isSuperAdmin} />;
 }
 
 function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
@@ -508,21 +511,33 @@ function BrandLoginView({ initialTab }: { initialTab: 'login' | 'signup' }) {
   );
 }
 
-type DashboardTab = 'campaigns' | 'wallet' | 'search';
+type DashboardTab = 'campaigns' | 'wallet' | 'search' | 'admin';
 
-const TABS: Array<{ id: DashboardTab; label: string; hash: string }> = [
+const BASE_TABS: Array<{ id: DashboardTab; label: string; hash: string }> = [
   { id: 'campaigns', label: 'Kampagnen', hash: '' },
   { id: 'wallet', label: 'Guthaben', hash: '#wallet' },
   { id: 'search', label: 'Creator', hash: '#creator' },
 ];
 
+const ADMIN_TAB: { id: DashboardTab; label: string; hash: string } = {
+  id: 'admin',
+  label: 'Alle Marken',
+  hash: '#admin',
+};
+
 function BrandDashboard({
   brand,
   initialCampaigns,
+  isSuperAdmin = false,
 }: {
   brand: BrandAccount;
   initialCampaigns: CampaignSummary[];
+  isSuperAdmin?: boolean;
 }) {
+  const tabs = useMemo(
+    () => (isSuperAdmin ? [...BASE_TABS, ADMIN_TAB] : BASE_TABS),
+    [isSuperAdmin],
+  );
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>(initialCampaigns);
   const [tab, setTab] = useState<DashboardTab>('campaigns');
   const [creating, setCreating] = useState(initialCampaigns.length === 0);
@@ -544,7 +559,7 @@ function BrandDashboard({
 
   const selectTab = (next: DashboardTab) => {
     setTab(next);
-    const hash = TABS.find((t) => t.id === next)?.hash || '';
+    const hash = tabs.find((t) => t.id === next)?.hash || '';
     window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
   };
 
@@ -555,7 +570,7 @@ function BrandDashboard({
       setCreating(true);
     }
     const syncFromHash = () => {
-      const match = TABS.find((t) => t.hash && t.hash === window.location.hash);
+      const match = tabs.find((t) => t.hash && t.hash === window.location.hash);
       if (match) setTab(match.id);
     };
     syncFromHash();
@@ -569,13 +584,13 @@ function BrandDashboard({
     }
     window.addEventListener('hashchange', syncFromHash);
     return () => window.removeEventListener('hashchange', syncFromHash);
-  }, []);
+  }, [tabs]);
 
   const handleTabKeys = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
-    const index = TABS.findIndex((t) => t.id === tab);
-    const next = TABS[(index + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+    const index = tabs.findIndex((t) => t.id === tab);
+    const next = tabs[(index + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
     selectTab(next.id);
     document.getElementById(`brand-tab-${next.id}`)?.focus();
   };
@@ -595,6 +610,7 @@ function BrandDashboard({
   const showWizard = creating || isEmpty;
   const invitableCampaigns = campaigns.filter((c) => c.status === 'active' || c.status === 'paused');
   const selectedTarget = invitableCampaigns.find((c) => c.publicId === inviteCampaignPublicId) || null;
+  const activeTabIndex = Math.max(0, tabs.findIndex((t) => t.id === tab));
 
   return (
     <div className="min-h-screen bg-white px-4 pb-24 pt-8 text-[#202124] sm:px-8 sm:pt-10">
@@ -604,7 +620,14 @@ function BrandDashboard({
             <h1 className="truncate text-2xl font-bold sm:text-3xl">
               {brand.companyName || brand.contactName || 'Dein Marken-Konto'}
             </h1>
-            <p className="mt-0.5 truncate text-sm text-[#5C6470]">{brand.email}</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2">
+              <p className="truncate text-sm text-[#5C6470]">{brand.email}</p>
+              {isSuperAdmin && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#EBF2FA] px-2.5 py-0.5 text-xs font-semibold text-[#06458F]">
+                  <ShieldCheck size={12} aria-hidden="true" /> Team-Admin
+                </span>
+              )}
+            </div>
           </div>
           <button
             type="button"
@@ -619,14 +642,18 @@ function BrandDashboard({
               role="tablist"
               aria-label="Marken-Konto"
               onKeyDown={handleTabKeys}
-              className="relative grid grid-cols-3 rounded-input bg-[#EAEFF5] p-1 sm:w-[400px]"
+              className={`relative grid rounded-input bg-[#EAEFF5] p-1 ${
+                isSuperAdmin ? 'grid-cols-4 sm:w-[540px]' : 'grid-cols-3 sm:w-[400px]'
+              }`}
             >
               <span
                 aria-hidden="true"
-                className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-[6px] bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
-                style={{ transform: `translateX(${TABS.findIndex((t) => t.id === tab) * 100}%)` }}
+                className={`absolute inset-y-1 left-1 rounded-[6px] bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none ${
+                  isSuperAdmin ? 'w-[calc((100%-0.5rem)/4)]' : 'w-[calc((100%-0.5rem)/3)]'
+                }`}
+                style={{ transform: `translateX(${activeTabIndex * 100}%)` }}
               />
-              {TABS.map((t) => (
+              {tabs.map((t) => (
                 <button
                   key={t.id}
                   id={`brand-tab-${t.id}`}
@@ -636,7 +663,7 @@ function BrandDashboard({
                   aria-controls={`brand-panel-${t.id}`}
                   tabIndex={tab === t.id ? 0 : -1}
                   onClick={() => selectTab(t.id)}
-                  className={`relative min-h-[44px] rounded-[6px] text-sm font-semibold transition-colors ${
+                  className={`relative min-h-[44px] rounded-[6px] px-2 text-sm font-semibold transition-colors ${
                     tab === t.id ? 'text-[#06458F]' : 'text-[#5C6470] hover:text-[#202124]'
                   }`}
                 >
@@ -772,6 +799,19 @@ function BrandDashboard({
             />
           )}
         </div>
+
+        {/* Team-Admin: Alle Marken & Kampagnen */}
+        {isSuperAdmin && (
+          <div
+            id="brand-panel-admin"
+            role="tabpanel"
+            aria-labelledby="brand-tab-admin"
+            hidden={tab !== 'admin'}
+            className="mt-8"
+          >
+            {tab === 'admin' && <AdminBrandsPanel />}
+          </div>
+        )}
       </div>
     </div>
   );

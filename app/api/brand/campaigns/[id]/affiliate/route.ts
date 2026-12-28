@@ -11,6 +11,7 @@ import {
   buildCreatorPayoutApprovedNotification,
   sendCampaignNotificationEmail,
 } from '@/app/lib/campaign-notification-email';
+import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,18 +20,22 @@ export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } },
 ) {
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   if (!isDatabaseConfigured()) return NextResponse.json({ success: false, error: 'Datenbank nicht verfügbar.' }, { status: 503 });
 
   const sql = getDatabase();
+  const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
+
   const [camp] = (await sql.query(
     `SELECT id, public_id, affiliate_enabled, affiliate_type, affiliate_rate_bps,
             affiliate_fixed_cents, affiliate_target_url, affiliate_webhook_secret
      FROM brand_campaigns
      WHERE brand_id = $1 AND public_id = $2
      LIMIT 1`,
-    [brandId, cleanText(params.id, 30)],
+    [access.ownerBrandId, publicId],
   )) as unknown as Array<any>;
 
   if (!camp) return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
@@ -55,8 +60,8 @@ export async function POST(
   { params }: { params: { id: string } },
 ) {
   if (!isTrustedSameOrigin(request)) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   if (!isDatabaseConfigured()) return NextResponse.json({ success: false, error: 'Datenbank nicht verfügbar.' }, { status: 503 });
 
   let body: Record<string, unknown>;
@@ -67,13 +72,18 @@ export async function POST(
   }
 
   const sql = getDatabase();
+  const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
+  const brandId = access.ownerBrandId;
+
   const [camp] = (await sql.query(
     `SELECT id, public_id, title, brand_display_name, affiliate_enabled, affiliate_type,
             affiliate_rate_bps, affiliate_fixed_cents, COALESCE(platform_fee_bps, 1500) AS platform_fee_bps
      FROM brand_campaigns
      WHERE brand_id = $1 AND public_id = $2
      LIMIT 1`,
-    [brandId, cleanText(params.id, 30)],
+    [brandId, publicId],
   )) as unknown as Array<any>;
 
   if (!camp) return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });

@@ -10,6 +10,7 @@ import {
 } from '@/app/lib/platform-pricing';
 import { reserveCampaignBudget, splitBudgetCapCents } from '@/app/lib/payments-ledger';
 import { recordBudgetReservedFunnelStage } from '@/app/lib/funnel-tracking';
+import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,8 +27,8 @@ export async function POST(
   if (!isTrustedSameOrigin(request)) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) {
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) {
     return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   }
   if (!isDatabaseConfigured()) {
@@ -43,11 +44,11 @@ export async function POST(
   }
 
   const sql = getDatabase();
-  const brand = await getBrandAccount(sql, brandId);
-  if (!brand) {
+  const actingBrand = await getBrandAccount(sql, sessionBrandId);
+  if (!actingBrand) {
     return NextResponse.json({ success: false, error: 'Konto nicht gefunden.' }, { status: 401 });
   }
-  if (!brand.emailVerifiedAt) {
+  if (!actingBrand.emailVerifiedAt) {
     return NextResponse.json(
       {
         success: false,
@@ -59,6 +60,12 @@ export async function POST(
   }
 
   const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) {
+    return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
+  }
+  const brandId = access.ownerBrandId;
+
   let camp: any;
   try {
     const [row] = (await sql.query(

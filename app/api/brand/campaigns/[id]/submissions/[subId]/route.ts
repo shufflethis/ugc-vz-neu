@@ -10,6 +10,7 @@ import {
   sendCampaignNotificationEmail,
 } from '@/app/lib/campaign-notification-email';
 import { sendPlausibleServerEvent } from '@/app/lib/plausible-server';
+import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,8 +22,8 @@ export async function PATCH(
   { params }: { params: { id: string; subId: string } },
 ) {
   if (!isTrustedSameOrigin(request)) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   if (!isDatabaseConfigured()) return NextResponse.json({ success: false, error: 'Datenbank nicht verfügbar.' }, { status: 503 });
 
   let body: Record<string, unknown>;
@@ -33,6 +34,13 @@ export async function PATCH(
   }
 
   const sql = getDatabase();
+  const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) {
+    return NextResponse.json({ success: false, error: 'Einreichung nicht gefunden.' }, { status: 404 });
+  }
+  const brandId = access.ownerBrandId;
+
   let existing: any;
   try {
     const [row] = (await sql.query(
@@ -53,7 +61,7 @@ export async function PATCH(
        LEFT JOIN creator_private_contacts pc ON pc.creator_id = p.id
        WHERE c.brand_id = $1 AND c.public_id = $2 AND s.id = $3
        LIMIT 1`,
-      [brandId, cleanText(params.id, 30), cleanText(params.subId, 60)],
+      [brandId, publicId, cleanText(params.subId, 60)],
     )) as unknown as Array<any>;
     existing = row;
   } catch (err: any) {

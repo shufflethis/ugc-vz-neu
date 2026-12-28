@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { BRAND_SESSION_COOKIE, verifyBrandSession } from '@/app/lib/brand-session';
 import { getBrandAccount } from '@/app/lib/brand-workspace';
+import { requireBrandSuperAdmin } from '@/app/lib/brand-superadmin';
 import { generateBrandTopupInvoicePdf } from '@/app/lib/credit-note-generator';
 
 export const runtime = 'nodejs';
@@ -21,8 +22,8 @@ export async function GET(
   _request: Request,
   { params }: { params: { id: string } },
 ) {
-  const brandId = verifyBrandSession(cookies().get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) {
+  const sessionBrandId = verifyBrandSession(cookies().get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) {
     return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   }
   if (!isDatabaseConfigured()) {
@@ -32,27 +33,53 @@ export async function GET(
   try {
     const sql = getDatabase();
     let topup: Record<string, unknown> | undefined;
-    try {
-      [topup] = await sql.query(
-        `SELECT id, brand_id, status, amount_cents, surcharge_cents, surcharge_label,
-                vat_rate_type, vat_cents, billing_country, billing_vat_id,
-                billing_company, billing_address,
-                total_charged_cents, method, invoice_number, created_at
-         FROM wallet_topups
-         WHERE id = $1 AND brand_id = $2
-         LIMIT 1`,
-        [params.id, brandId],
-      );
-    } catch (err: unknown) {
-      if ((err as { code?: string })?.code !== '42703') throw err;
-      [topup] = await sql.query(
-        `SELECT id, brand_id, status, amount_cents, surcharge_cents, surcharge_label,
-                total_charged_cents, method, invoice_number, created_at
-         FROM wallet_topups
-         WHERE id = $1 AND brand_id = $2
-         LIMIT 1`,
-        [params.id, brandId],
-      );
+    const loadTopup = async (restrictToBrandId: string | null) => {
+      try {
+        const [row] = await sql.query(
+          restrictToBrandId
+            ? `SELECT id, brand_id, status, amount_cents, surcharge_cents, surcharge_label,
+                      vat_rate_type, vat_cents, billing_country, billing_vat_id,
+                      billing_company, billing_address,
+                      total_charged_cents, method, invoice_number, created_at
+               FROM wallet_topups
+               WHERE id = $1 AND brand_id = $2
+               LIMIT 1`
+            : `SELECT id, brand_id, status, amount_cents, surcharge_cents, surcharge_label,
+                      vat_rate_type, vat_cents, billing_country, billing_vat_id,
+                      billing_company, billing_address,
+                      total_charged_cents, method, invoice_number, created_at
+               FROM wallet_topups
+               WHERE id = $1
+               LIMIT 1`,
+          restrictToBrandId ? [params.id, restrictToBrandId] : [params.id],
+        );
+        return row;
+      } catch (err: unknown) {
+        if ((err as { code?: string })?.code !== '42703') throw err;
+        const [row] = await sql.query(
+          restrictToBrandId
+            ? `SELECT id, brand_id, status, amount_cents, surcharge_cents, surcharge_label,
+                      total_charged_cents, method, invoice_number, created_at
+               FROM wallet_topups
+               WHERE id = $1 AND brand_id = $2
+               LIMIT 1`
+            : `SELECT id, brand_id, status, amount_cents, surcharge_cents, surcharge_label,
+                      total_charged_cents, method, invoice_number, created_at
+               FROM wallet_topups
+               WHERE id = $1
+               LIMIT 1`,
+          restrictToBrandId ? [params.id, restrictToBrandId] : [params.id],
+        );
+        return row;
+      }
+    };
+
+    topup = await loadTopup(sessionBrandId);
+    if (!topup) {
+      const adminBrand = await requireBrandSuperAdmin(sql, sessionBrandId);
+      if (adminBrand) {
+        topup = await loadTopup(null);
+      }
     }
     if (!topup) {
       return NextResponse.json({ success: false, error: 'Rechnung nicht gefunden.' }, { status: 404 });
@@ -66,7 +93,7 @@ export async function GET(
         { status: 409 },
       );
     }
-    const brand = await getBrandAccount(sql, brandId);
+    const brand = await getBrandAccount(sql, String(topup.brand_id));
     const invoiceNumber = String(topup.invoice_number || `RE-${String(topup.id).slice(0, 8)}`);
     const vatRateTypeRaw = topup.vat_rate_type ? String(topup.vat_rate_type) : undefined;
     const vatRateType =

@@ -4,13 +4,15 @@ import { PGlite } from '@electric-sql/pglite';
 import { NextRequest } from 'next/server';
 import { getDatabase } from '../app/lib/database';
 import { CREATOR_SESSION_COOKIE, signSession } from '../app/lib/creator-session';
-import { BRAND_SESSION_COOKIE } from '../app/lib/brand-session';
+import { BRAND_SESSION_COOKIE, signBrandSession } from '../app/lib/brand-session';
 import {
   createBrandCampaign,
   createBrandLoginToken,
   getBrandAccount,
   listCreatorCampaigns,
+  upsertBrandAccount,
 } from '../app/lib/brand-workspace';
+import { isBrandSuperAdminAccount } from '../app/lib/brand-superadmin';
 import {
   createPendingTopup,
   ensureBrandWallet,
@@ -28,6 +30,7 @@ import { POST as postStartCampaign } from '../app/api/brand/start-campaign/route
 import { POST as postSearchEvent } from '../app/api/search/event/route';
 import { POST as postBrandVerify } from '../app/api/brand/login/verify/route';
 import { POST as postBrandCampaigns } from '../app/api/brand/campaigns/route';
+import { GET as getBrandCampaign } from '../app/api/brand/campaigns/[id]/route';
 import { POST as postReserveBudget } from '../app/api/brand/campaigns/[id]/reserve/route';
 import { POST as postSettleCampaign } from '../app/api/brand/campaigns/[id]/settle/route';
 import { POST as postInviteCreators } from '../app/api/brand/campaigns/[id]/invite/route';
@@ -35,6 +38,9 @@ import { PATCH as patchApplication } from '../app/api/brand/campaigns/[id]/appli
 import { PATCH as patchSubmission } from '../app/api/brand/campaigns/[id]/submissions/[subId]/route';
 import { POST as postCreatorSubmit } from '../app/api/creator/campaigns/[id]/submit/route';
 import { POST as postCancelTopup } from '../app/api/brand/wallet/topup/[id]/cancel/route';
+import { GET as getAdminOverview } from '../app/api/brand/admin/overview/route';
+import { POST as postAdminCreditWallet } from '../app/api/brand/admin/credit-wallet/route';
+import { POST as postAdminCancelTopup } from '../app/api/brand/admin/cancel-topup/route';
 import { logSearchWithFunnel } from '../app/lib/search-log';
 import { recordBrandPaymentFunnelStage } from '../app/lib/funnel-tracking';
 
@@ -623,8 +629,222 @@ async function main() {
     );
     assert.equal(secondCancel.status, 409, 'Bereits abgebrochene Aufladung darf nicht erneut abgebrochen werden');
 
+    // 11. Brand Super-Admin (Gorden & Flo): Alle Marken & Kampagnen, IDOR-Isolation, Agentur-Wallet-Buchung
+    delete process.env.BRAND_SUPERADMIN_EMAILS;
+
+    // 11a. Unangemeldet -> 401
+    const unauthOverview = await getAdminOverview(new NextRequest('https://ugc-vz.de/api/brand/admin/overview'));
+    assert.equal(unauthOverview.status, 401);
+
+    // 11b. Normale externe Marke -> 403 auf allen Admin-Endpunkten
+    const forbiddenOverview = await getAdminOverview(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/overview', {
+        headers: { cookie: brandCookie },
+      }),
+    );
+    assert.equal(forbiddenOverview.status, 403, 'Normale Marke darf keine Admin-Uebersicht sehen');
+
+    const forbiddenCredit = await postAdminCreditWallet(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/credit-wallet', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          brandId: draftCamp.brand_id,
+          mode: 'creator_pool',
+          amountEur: 1500,
+          reference: 'forbidden_ref_01',
+          dryRun: true,
+        }),
+      }),
+    );
+    assert.equal(forbiddenCredit.status, 403, 'Normale Marke darf kein Agentur-Guthaben einbuchen');
+
+    // 11c. Unverifizierte Super-Admin-E-Mail -> 403 & 404 (Defense-in-Depth!)
+    const gordenBrand = await upsertBrandAccount(client, {
+      email: 'gw@famefact.com',
+      contactName: 'Gorden Wübbe',
+      companyName: 'famefact',
+    });
+    const gordenCookie = `${BRAND_SESSION_COOKIE}=${signBrandSession(gordenBrand.id)}`;
+    const unverifiedAdminOverview = await getAdminOverview(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/overview', {
+        headers: { cookie: gordenCookie },
+      }),
+    );
+    assert.equal(unverifiedAdminOverview.status, 403, 'Unverifiziertes Team-Konto darf noch keine Admin-Rechte erhalten');
+
+    const unverifiedForeignCampaign = await getBrandCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftCamp.public_id}`, {
+        headers: { cookie: gordenCookie },
+      }),
+      { params: { id: draftCamp.public_id } },
+    );
+    assert.equal(unverifiedForeignCampaign.status, 404, 'Unverifiziertes Team-Konto darf fremde Kampagne nicht oeffnen');
+
+    // 11d. Verifizierte Super-Admins (Gorden + Flo) erhalten Vollzugriff auf alle Marken & Kampagnen
+    await db.query(`UPDATE brand_accounts SET email_verified_at = now() WHERE id = $1`, [gordenBrand.id]);
+    const floBrand = await upsertBrandAccount(client, {
+      email: 'florian.runge@famefact.com',
+      contactName: 'Florian Runge',
+      companyName: 'Nebelkind GmbH',
+    });
+    await db.query(`UPDATE brand_accounts SET email_verified_at = now() WHERE id = $1`, [floBrand.id]);
+    const floCookie = `${BRAND_SESSION_COOKIE}=${signBrandSession(floBrand.id)}`;
+
+    for (const [label, cookie] of [
+      ['Gorden', gordenCookie],
+      ['Flo', floCookie],
+    ] as const) {
+      const overviewRes = await getAdminOverview(
+        new NextRequest('https://ugc-vz.de/api/brand/admin/overview', {
+          headers: { cookie },
+        }),
+      );
+      assert.equal(overviewRes.status, 200, `${label} muss HTTP 200 auf /api/brand/admin/overview erhalten`);
+      const overviewJson = await overviewRes.json();
+      assert.equal(overviewJson.success, true);
+      assert.ok(overviewJson.brands.length >= 3, `${label} muss alle Marken-Konten sehen`);
+      assert.ok(
+        overviewJson.campaigns.some((c: { publicId: string }) => c.publicId === draftCamp.public_id),
+        `${label} muss fremde Kunden-Kampagne in der Uebersicht sehen`,
+      );
+    }
+
+    // Flo oeffnet die Kampagne einer fremden Marke direkt ueber /api/brand/campaigns/[id]
+    const floForeignCampaignRes = await getBrandCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftCamp.public_id}`, {
+        headers: { cookie: floCookie },
+      }),
+      { params: { id: draftCamp.public_id } },
+    );
+    assert.equal(floForeignCampaignRes.status, 200);
+    const floForeignCampaignJson = await floForeignCampaignRes.json();
+    assert.equal(floForeignCampaignJson.campaign.publicId, draftCamp.public_id);
+    assert.equal(floForeignCampaignJson.adminContext?.id, draftCamp.brand_id);
+
+    // 11e. Agentur-Guthaben einbuchen (Dry-Run -> Verbindlich -> Idempotenz)
+    const walletBeforeCredit = await ensureBrandWallet(client, draftCamp.brand_id);
+    const dryRunRes = await postAdminCreditWallet(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/credit-wallet', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          brandId: draftCamp.brand_id,
+          mode: 'creator_pool',
+          amountEur: 1500,
+          reference: 'invoice_nebelkind_test_01',
+          dryRun: true,
+          billing: {
+            company: 'Nebelkind GmbH',
+            street: 'Musterstr. 10',
+            postalCode: '10115',
+            city: 'Berlin',
+            country: 'DE',
+          },
+        }),
+      }),
+    );
+    assert.equal(dryRunRes.status, 200);
+    const dryRunJson = await dryRunRes.json();
+    assert.equal(dryRunJson.dryRun, true);
+    assert.equal(dryRunJson.preview.creditNetCents, 176_500, '1.500 EUR Creator-Pool bei 15 % Gebuehr = 1.765 EUR Netto');
+    assert.equal(dryRunJson.preview.grossInvoiceCents, 210_035, '1.765 EUR Netto + 19 % USt. = 2.100,35 EUR Brutto');
+    assert.equal(
+      (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents,
+      walletBeforeCredit.availableCents,
+      'Dry-Run darf das Wallet nicht veraendern',
+    );
+
+    const applyRes = await postAdminCreditWallet(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/credit-wallet', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: floCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          brandId: draftCamp.brand_id,
+          mode: 'creator_pool',
+          amountEur: 1500,
+          reference: 'invoice_nebelkind_test_01',
+          dryRun: false,
+          billing: {
+            company: 'Nebelkind GmbH',
+            street: 'Musterstr. 10',
+            postalCode: '10115',
+            city: 'Berlin',
+            country: 'DE',
+          },
+        }),
+      }),
+    );
+    assert.equal(applyRes.status, 200);
+    const applyJson = await applyRes.json();
+    assert.equal(applyJson.settledNow, true);
+    assert.equal(applyJson.creditedCents, 176_500);
+    assert.equal(
+      (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents,
+      walletBeforeCredit.availableCents + 176_500,
+    );
+
+    // Zweiter Aufruf mit gleicher Referenz -> idempotent (keine Doppelbuchung)
+    const duplicateRes = await postAdminCreditWallet(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/credit-wallet', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          brandId: draftCamp.brand_id,
+          mode: 'creator_pool',
+          amountEur: 1500,
+          reference: 'invoice_nebelkind_test_01',
+          dryRun: false,
+          billing: { company: 'Nebelkind GmbH', country: 'DE' },
+        }),
+      }),
+    );
+    assert.equal(duplicateRes.status, 200);
+    const duplicateJson = await duplicateRes.json();
+    assert.equal(duplicateJson.settledNow, false);
+    assert.equal(duplicateJson.creditedCents, 0);
+    assert.equal(
+      (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents,
+      walletBeforeCredit.availableCents + 176_500,
+    );
+
+    // 11f. Admin bricht eine offene Aufladung einer fremden Marke ab
+    const foreignPending = await createPendingTopup(client, {
+      brandId: draftCamp.brand_id,
+      amountCents: 120_000,
+      method: 'sepa_debit',
+      providerRef: 'local_admin_cancel_foreign_1',
+    });
+    const forbiddenAdminCancel = await postAdminCancelTopup(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/cancel-topup', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ topupId: foreignPending.id }),
+      }),
+    );
+    assert.equal(forbiddenAdminCancel.status, 403);
+
+    const adminCancelRes = await postAdminCancelTopup(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/cancel-topup', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ topupId: foreignPending.id }),
+      }),
+    );
+    assert.equal(adminCancelRes.status, 200);
+    assert.equal((await adminCancelRes.json()).status, 'failed');
+
+    // 11g. Kill-Switch per Env-Variable BRAND_SUPERADMIN_EMAILS=none
+    process.env.BRAND_SUPERADMIN_EMAILS = 'none';
+    assert.equal(
+      isBrandSuperAdminAccount({ email: 'gw@famefact.com', emailVerifiedAt: new Date().toISOString() }),
+      false,
+      'BRAND_SUPERADMIN_EMAILS=none muss Super-Admin-Rechte abschalten',
+    );
+    delete process.env.BRAND_SUPERADMIN_EMAILS;
+
     console.log(
-      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel (Search -> Profile -> Select -> Draft -> E-Mail Verify -> Topup First Payment -> Reserve 1.000 EUR -> Invite -> Approve 42.800 Views = 84 EUR -> Settle Idempotency -> Close 1.000 EUR -> Repeat Booking 30d + Fixed 200 EUR + Cancel Pending Topup)',
+      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin (RBAC, IDOR, Cross-Brand Access, Agency Wallet Credit & Cancel)',
     );
   } finally {
     await db.close();

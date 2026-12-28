@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { BRAND_SESSION_COOKIE, verifyBrandSession } from '@/app/lib/brand-session';
 import { getBrandCampaignDetail } from '@/app/lib/brand-workspace';
+import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 import CampaignDetailClient from './CampaignDetailClient';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,9 @@ export default async function BrandCampaignDetailPage({ params }: { params: { id
   if (!brandId) redirect('/brand');
   if (!isDatabaseConfigured()) redirect('/brand');
 
-  const detail = await getBrandCampaignDetail(getDatabase(), brandId, params.id);
+  const sql = getDatabase();
+  const access = await resolveCampaignOwnerBrandId(sql, brandId, params.id);
+  const detail = access ? await getBrandCampaignDetail(sql, access.ownerBrandId, params.id) : null;
   if (!detail) {
     return (
       <div className="min-h-screen bg-white px-4 py-20 text-center text-ink">
@@ -33,5 +36,10 @@ export default async function BrandCampaignDetailPage({ params }: { params: { id
     );
   }
 
-  return <CampaignDetailClient initialDetail={detail} />;
+  return (
+    <CampaignDetailClient
+      initialDetail={detail}
+      adminContext={access?.actingAsAdmin ? access.ownerBrand : null}
+    />
+  );
 }

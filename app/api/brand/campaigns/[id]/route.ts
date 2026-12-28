@@ -14,26 +14,39 @@ import { dispatchPendingCampaignInvitations } from '@/app/lib/campaign-invitatio
 import { STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
 import { reserveCampaignBudget } from '@/app/lib/payments-ledger';
 import { recordBudgetReservedFunnelStage } from '@/app/lib/funnel-tracking';
+import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   if (!isDatabaseConfigured()) return NextResponse.json({ success: false, error: 'Datenbank nicht verfügbar.' }, { status: 503 });
 
-  const detail = await getBrandCampaignDetail(getDatabase(), brandId, cleanText(params.id, 30));
+  const sql = getDatabase();
+  const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
+
+  const detail = await getBrandCampaignDetail(sql, access.ownerBrandId, publicId);
   if (!detail) return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
 
-  return NextResponse.json({ success: true, ...detail }, { headers: { 'Cache-Control': 'private, no-store' } });
+  return NextResponse.json(
+    {
+      success: true,
+      ...detail,
+      ...(access.actingAsAdmin && access.ownerBrand ? { adminContext: access.ownerBrand } : {}),
+    },
+    { headers: { 'Cache-Control': 'private, no-store' } },
+  );
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   if (!isTrustedSameOrigin(request)) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   if (!isDatabaseConfigured()) return NextResponse.json({ success: false, error: 'Datenbank nicht verfügbar.' }, { status: 503 });
 
   let body: Record<string, unknown>;
@@ -45,6 +58,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
   const sql = getDatabase();
   const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
+  const brandId = access.ownerBrandId;
+
   let existing: any;
   let hasCapCutoffColumns = true;
   try {
@@ -110,8 +127,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
   const activatingFromDraft = String(existing.status) === 'draft' && nextStatus === 'active';
   if (activatingFromDraft) {
-    const brand = await getBrandAccount(sql, brandId);
-    if (!brand?.emailVerifiedAt) {
+    const actingBrand = await getBrandAccount(sql, sessionBrandId);
+    if (!actingBrand?.emailVerifiedAt) {
       return NextResponse.json(
         { success: false, error: 'Bitte bestätige zuerst deine E-Mail-Adresse, bevor du die Kampagne aktivierst.' },
         { status: 403 },

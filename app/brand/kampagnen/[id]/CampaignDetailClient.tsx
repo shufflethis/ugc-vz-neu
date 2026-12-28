@@ -81,7 +81,18 @@ function formatAffiliateRate(campaign: BrandCampaignDetail['campaign']): string 
   return `${pct} % Affiliate-Kickback`;
 }
 
-export default function CampaignDetailClient({ initialDetail }: { initialDetail: BrandCampaignDetail }) {
+export default function CampaignDetailClient({
+  initialDetail,
+  adminContext = null,
+}: {
+  initialDetail: BrandCampaignDetail;
+  adminContext?: {
+    id: string;
+    email: string;
+    companyName: string;
+    contactName: string;
+  } | null;
+}) {
   const [detail, setDetail] = useState<BrandCampaignDetail>(initialDetail);
   const [tab, setTab] = useState<'creators' | 'submissions' | 'affiliate' | 'report'>('creators');
   const [showCreatorSearch, setShowCreatorSearch] = useState(false);
@@ -404,9 +415,34 @@ export default function CampaignDetailClient({ initialDetail }: { initialDetail:
   return (
     <div className="min-h-screen bg-white px-4 pb-24 pt-10 text-[#202124] sm:px-8">
       <div className="mx-auto max-w-[1200px] space-y-8">
+        {adminContext && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-[#06458F]/30 bg-[#EBF2FA] px-4 py-3 text-sm text-[#202124]"
+          >
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck size={18} className="mt-0.5 shrink-0 text-[#06458F]" aria-hidden="true" />
+              <p>
+                <strong className="text-[#06458F]">Team-Admin-Ansicht:</strong>{' '}
+                Konto <strong>{adminContext.companyName || adminContext.contactName || 'Marken-Konto'}</strong>{' '}
+                ({adminContext.email}). Budget-Reservierungen und Abrechnungen laufen direkt über das Wallet dieses
+                Kontos.
+              </p>
+            </div>
+            <Link
+              href="/brand#admin"
+              className="shrink-0 font-semibold text-[#06458F] underline underline-offset-2 hover:text-[#053673]"
+            >
+              Zurück zu Alle Marken
+            </Link>
+          </div>
+        )}
         <div>
-          <Link href="/brand" className="text-sm font-medium text-[#5C6470] hover:text-[#06458F]">
-            Zurück zum Marken-Konto
+          <Link
+            href={adminContext ? '/brand#admin' : '/brand'}
+            className="text-sm font-medium text-[#5C6470] hover:text-[#06458F]"
+          >
+            {adminContext ? 'Zurück zu Alle Marken (Admin)' : 'Zurück zum Marken-Konto'}
           </Link>
           <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
             <div>

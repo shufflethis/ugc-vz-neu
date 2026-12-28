@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { BRAND_SESSION_COOKIE, verifyBrandSession } from '@/app/lib/brand-session';
 import { getBrandAccount, listBrandCampaigns } from '@/app/lib/brand-workspace';
+import { isBrandSuperAdminAccount } from '@/app/lib/brand-superadmin';
 import BrandWorkspaceClient from './BrandWorkspaceClient';
 
 export const dynamic = 'force-dynamic';
@@ -83,10 +84,16 @@ export default async function BrandWorkspacePage({
       );
     }
     const campaigns = await listBrandCampaigns(sql, brand.id);
+    const isSuperAdmin = isBrandSuperAdminAccount(brand);
     return (
       <>
         <InternationalBrandHint lang={lang} />
-        <BrandWorkspaceClient brand={brand} initialCampaigns={campaigns} initialTab={initialTab} />
+        <BrandWorkspaceClient
+          brand={brand}
+          initialCampaigns={campaigns}
+          initialTab={initialTab}
+          isSuperAdmin={isSuperAdmin}
+        />
       </>
     );
   } catch {

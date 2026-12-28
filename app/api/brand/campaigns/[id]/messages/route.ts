@@ -7,6 +7,7 @@ import {
   sendCampaignNotificationEmail,
 } from '@/app/lib/campaign-notification-email';
 import { sendPlausibleServerEvent } from '@/app/lib/plausible-server';
+import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } },
 ) {
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   if (!isDatabaseConfigured()) return NextResponse.json({ success: false, error: 'Datenbank nicht verfügbar.' }, { status: 503 });
 
   const applicationId = cleanText(request.nextUrl.searchParams.get('applicationId'), 60);
@@ -25,13 +26,19 @@ export async function GET(
   }
 
   const sql = getDatabase();
+  const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) {
+    return NextResponse.json({ success: false, error: 'Zuordnung nicht gefunden.' }, { status: 404 });
+  }
+
   const [app] = (await sql.query(
     `SELECT a.id, c.id AS campaign_id
      FROM brand_campaign_applications a
      JOIN brand_campaigns c ON c.id = a.campaign_id
      WHERE c.brand_id = $1 AND c.public_id = $2 AND a.id = $3
      LIMIT 1`,
-    [brandId, cleanText(params.id, 30), applicationId],
+    [access.ownerBrandId, publicId, applicationId],
   )) as unknown as Array<any>;
 
   if (!app) {
@@ -71,8 +78,8 @@ export async function POST(
   { params }: { params: { id: string } },
 ) {
   if (!isTrustedSameOrigin(request)) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   if (!isDatabaseConfigured()) return NextResponse.json({ success: false, error: 'Datenbank nicht verfügbar.' }, { status: 503 });
 
   let body: Record<string, unknown>;
@@ -89,6 +96,12 @@ export async function POST(
   }
 
   const sql = getDatabase();
+  const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) {
+    return NextResponse.json({ success: false, error: 'Creator-Zuordnung nicht gefunden.' }, { status: 404 });
+  }
+
   const [ctx] = (await sql.query(
     `SELECT a.id AS application_id, c.id AS campaign_id, c.public_id, c.title,
             c.brand_display_name, b.contact_name,
@@ -101,7 +114,7 @@ export async function POST(
      LEFT JOIN creator_private_contacts pc ON pc.creator_id = p.id
      WHERE c.brand_id = $1 AND c.public_id = $2 AND a.id = $3
      LIMIT 1`,
-    [brandId, cleanText(params.id, 30), applicationId],
+    [access.ownerBrandId, publicId, applicationId],
   )) as unknown as Array<any>;
 
   if (!ctx) {

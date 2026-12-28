@@ -10,6 +10,7 @@ import {
   closeCampaignReservation,
   settleCountedSubmission,
 } from '@/app/lib/payments-ledger';
+import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,8 +28,8 @@ export async function POST(
   if (!isTrustedSameOrigin(request)) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) {
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) {
     return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   }
   if (!isDatabaseConfigured()) {
@@ -45,6 +46,11 @@ export async function POST(
 
   const sql = getDatabase();
   const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) {
+    return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
+  }
+  const brandId = access.ownerBrandId;
   const targetSubmissionId = cleanText(body.submissionId, 60) || null;
   const closeReservation = Boolean(body.closeReservation);
   const reviewNote = cleanText(body.reviewNote, 400);

@@ -7,6 +7,7 @@ import {
   buildCreatorSelectedNotification,
   sendCampaignNotificationEmail,
 } from '@/app/lib/campaign-notification-email';
+import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,8 +19,8 @@ export async function PATCH(
   { params }: { params: { id: string; appId: string } },
 ) {
   if (!isTrustedSameOrigin(request)) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   if (!isDatabaseConfigured()) return NextResponse.json({ success: false, error: 'Datenbank nicht verfügbar.' }, { status: 503 });
 
   let body: Record<string, unknown>;
@@ -36,6 +37,13 @@ export async function PATCH(
   const brandNote = body.brandNote !== undefined ? cleanText(body.brandNote, 500) : null;
 
   const sql = getDatabase();
+  const publicId = cleanText(params.id, 30);
+  const access = await resolveCampaignOwnerBrandId(sql, sessionBrandId, publicId);
+  if (!access) {
+    return NextResponse.json({ success: false, error: 'Bewerbung nicht gefunden.' }, { status: 404 });
+  }
+  const brandId = access.ownerBrandId;
+
   const updated = (await sql.query(
     `UPDATE brand_campaign_applications a
      SET status = $1,
@@ -50,7 +58,7 @@ export async function PATCH(
      RETURNING a.id, a.creator_id, a.status, a.brand_note,
                c.title, c.brand_display_name, c.compensation_model,
                c.budget_per_video_eur, c.tkp_eur_cents`,
-    [nextStatus, brandNote, brandId, cleanText(params.id, 30), cleanText(params.appId, 60)],
+    [nextStatus, brandNote, brandId, publicId, cleanText(params.appId, 60)],
   )) as unknown as Array<any>;
 
   if (!updated.length) {
