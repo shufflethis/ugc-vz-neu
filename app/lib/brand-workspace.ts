@@ -50,6 +50,8 @@ export interface CampaignSummary {
   publicId: string;
   title: string;
   brandDisplayName: string;
+  brandLogoUrl?: string;
+  brandWebsite?: string;
   niche: string;
   platforms: string[];
   deliverables: string;
@@ -244,6 +246,8 @@ export interface CreatorCampaignItem {
   campaignPublicId: string;
   title: string;
   brandDisplayName: string;
+  brandLogoUrl?: string;
+  brandWebsite?: string;
   description: string;
   niche: string;
   platforms: string[];
@@ -1071,8 +1075,10 @@ const computeBudgetCapState = (
 
 export async function listBrandCampaigns(sql: DatabaseClient, brandId: string): Promise<CampaignSummary[]> {
   let rows: Array<any>;
-  const buildListQuery = (includeCapCutoff: boolean) => `SELECT
+  const buildListQuery = (includeCapCutoff: boolean, includeLogo: boolean) => `SELECT
          c.id, c.public_id, c.title, c.brand_display_name, c.niche, c.platforms,
+         COALESCE(b.website, '') AS brand_website,
+         ${includeLogo ? "COALESCE(NULLIF(c.brand_logo_url, ''), NULLIF(b.logo_url, ''), '') AS brand_logo_url," : ''}
          c.deliverables, c.compensation_model, c.budget_per_video_eur, c.total_budget_eur,
          c.tkp_eur_cents,
          ${includeCapCutoff ? 'c.max_payout_per_creator_cents, c.counting_ends_at,' : ''}
@@ -1094,6 +1100,7 @@ export async function listBrandCampaigns(sql: DatabaseClient, brandId: string): 
          COALESCE(sub.total_shares, 0)::int AS total_shares,
          COALESCE(sub.total_spend_cents, 0)::int AS total_spend_cents
        FROM brand_campaigns c
+       JOIN brand_accounts b ON b.id = c.brand_id
        LEFT JOIN LATERAL (
          SELECT
            COUNT(*) FILTER (WHERE a.source = 'invited') AS invited_count,
@@ -1118,16 +1125,22 @@ export async function listBrandCampaigns(sql: DatabaseClient, brandId: string): 
        ORDER BY c.created_at DESC`;
   try {
     try {
-      rows = (await sql.query(buildListQuery(true), [brandId])) as unknown as Array<any>;
-    } catch (innerErr: any) {
-      if (innerErr?.code !== '42703') throw innerErr;
-      rows = (await sql.query(buildListQuery(false), [brandId])) as unknown as Array<any>;
+      rows = (await sql.query(buildListQuery(true, true), [brandId])) as unknown as Array<any>;
+    } catch (logoErr: any) {
+      if (logoErr?.code !== '42703') throw logoErr;
+      try {
+        rows = (await sql.query(buildListQuery(true, false), [brandId])) as unknown as Array<any>;
+      } catch (innerErr: any) {
+        if (innerErr?.code !== '42703') throw innerErr;
+        rows = (await sql.query(buildListQuery(false, false), [brandId])) as unknown as Array<any>;
+      }
     }
   } catch (err: any) {
     if (err?.code !== '42703') throw err;
     rows = (await sql.query(
       `SELECT
          c.id, c.public_id, c.title, c.brand_display_name, c.niche, c.platforms,
+         COALESCE(b.website, '') AS brand_website,
          c.deliverables, c.compensation_model, c.budget_per_video_eur, c.total_budget_eur,
          c.tkp_eur_cents, c.requires_product_choice, c.product_choice_prompt, c.discount_code,
          c.briefing_checklist, c.required_mention, c.required_hashtags, c.report_share_token,
@@ -1143,6 +1156,7 @@ export async function listBrandCampaigns(sql: DatabaseClient, brandId: string): 
          COALESCE(sub.total_shares, 0)::int AS total_shares,
          COALESCE(sub.total_spend_cents, 0)::int AS total_spend_cents
        FROM brand_campaigns c
+       JOIN brand_accounts b ON b.id = c.brand_id
        LEFT JOIN LATERAL (
          SELECT
            COUNT(*) FILTER (WHERE a.source = 'invited') AS invited_count,
@@ -1186,6 +1200,8 @@ export async function listBrandCampaigns(sql: DatabaseClient, brandId: string): 
       publicId: String(row.public_id),
       title: String(row.title),
       brandDisplayName: String(row.brand_display_name),
+      brandLogoUrl: String(row.brand_logo_url || ''),
+      brandWebsite: String(row.brand_website || ''),
       niche: String(row.niche || ''),
       platforms: Array.isArray(row.platforms) ? row.platforms.map(String) : [],
       deliverables: String(row.deliverables || ''),
@@ -1694,11 +1710,26 @@ export async function getBrandCampaignDetail(
 
   // Kostenstruktur & Abrechnungsvorlage (Creator-Pool, Servicegebuehr, USt., Brutto + bezahlte Rechnungen)
   let billingSummary: CampaignBillingSummaryView | null = null;
+  let brandWebsite = '';
+  let brandAccountLogoUrl = '';
   try {
-    const [brandRow] = (await sql.query(
-      `SELECT email, company_name, contact_name FROM brand_accounts WHERE id = $1 LIMIT 1`,
-      [brandId],
-    )) as unknown as Array<{ email?: string; company_name?: string | null; contact_name?: string | null }>;
+    let brandRow:
+      | { email?: string; company_name?: string | null; contact_name?: string | null; website?: string | null; logo_url?: string | null }
+      | undefined;
+    try {
+      [brandRow] = (await sql.query(
+        `SELECT email, company_name, contact_name, website, logo_url FROM brand_accounts WHERE id = $1 LIMIT 1`,
+        [brandId],
+      )) as unknown as Array<any>;
+    } catch (bErr: any) {
+      if (bErr?.code !== '42703') throw bErr;
+      [brandRow] = (await sql.query(
+        `SELECT email, company_name, contact_name, website FROM brand_accounts WHERE id = $1 LIMIT 1`,
+        [brandId],
+      )) as unknown as Array<any>;
+    }
+    brandWebsite = String(brandRow?.website || '');
+    brandAccountLogoUrl = String(brandRow?.logo_url || '');
 
     let walletRow: Record<string, unknown> | undefined;
     try {
@@ -1829,6 +1860,8 @@ export async function getBrandCampaignDetail(
       publicId: String(campRow.public_id),
       title: String(campRow.title),
       brandDisplayName: String(campRow.brand_display_name),
+      brandLogoUrl: String(campRow.brand_logo_url || brandAccountLogoUrl || ''),
+      brandWebsite,
       description: String(campRow.description || ''),
       niche: String(campRow.niche || ''),
       platforms: Array.isArray(campRow.platforms) ? campRow.platforms.map(String) : [],
@@ -1943,11 +1976,13 @@ export async function listCreatorCampaigns(
 ): Promise<{ myCampaigns: CreatorCampaignItem[]; openCampaigns: CreatorCampaignItem[] }> {
   let myRows: Array<any>;
   let openRows: Array<any>;
-  const buildMyRowsQuery = (includeAiDisclosure: boolean, includeCapCutoff: boolean) => `SELECT
+  const buildMyRowsQuery = (includeAiDisclosure: boolean, includeCapCutoff: boolean, includeLogo: boolean) => `SELECT
          a.id AS application_id, a.source, a.status AS app_status, a.creator_pitch,
          a.proposed_fee_eur, a.availability_note, a.target_platforms, a.product_choice,
          a.affiliate_code, a.affiliate_clicks,
          c.public_id, c.title, c.brand_display_name, c.description, c.niche, c.platforms,
+         COALESCE(b.website, '') AS brand_website,
+         ${includeLogo ? "COALESCE(NULLIF(c.brand_logo_url, ''), NULLIF(b.logo_url, ''), '') AS brand_logo_url," : ''}
          c.deliverables, c.compensation_model, c.budget_per_video_eur, c.total_budget_eur,
          c.tkp_eur_cents,
          ${includeCapCutoff ? 'c.max_payout_per_creator_cents, c.counting_ends_at,' : ''}
@@ -1963,6 +1998,7 @@ export async function listCreatorCampaigns(
          COALESCE(subs.items, '[]'::json) AS submissions
        FROM brand_campaign_applications a
        JOIN brand_campaigns c ON c.id = a.campaign_id
+       JOIN brand_accounts b ON b.id = c.brand_id
        LEFT JOIN LATERAL (
          SELECT COALESCE(SUM(s.views), 0) AS total_views, COALESCE(SUM(s.spend_eur_cents), 0) AS total_spend_cents
          FROM brand_campaign_submissions s
@@ -1989,8 +2025,10 @@ export async function listCreatorCampaigns(
        WHERE a.creator_id = $1 AND c.status IN ('active', 'paused', 'completed')
        ORDER BY a.updated_at DESC`;
 
-  const buildOpenRowsQuery = (includeCapCutoff: boolean) => `SELECT
+  const buildOpenRowsQuery = (includeCapCutoff: boolean, includeLogo: boolean) => `SELECT
          c.public_id, c.title, c.brand_display_name, c.description, c.niche, c.platforms,
+         COALESCE(b.website, '') AS brand_website,
+         ${includeLogo ? "COALESCE(NULLIF(c.brand_logo_url, ''), NULLIF(b.logo_url, ''), '') AS brand_logo_url," : ''}
          c.deliverables, c.compensation_model, c.budget_per_video_eur, c.total_budget_eur,
          c.tkp_eur_cents,
          ${includeCapCutoff ? 'c.max_payout_per_creator_cents, c.counting_ends_at,' : ''}
@@ -2004,6 +2042,7 @@ export async function listCreatorCampaigns(
          COALESCE(agg.total_views, 0)::int AS camp_views,
          COALESCE(agg.total_spend_cents, 0)::int AS camp_spend_cents
        FROM brand_campaigns c
+       JOIN brand_accounts b ON b.id = c.brand_id
        LEFT JOIN LATERAL (
          SELECT COALESCE(SUM(s.views), 0) AS total_views, COALESCE(SUM(s.spend_eur_cents), 0) AS total_spend_cents
          FROM brand_campaign_submissions s
@@ -2020,22 +2059,32 @@ export async function listCreatorCampaigns(
 
   try {
     try {
-      myRows = (await sql.query(buildMyRowsQuery(true, true), [creatorId])) as unknown as Array<any>;
-    } catch (innerErr: any) {
-      if (innerErr?.code !== '42703') throw innerErr;
+      myRows = (await sql.query(buildMyRowsQuery(true, true, true), [creatorId])) as unknown as Array<any>;
+    } catch (logoErr: any) {
+      if (logoErr?.code !== '42703') throw logoErr;
       try {
-        myRows = (await sql.query(buildMyRowsQuery(true, false), [creatorId])) as unknown as Array<any>;
-      } catch (innerErr2: any) {
-        if (innerErr2?.code !== '42703') throw innerErr2;
-        myRows = (await sql.query(buildMyRowsQuery(false, false), [creatorId])) as unknown as Array<any>;
+        myRows = (await sql.query(buildMyRowsQuery(true, true, false), [creatorId])) as unknown as Array<any>;
+      } catch (innerErr: any) {
+        if (innerErr?.code !== '42703') throw innerErr;
+        try {
+          myRows = (await sql.query(buildMyRowsQuery(true, false, false), [creatorId])) as unknown as Array<any>;
+        } catch (innerErr2: any) {
+          if (innerErr2?.code !== '42703') throw innerErr2;
+          myRows = (await sql.query(buildMyRowsQuery(false, false, false), [creatorId])) as unknown as Array<any>;
+        }
       }
     }
 
     try {
-      openRows = (await sql.query(buildOpenRowsQuery(true), [creatorId])) as unknown as Array<any>;
-    } catch (openErr: any) {
-      if (openErr?.code !== '42703') throw openErr;
-      openRows = (await sql.query(buildOpenRowsQuery(false), [creatorId])) as unknown as Array<any>;
+      openRows = (await sql.query(buildOpenRowsQuery(true, true), [creatorId])) as unknown as Array<any>;
+    } catch (openLogoErr: any) {
+      if (openLogoErr?.code !== '42703') throw openLogoErr;
+      try {
+        openRows = (await sql.query(buildOpenRowsQuery(true, false), [creatorId])) as unknown as Array<any>;
+      } catch (openErr: any) {
+        if (openErr?.code !== '42703') throw openErr;
+        openRows = (await sql.query(buildOpenRowsQuery(false, false), [creatorId])) as unknown as Array<any>;
+      }
     }
   } catch (err: any) {
     if (err?.code !== '42703') throw err;
@@ -2044,6 +2093,7 @@ export async function listCreatorCampaigns(
          a.id AS application_id, a.source, a.status AS app_status, a.creator_pitch,
          a.proposed_fee_eur, a.availability_note, a.target_platforms, a.product_choice,
          c.public_id, c.title, c.brand_display_name, c.description, c.niche, c.platforms,
+         COALESCE(b.website, '') AS brand_website,
          c.deliverables, c.compensation_model, c.budget_per_video_eur, c.total_budget_eur,
          c.tkp_eur_cents, c.requires_product_choice, c.product_choice_prompt, c.discount_code,
          c.briefing_checklist, c.required_mention, c.required_hashtags,
@@ -2053,6 +2103,7 @@ export async function listCreatorCampaigns(
          COALESCE(subs.items, '[]'::json) AS submissions
        FROM brand_campaign_applications a
        JOIN brand_campaigns c ON c.id = a.campaign_id
+       JOIN brand_accounts b ON b.id = c.brand_id
        LEFT JOIN LATERAL (
          SELECT COALESCE(SUM(s.views), 0) AS total_views, COALESCE(SUM(s.spend_eur_cents), 0) AS total_spend_cents
          FROM brand_campaign_submissions s
@@ -2082,6 +2133,7 @@ export async function listCreatorCampaigns(
     openRows = (await sql.query(
       `SELECT
          c.public_id, c.title, c.brand_display_name, c.description, c.niche, c.platforms,
+         COALESCE(b.website, '') AS brand_website,
          c.deliverables, c.compensation_model, c.budget_per_video_eur, c.total_budget_eur,
          c.tkp_eur_cents, c.requires_product_choice, c.product_choice_prompt, c.discount_code,
          c.briefing_checklist, c.required_mention, c.required_hashtags,
@@ -2089,6 +2141,7 @@ export async function listCreatorCampaigns(
          COALESCE(agg.total_views, 0)::int AS camp_views,
          COALESCE(agg.total_spend_cents, 0)::int AS camp_spend_cents
        FROM brand_campaigns c
+       JOIN brand_accounts b ON b.id = c.brand_id
        LEFT JOIN LATERAL (
          SELECT COALESCE(SUM(s.views), 0) AS total_views, COALESCE(SUM(s.spend_eur_cents), 0) AS total_spend_cents
          FROM brand_campaign_submissions s
@@ -2126,6 +2179,8 @@ export async function listCreatorCampaigns(
       campaignPublicId: String(row.public_id),
       title: String(row.title),
       brandDisplayName: String(row.brand_display_name),
+      brandLogoUrl: String(row.brand_logo_url || ''),
+      brandWebsite: String(row.brand_website || ''),
       description: String(row.description || ''),
       niche: String(row.niche || ''),
       platforms: Array.isArray(row.platforms) ? row.platforms.map(String) : [],
@@ -2396,6 +2451,9 @@ export interface InviteCreatorsResult {
     brandDisplayName: string;
     deliverables: string;
     compensationSummary: string;
+    maxPayoutPerCreatorEur?: number | null;
+    deadline?: string;
+    descriptionPreview?: string;
   };
   draftBlocked?: boolean;
   invitedCount: number;
@@ -2415,9 +2473,9 @@ export async function inviteCreatorsToCampaign(
   let campRow: any;
   try {
     const [row] = (await sql.query(
-      `SELECT id, public_id, status, title, brand_display_name, deliverables, compensation_model,
-              budget_per_video_eur, tkp_eur_cents, affiliate_enabled, affiliate_type,
-              affiliate_rate_bps, affiliate_fixed_cents, retainer_monthly_eur
+      `SELECT id, public_id, status, title, brand_display_name, description, deliverables, deadline,
+              compensation_model, budget_per_video_eur, tkp_eur_cents, max_payout_per_creator_cents,
+              affiliate_enabled, affiliate_type, affiliate_rate_bps, affiliate_fixed_cents, retainer_monthly_eur
        FROM brand_campaigns
        WHERE brand_id = $1 AND public_id = $2
        LIMIT 1`,
@@ -2427,8 +2485,8 @@ export async function inviteCreatorsToCampaign(
   } catch (err: any) {
     if (err?.code !== '42703') throw err;
     const [row] = (await sql.query(
-      `SELECT id, public_id, status, title, brand_display_name, deliverables, compensation_model,
-              budget_per_video_eur, tkp_eur_cents
+      `SELECT id, public_id, status, title, brand_display_name, description, deliverables, deadline,
+              compensation_model, budget_per_video_eur, tkp_eur_cents
        FROM brand_campaigns
        WHERE brand_id = $1 AND public_id = $2
        LIMIT 1`,
@@ -2460,6 +2518,10 @@ export async function inviteCreatorsToCampaign(
         : `${((Number(campRow.affiliate_rate_bps) || 1000) / 100).toFixed(0)} % Affiliate-Kickback`,
     );
   }
+  const maxPayoutPerCreatorEur =
+    campRow.max_payout_per_creator_cents != null && Number(campRow.max_payout_per_creator_cents) > 0
+      ? Math.round(Number(campRow.max_payout_per_creator_cents) / 100)
+      : null;
   const campaignInfo = {
     id: String(campRow.id),
     publicId: String(campRow.public_id),
@@ -2468,6 +2530,9 @@ export async function inviteCreatorsToCampaign(
     brandDisplayName: String(campRow.brand_display_name || 'Brand'),
     deliverables: String(campRow.deliverables || ''),
     compensationSummary: compParts.join(' + ') || 'Vergütung laut Briefing',
+    maxPayoutPerCreatorEur,
+    deadline: String(campRow.deadline || ''),
+    descriptionPreview: String(campRow.description || ''),
   };
 
   if (campStatus === 'draft') {

@@ -25,16 +25,26 @@ export function buildCreatorInvitedNotification({
   campaignTitle,
   compensationSummary,
   deliverables,
+  maxPayoutPerCreatorEur,
+  deadline,
+  descriptionPreview,
 }: {
   creatorName: string;
   brandName: string;
   campaignTitle: string;
   compensationSummary: string;
   deliverables?: string;
+  maxPayoutPerCreatorEur?: number | null;
+  deadline?: string;
+  descriptionPreview?: string;
 }) {
   const firstName = creatorName.trim().split(/\s+/)[0] || 'Creator';
   const portalUrl = `${BASE_URL}/konto/kampagnen`;
   const e = htmlEscape;
+  const cleanPreview = String(descriptionPreview || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
 
   const body = `<tr>
     <td class="email-pad" style="padding:8px 42px 32px;">
@@ -42,12 +52,15 @@ export function buildCreatorInvitedNotification({
       <p style="margin:14px 0 0;font-size:15px;line-height:25px;color:#5C6470;">
         <strong style="color:#202124;">${e(brandName)}</strong> hat dich persönlich zu einer Kampagne im UGC VZ Portal eingeladen.
       </p>
-      <div style="margin:22px 0;padding:18px 20px;border-radius:12px;background:#F5F7FA;border:1px solid #DCE2EA;font-size:14px;line-height:22px;">
+      <div style="margin:22px 0;padding:18px 20px;border-radius:12px;background:#F5F7FA;border:1px solid #DCE2EA;border-top:3px solid #06458F;font-size:14px;line-height:22px;">
         <div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#06458F;">Kampagne</div>
         <div style="margin-top:4px;font-size:17px;font-weight:800;color:#202124;">${e(campaignTitle)}</div>
         <div style="margin-top:10px;color:#202124;"><strong>Vergütung:</strong> <span style="color:#06458F;font-weight:700;">${e(compensationSummary)}</span></div>
+        ${maxPayoutPerCreatorEur ? `<div style="margin-top:6px;color:#5C6470;"><strong style="color:#202124;">Max. pro Creator:</strong> <span style="color:#D10523;font-weight:700;">bis zu ${maxPayoutPerCreatorEur.toLocaleString('de-DE')} €</span></div>` : ''}
         ${deliverables ? `<div style="margin-top:6px;color:#5C6470;"><strong style="color:#202124;">Umfang:</strong> ${e(deliverables)}</div>` : ''}
-        <div style="margin-top:8px;font-size:12px;color:#157347;font-weight:700;">✓ 0 % Plattformgebühr für Creator · Auszahlung direkt im Portal</div>
+        ${deadline ? `<div style="margin-top:6px;color:#5C6470;"><strong style="color:#202124;">Zeitraum / Frist:</strong> ${e(deadline)}</div>` : ''}
+        ${cleanPreview ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid #DCE2EA;color:#5C6470;font-size:13px;">„${e(cleanPreview)}${String(descriptionPreview || '').trim().length > 220 ? ' …' : ''}“</div>` : ''}
+        <div style="margin-top:10px;font-size:12px;color:#157347;font-weight:700;">✓ 0 % Plattformgebühr für Creator · Auszahlung direkt im Portal</div>
       </div>
       <table role="presentation" cellspacing="0" cellpadding="0" style="margin:22px 0;">
         <tr>
@@ -72,7 +85,7 @@ export function buildCreatorInvitedNotification({
       children: body,
       footerNote: 'Du erhältst diese Nachricht, weil eine Marke dich über das UGC VZ Portal eingeladen hat.',
     }),
-    text: `Hallo ${firstName},\n\n${brandName} hat dich zu einer Kampagne auf UGC VZ eingeladen:\n\nKampagne: ${campaignTitle}\nVergütung: ${compensationSummary}${deliverables ? `\nUmfang: ${deliverables}` : ''}\n0 % Gebühr für Creator.\n\nEinladung im Creator-Konto ansehen:\n${portalUrl}\n\nUGC VZ · track by track GmbH · Berlin`,
+    text: `Hallo ${firstName},\n\n${brandName} hat dich zu einer Kampagne auf UGC VZ eingeladen:\n\nKampagne: ${campaignTitle}\nVergütung: ${compensationSummary}${maxPayoutPerCreatorEur ? `\nMax. pro Creator: bis zu ${maxPayoutPerCreatorEur.toLocaleString('de-DE')} €` : ''}${deliverables ? `\nUmfang: ${deliverables}` : ''}${deadline ? `\nZeitraum / Frist: ${deadline}` : ''}${cleanPreview ? `\n\nKurz-Briefing: ${cleanPreview}` : ''}\n0 % Gebühr für Creator.\n\nEinladung im Creator-Konto ansehen:\n${portalUrl}\n\nUGC VZ · track by track GmbH · Berlin`,
   };
 }
 

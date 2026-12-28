@@ -63,6 +63,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       );
     }
 
+    let emailedCount = 0;
+    let reachableEmailCount = 0;
     if (result.newlyInvitedCreatorIds.length > 0) {
       try {
         const invitedRows = (await sql.query(
@@ -75,8 +77,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
              AND pc.notification_paused_at IS NULL`,
           [result.newlyInvitedCreatorIds],
         )) as unknown as Array<{ name: string; email: string }>;
+        reachableEmailCount = invitedRows.length;
 
-        await Promise.allSettled(
+        const deliveryResults = await Promise.allSettled(
           invitedRows.map((c) => {
             const mail = buildCreatorInvitedNotification({
               creatorName: String(c.name || 'Creator'),
@@ -84,6 +87,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
               campaignTitle: result.campaign.title,
               compensationSummary: result.campaign.compensationSummary,
               deliverables: result.campaign.deliverables,
+              maxPayoutPerCreatorEur: result.campaign.maxPayoutPerCreatorEur,
+              deadline: result.campaign.deadline,
+              descriptionPreview: result.campaign.descriptionPreview,
             });
             return sendCampaignNotificationEmail({
               to: String(c.email),
@@ -93,6 +99,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
             });
           }),
         );
+        emailedCount = deliveryResults.filter((r) => r.status === 'fulfilled' && r.value === true).length;
       } catch (notifyErr) {
         console.error(
           'Campaign invite creator notifications failed:',
@@ -101,11 +108,35 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       }
     }
 
+    const previewMail = buildCreatorInvitedNotification({
+      creatorName: 'Vorname',
+      brandName: result.campaign.brandDisplayName,
+      campaignTitle: result.campaign.title,
+      compensationSummary: result.campaign.compensationSummary,
+      deliverables: result.campaign.deliverables,
+      maxPayoutPerCreatorEur: result.campaign.maxPayoutPerCreatorEur,
+      deadline: result.campaign.deadline,
+      descriptionPreview: result.campaign.descriptionPreview,
+    });
+
     return NextResponse.json({
       success: true,
       campaignPublicId: result.campaign.publicId,
       invitedCount: result.invitedCount,
+      emailedCount,
+      skippedNotificationsCount: Math.max(0, result.invitedCount - reachableEmailCount),
       alreadyInCampaignCount: result.alreadyInCampaignCount,
+      mailPreview: {
+        from: 'UGC VZ <hi@ugc-vz.de>',
+        subject: previewMail.subject,
+        portalUrl: 'https://ugc-vz.de/konto/kampagnen',
+        brandName: result.campaign.brandDisplayName,
+        campaignTitle: result.campaign.title,
+        compensationSummary: result.campaign.compensationSummary,
+        deliverables: result.campaign.deliverables,
+        maxPayoutPerCreatorEur: result.campaign.maxPayoutPerCreatorEur ?? null,
+        deadline: result.campaign.deadline || '',
+      },
     });
   } catch (error) {
     console.error('Campaign creator invite failed:', error instanceof Error ? error.message : 'unknown');

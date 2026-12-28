@@ -24,6 +24,7 @@ import {
 import { toast } from 'react-toastify';
 import BudgetBar from '@/app/components/motion/BudgetBar';
 import SearchBox from '@/app/components/SearchBox';
+import BrandLogoMark from '@/app/components/BrandLogoMark';
 import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
 import { calculateCountedTkpCents } from '@/app/lib/platform-pricing';
 import type {
@@ -102,6 +103,8 @@ export default function CampaignDetailClient({
   const [draftBudgetInput, setDraftBudgetInput] = useState<string>(
     campaign.totalBudgetEur ? String(campaign.totalBudgetEur) : '',
   );
+  const [logoEditorOpen, setLogoEditorOpen] = useState(false);
+  const [brandLogoInput, setBrandLogoInput] = useState<string>(campaign.brandLogoUrl || '');
   const hasAffiliate = Boolean(campaign.affiliateEnabled || campaign.compensationModel === 'affiliate');
   const affiliateRateLabel = formatAffiliateRate(campaign);
   const requiresBudgetReservation =
@@ -140,6 +143,9 @@ export default function CampaignDetailClient({
     });
     if (data.campaign?.totalBudgetEur != null) {
       setDraftBudgetInput(String(data.campaign.totalBudgetEur));
+    }
+    if (data.campaign?.brandLogoUrl !== undefined) {
+      setBrandLogoInput(String(data.campaign.brandLogoUrl || ''));
     }
   };
 
@@ -438,77 +444,125 @@ export default function CampaignDetailClient({
             {adminContext ? 'Zurück zu Alle Marken (Admin)' : 'Zurück zum Marken-Konto'}
           </Link>
           <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                <span className="font-mono text-[#5C6470]">{campaign.publicId}</span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 ${
-                    campaign.status === 'active'
-                      ? 'bg-emerald-50 text-emerald-800'
+            <div className="flex min-w-0 items-start gap-4">
+              <BrandLogoMark
+                brandName={campaign.brandDisplayName}
+                logoUrl={logoEditorOpen ? brandLogoInput : campaign.brandLogoUrl}
+                website={campaign.brandWebsite}
+                targetUrl={campaign.affiliateTargetUrl}
+                email={billingSummary?.billingEmail}
+                size="lg"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                  <span className="font-bold uppercase tracking-[0.08em] text-[#06458F]">{campaign.brandDisplayName}</span>
+                  <span className="font-mono text-[#5C6470]">{campaign.publicId}</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 ${
+                      campaign.status === 'active'
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : campaign.status === 'draft'
+                          ? 'bg-amber-50 text-amber-800'
+                          : campaign.status === 'paused'
+                            ? 'bg-[#F5F7FA] text-[#5C6470]'
+                            : 'bg-[#EBF2FA] text-[#06458F]'
+                    }`}
+                  >
+                    {campaign.status === 'active'
+                      ? 'Aktiv'
                       : campaign.status === 'draft'
-                        ? 'bg-amber-50 text-amber-800'
+                        ? 'Entwurf'
                         : campaign.status === 'paused'
-                          ? 'bg-[#F5F7FA] text-[#5C6470]'
-                          : 'bg-[#EBF2FA] text-[#06458F]'
-                  }`}
-                >
-                  {campaign.status === 'active'
-                    ? 'Aktiv'
-                    : campaign.status === 'draft'
-                      ? 'Entwurf'
-                      : campaign.status === 'paused'
-                        ? 'Pausiert'
-                        : 'Abgeschlossen'}
-                </span>
-                <span className="rounded-full bg-[#06458F]/10 px-2.5 py-0.5 text-[#06458F]">
-                  {COMP_MODEL_BADGE[campaign.compensationModel] || campaign.compensationModel}
-                </span>
-                <span className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-[#5C6470]">
-                  {campaign.visibility === 'open' ? 'Offen ausgeschrieben' : 'Nur Direkteinladung'}
-                </span>
-                {campaign.requiresHighRiskBilling && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F2072A]/10 px-2.5 py-0.5 text-[#D10523]">
-                    <ShieldAlert size={11} /> Sonderbranche / High-Risk-Abrechnung
+                          ? 'Pausiert'
+                          : 'Abgeschlossen'}
                   </span>
-                )}
-              </div>
-              <h1 className="mt-2 text-3xl font-bold text-[#202124] sm:text-4xl">{campaign.title}</h1>
-              {campaign.retainerPerks && (
-                <p className="mt-2 inline-flex items-center rounded-full border border-[#06458F]/20 bg-[#F5F7FA] px-3 py-1 text-xs font-semibold text-[#202124]">
-                  Retainer-Perks: {campaign.retainerPerks}
-                </p>
-              )}
-              {campaign.discountCode && (
-                <p className="mt-2 inline-flex items-center rounded-full border border-[#06458F]/25 bg-[#06458F]/5 px-3 py-1 text-xs font-semibold text-[#06458F]">
-                  Aktions-Hinweis / Code: {campaign.discountCode}
-                </p>
-              )}
-              {hasAffiliate && (
-                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">
-                    <Coins size={12} aria-hidden="true" />
-                    {affiliateRateLabel}
+                  <span className="rounded-full bg-[#06458F]/10 px-2.5 py-0.5 text-[#06458F]">
+                    {COMP_MODEL_BADGE[campaign.compensationModel] || campaign.compensationModel}
                   </span>
-                  {campaign.affiliateTargetUrl && (
-                    <a
-                      href={campaign.affiliateTargetUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-1 font-medium text-[#06458F] hover:underline"
-                    >
-                      <Link2 size={12} aria-hidden="true" />
-                      Ziel-URL: {campaign.affiliateTargetUrl.replace(/^https?:\/\//i, '')}
-                    </a>
+                  <span className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 text-[#5C6470]">
+                    {campaign.visibility === 'open' ? 'Offen ausgeschrieben' : 'Nur Direkteinladung'}
+                  </span>
+                  {campaign.requiresHighRiskBilling && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F2072A]/10 px-2.5 py-0.5 text-[#D10523]">
+                      <ShieldAlert size={11} /> Sonderbranche / High-Risk-Abrechnung
+                    </span>
                   )}
+                </div>
+                <h1 className="mt-1.5 text-3xl font-bold text-[#202124] sm:text-4xl">{campaign.title}</h1>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                   <button
                     type="button"
-                    onClick={() => setTab('affiliate')}
-                    className="font-semibold text-[#06458F] underline underline-offset-2 hover:text-[#D10523]"
+                    onClick={() => setLogoEditorOpen((v) => !v)}
+                    className="font-semibold text-[#06458F] underline underline-offset-2 hover:text-[#053673]"
                   >
-                    Tracking-Links ansehen
+                    {logoEditorOpen
+                      ? 'Logo-Bearbeitung schließen'
+                      : campaign.brandLogoUrl
+                        ? 'Brand-Logo ändern'
+                        : 'Brand-Logo-URL hinterlegen'}
                   </button>
                 </div>
-              )}
+                {logoEditorOpen && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void patchCampaign({ brandLogoUrl: brandLogoInput.trim() }).then(() => setLogoEditorOpen(false));
+                    }}
+                    className="mt-2.5 flex flex-wrap items-center gap-2 rounded-input border border-[#DCE2EA] bg-[#F5F7FA] p-2.5"
+                  >
+                    <input
+                      type="url"
+                      value={brandLogoInput}
+                      onChange={(e) => setBrandLogoInput(e.target.value)}
+                      placeholder="https://nebelkind.com/logo.png"
+                      className="min-h-[36px] min-w-[240px] flex-1 rounded-input border border-[#DCE2EA] bg-white px-3 text-xs text-[#202124] outline-none focus:border-[#06458F]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busyId === 'campaign'}
+                      className="min-h-[36px] rounded-button bg-[#06458F] px-3 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                    >
+                      Logo speichern
+                    </button>
+                  </form>
+                )}
+                {campaign.retainerPerks && (
+                  <p className="mt-2 inline-flex items-center rounded-full border border-[#06458F]/20 bg-[#F5F7FA] px-3 py-1 text-xs font-semibold text-[#202124]">
+                    Retainer-Perks: {campaign.retainerPerks}
+                  </p>
+                )}
+                {campaign.discountCode && (
+                  <p className="mt-2 inline-flex items-center rounded-full border border-[#06458F]/25 bg-[#06458F]/5 px-3 py-1 text-xs font-semibold text-[#06458F]">
+                    Aktions-Hinweis / Code: {campaign.discountCode}
+                  </p>
+                )}
+                {hasAffiliate && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">
+                      <Coins size={12} aria-hidden="true" />
+                      {affiliateRateLabel}
+                    </span>
+                    {campaign.affiliateTargetUrl && (
+                      <a
+                        href={campaign.affiliateTargetUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-1 font-medium text-[#06458F] hover:underline"
+                      >
+                        <Link2 size={12} aria-hidden="true" />
+                        Ziel-URL: {campaign.affiliateTargetUrl.replace(/^https?:\/\//i, '')}
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setTab('affiliate')}
+                      className="font-semibold text-[#06458F] underline underline-offset-2 hover:text-[#D10523]"
+                    >
+                      Tracking-Links ansehen
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
@@ -1028,6 +1082,20 @@ export default function CampaignDetailClient({
                     inviteMode={{
                       campaignPublicId: campaign.publicId,
                       campaignTitle: campaign.title,
+                      brandName: campaign.brandDisplayName,
+                      compensationSummary:
+                        campaign.tkpEurCents && campaign.tkpEurCents > 0
+                          ? `${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`
+                          : campaign.compensationModel === 'retainer' && campaign.retainerMonthlyEur
+                            ? `${campaign.retainerMonthlyEur.toLocaleString('de-DE')} € / Monat`
+                            : campaign.budgetPerVideoEur && campaign.budgetPerVideoEur > 0
+                              ? `${campaign.budgetPerVideoEur.toLocaleString('de-DE')} € / Video`
+                              : COMP_MODEL_BADGE[campaign.compensationModel] || campaign.compensationModel,
+                      deliverables: campaign.deliverables,
+                      maxPayoutPerCreatorEur: campaign.maxPayoutPerCreatorCents
+                        ? Math.round(campaign.maxPayoutPerCreatorCents / 100)
+                        : null,
+                      deadline: campaign.deadline,
                       alreadyInvitedCreatorIds: applications.map((a) => a.creatorPublicId),
                       onInvited: () => {
                         void reload();

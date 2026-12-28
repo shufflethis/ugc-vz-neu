@@ -7,6 +7,8 @@ import {
   BadgeCheck,
   BriefcaseBusiness,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Coins,
   Copy,
   ExternalLink,
@@ -19,6 +21,7 @@ import {
 import type { CreatorCampaignItem, SubmissionStatus } from '@/app/lib/brand-workspace';
 import { trackUGCEvents } from '@/app/lib/analytics';
 import NetworkLogo from '@/app/components/NetworkLogo';
+import BrandLogoMark from '@/app/components/BrandLogoMark';
 
 const fieldClass =
   'w-full rounded-lg border border-[#DCE2EA] bg-white px-3.5 py-2.5 text-sm text-[#202124] outline-none transition focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/10';
@@ -80,6 +83,21 @@ const formatAffiliateSummary = (item: CreatorCampaignItem): string => {
   return `${pct} % Affiliate-Kickback`;
 };
 
+const formatRateHighlight = (item: CreatorCampaignItem): string => {
+  if (item.tkpEurCents && item.tkpEurCents > 0) {
+    return `${(item.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`;
+  }
+  if (item.compensationModel === 'retainer' && item.retainerMonthlyEur) {
+    return `${item.retainerMonthlyEur.toLocaleString('de-DE')} € / Monat`;
+  }
+  if (item.budgetPerVideoEur && item.budgetPerVideoEur > 0) {
+    return `${item.budgetPerVideoEur.toLocaleString('de-DE')} € / Video`;
+  }
+  const aff = formatAffiliateSummary(item);
+  if (aff) return aff;
+  return COMP_MODEL_LABEL[item.compensationModel];
+};
+
 const formatBudget = (item: CreatorCampaignItem) => {
   const parts: string[] = [];
   if (item.compensationModel === 'retainer' && item.retainerMonthlyEur) {
@@ -138,7 +156,7 @@ export default function CreatorCampaignsClient({
 
   return (
     <div className="min-h-screen px-4 pb-24 pt-10 text-[#202124] sm:px-8 sm:pt-14 md:px-16 lg:px-24">
-      <div className="mx-auto max-w-5xl py-6">
+      <div className="mx-auto max-w-6xl py-6">
         <Link
           href="/konto"
           className="inline-flex items-center gap-2 text-sm font-semibold text-[#5C6470] hover:text-[#06458F]"
@@ -241,7 +259,7 @@ export default function CreatorCampaignsClient({
         </div>
 
         {/* Tab content */}
-        <div className="mt-6 space-y-5">
+        <div className="mt-6">
           {tab === 'my' ? (
             filteredMy.length === 0 ? (
               <div className="rounded-xl border border-[#DCE2EA] bg-white p-10 text-center">
@@ -264,25 +282,28 @@ export default function CreatorCampaignsClient({
                 </button>
               </div>
             ) : (
-              filteredMy.map((item) => (
-                <CampaignCard
-                  key={item.campaignPublicId}
-                  item={item}
-                  onUpdated={async (msg) => {
-                    setErrorMsg('');
-                    setToastMsg(msg);
-                    await refresh();
-                  }}
-                  onNotice={(msg) => {
-                    setErrorMsg('');
-                    setToastMsg(msg);
-                  }}
-                  onError={(err) => {
-                    setToastMsg('');
-                    setErrorMsg(err);
-                  }}
-                />
-              ))
+              <div className={`grid gap-5 ${filteredMy.length > 1 ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
+                {filteredMy.map((item) => (
+                  <CampaignCard
+                    key={item.campaignPublicId}
+                    item={item}
+                    defaultExpanded={filteredMy.length === 1}
+                    onUpdated={async (msg) => {
+                      setErrorMsg('');
+                      setToastMsg(msg);
+                      await refresh();
+                    }}
+                    onNotice={(msg) => {
+                      setErrorMsg('');
+                      setToastMsg(msg);
+                    }}
+                    onError={(err) => {
+                      setToastMsg('');
+                      setErrorMsg(err);
+                    }}
+                  />
+                ))}
+              </div>
             )
           ) : filteredOpen.length === 0 ? (
             <div className="rounded-xl border border-[#DCE2EA] bg-white p-10 text-center">
@@ -314,26 +335,29 @@ export default function CreatorCampaignsClient({
               )}
             </div>
           ) : (
-            filteredOpen.map((item) => (
-              <CampaignCard
-                key={item.campaignPublicId}
-                item={item}
-                onUpdated={async (msg) => {
-                  setErrorMsg('');
-                  setToastMsg(msg);
-                  await refresh();
-                  setTab('my');
-                }}
-                onNotice={(msg) => {
-                  setErrorMsg('');
-                  setToastMsg(msg);
-                }}
-                onError={(err) => {
-                  setToastMsg('');
-                  setErrorMsg(err);
-                }}
-              />
-            ))
+            <div className={`grid gap-5 ${filteredOpen.length > 1 ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
+              {filteredOpen.map((item) => (
+                <CampaignCard
+                  key={item.campaignPublicId}
+                  item={item}
+                  defaultExpanded={filteredOpen.length === 1}
+                  onUpdated={async (msg) => {
+                    setErrorMsg('');
+                    setToastMsg(msg);
+                    await refresh();
+                    setTab('my');
+                  }}
+                  onNotice={(msg) => {
+                    setErrorMsg('');
+                    setToastMsg(msg);
+                  }}
+                  onError={(err) => {
+                    setToastMsg('');
+                    setErrorMsg(err);
+                  }}
+                />
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -343,15 +367,18 @@ export default function CreatorCampaignsClient({
 
 function CampaignCard({
   item,
+  defaultExpanded = false,
   onUpdated,
   onNotice,
   onError,
 }: {
   item: CreatorCampaignItem;
+  defaultExpanded?: boolean;
   onUpdated: (msg: string) => Promise<void>;
   onNotice: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const defaultPlatforms = item.targetPlatforms.length
     ? item.targetPlatforms
     : item.platforms.filter((p) => CREATOR_POST_PLATFORMS.some((cp) => cp.id === p));
@@ -492,34 +519,155 @@ function CampaignCard({
     }
   };
 
+  const rateHighlight = formatRateHighlight(item);
+  const maxCreatorEur = item.maxPayoutPerCreatorCents ? Math.round(item.maxPayoutPerCreatorCents / 100) : null;
+  const expandCtaLabel =
+    item.status === 'invited'
+      ? 'Einladung ansehen'
+      : canSubmitContent
+        ? 'Clip einreichen & Details'
+        : item.status === 'open'
+          ? 'Briefing & Bewerben'
+          : 'Details & Status';
+
   return (
-    <article className="rounded-xl border border-[#DCE2EA] bg-white p-6 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C6470]">
-            <span className="font-semibold text-[#202124]">{item.brandDisplayName}</span>
-            <span>·</span>
-            <span className="font-mono">{item.campaignPublicId}</span>
-            <span className="rounded-full bg-[#06458F]/10 px-2 py-0.5 font-semibold text-[#06458F]">
-              {COMP_MODEL_LABEL[item.compensationModel]}
-            </span>
-            {item.niche && (
-              <>
-                <span>·</span>
-                <span>{item.niche}</span>
-              </>
-            )}
-          </div>
-          <h2 className="mt-1 text-xl font-bold text-[#202124]">{item.title}</h2>
-        </div>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badge.className}`}>
-          {badge.label}
-        </span>
+    <article
+      className={`flex h-full flex-col overflow-hidden rounded-xl border bg-white shadow-[0_1px_3px_rgba(6,69,143,0.05)] transition-all hover:border-[#06458F]/70 hover:shadow-[0_10px_28px_rgba(6,69,143,0.09)] ${
+        expanded ? 'border-[#06458F]/50 md:col-span-2' : 'border-[#DCE2EA]'
+      }`}
+    >
+      {/* UGC VZ Brand CI Kopfstreifen */}
+      <div className="flex h-1.5 w-full" aria-hidden="true">
+        <span className="w-4/5 bg-[#06458F]" />
+        <span className="w-1/5 bg-[#F2072A]" />
       </div>
 
-      {item.description && (
-        <p className="mt-3 whitespace-pre-line text-sm leading-6 text-[#5C6470]">{item.description}</p>
-      )}
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <BrandLogoMark
+              brandName={item.brandDisplayName}
+              logoUrl={item.brandLogoUrl}
+              website={item.brandWebsite}
+              targetUrl={item.affiliateTargetUrl}
+              size="md"
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="truncate font-bold uppercase tracking-[0.08em] text-[#06458F]">
+                  {item.brandDisplayName}
+                </span>
+                {item.niche && (
+                  <>
+                    <span className="text-[#94A3B8]">·</span>
+                    <span className="text-[#5C6470]">{item.niche}</span>
+                  </>
+                )}
+              </div>
+              <p className="font-mono text-[11px] text-[#5C6470]">{item.campaignPublicId}</p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badge.className}`}>
+              {badge.label}
+            </span>
+            {expanded && (
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#DCE2EA] bg-white px-2.5 py-1 text-xs font-semibold text-[#5C6470] hover:border-[#06458F] hover:text-[#06458F]"
+              >
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                Kompakt
+              </button>
+            )}
+          </div>
+        </div>
+
+        <h2 className="mt-3 text-lg font-bold leading-snug text-[#202124] sm:text-xl">{item.title}</h2>
+
+        {/* UGC VZ CI Highlight-Leiste */}
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          <span className="inline-flex items-center rounded-md bg-[#EBF2FA] px-2.5 py-1 text-xs font-bold tabular-nums text-[#06458F]">
+            {rateHighlight}
+          </span>
+          {maxCreatorEur ? (
+            <span className="inline-flex items-center rounded-md bg-[#FFF5F6] px-2.5 py-1 text-xs font-bold tabular-nums text-[#C90522]">
+              Max. {maxCreatorEur.toLocaleString('de-DE')}&nbsp;€ / Creator
+            </span>
+          ) : null}
+          <span className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+            0 % Gebühr
+          </span>
+          {item.totalBudgetEur && (
+            <span className="inline-flex items-center rounded-md border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#202124]">
+              Pool {item.totalBudgetEur.toLocaleString('de-DE')}&nbsp;€
+            </span>
+          )}
+        </div>
+
+        <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5C6470]">
+          <span>
+            {item.platforms.length
+              ? item.platforms.slice(0, 3).map((p) => PLATFORM_LABEL[p] || p).join(', ')
+              : 'Plattform flexibel'}
+          </span>
+          {item.deliverables && (
+            <>
+              <span>·</span>
+              <span className="truncate">{item.deliverables}</span>
+            </>
+          )}
+          {item.deadline && (
+            <>
+              <span>·</span>
+              <span>Frist: {item.deadline}</span>
+            </>
+          )}
+        </p>
+
+        {!expanded && (
+          <>
+            {item.description && (
+              <p className="mt-3 line-clamp-2 text-sm leading-6 text-[#5C6470]">{item.description}</p>
+            )}
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE2EA]/70 pt-4">
+              <div className="text-xs text-[#5C6470]">
+                {item.submissions.length > 0 ? (
+                  <span>
+                    <strong className="text-[#202124]">{item.submissions.length}</strong>{' '}
+                    {item.submissions.length === 1 ? 'Clip eingereicht' : 'Clips eingereicht'}
+                  </span>
+                ) : item.remainingBudgetEur !== null ? (
+                  item.capReached ? (
+                    <span className="font-semibold text-[#C90522]">Budget-Limit erreicht</span>
+                  ) : (
+                    <span>
+                      Noch <strong className="text-[#202124]">{item.remainingBudgetEur.toLocaleString('de-DE')}&nbsp;€</strong> frei
+                    </span>
+                  )
+                ) : (
+                  <span>{COMP_MODEL_LABEL[item.compensationModel]}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#06458F] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#053673]"
+              >
+                {expandCtaLabel}
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        )}
+
+        {expanded && (
+          <div className="mt-4 border-t border-[#DCE2EA]/80 pt-4">
+            {item.description && (
+              <p className="whitespace-pre-line text-sm leading-6 text-[#5C6470]">{item.description}</p>
+            )}
 
       {(item.briefingChecklist.length > 0 || item.requiredMention || item.requiredHashtags) && (
         <div className="mt-3 space-y-2 rounded-xl border border-[#06458F]/20 bg-[#F5F7FA] p-4 text-xs">
@@ -998,6 +1146,9 @@ function CampaignCard({
           onError={onError}
         />
       )}
+          </div>
+        )}
+      </div>
     </article>
   );
 }

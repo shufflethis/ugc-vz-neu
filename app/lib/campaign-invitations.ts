@@ -48,8 +48,9 @@ export async function dispatchPendingCampaignInvitations(
   let campRow: any;
   try {
     const [row] = (await sql.query(
-      `SELECT id, status, title, brand_display_name, deliverables, compensation_model,
-              budget_per_video_eur, tkp_eur_cents, affiliate_enabled, affiliate_type,
+      `SELECT id, status, title, brand_display_name, description, deliverables, deadline,
+              compensation_model, budget_per_video_eur, tkp_eur_cents,
+              max_payout_per_creator_cents, affiliate_enabled, affiliate_type,
               affiliate_rate_bps, affiliate_fixed_cents, retainer_monthly_eur
        FROM brand_campaigns
        WHERE id = $1
@@ -60,8 +61,8 @@ export async function dispatchPendingCampaignInvitations(
   } catch (err: any) {
     if (err?.code !== '42703') throw err;
     const [row] = (await sql.query(
-      `SELECT id, status, title, brand_display_name, deliverables, compensation_model,
-              budget_per_video_eur, tkp_eur_cents
+      `SELECT id, status, title, brand_display_name, description, deliverables, deadline,
+              compensation_model, budget_per_video_eur, tkp_eur_cents
        FROM brand_campaigns
        WHERE id = $1
        LIMIT 1`,
@@ -100,6 +101,10 @@ export async function dispatchPendingCampaignInvitations(
     affiliateRateBps: campRow.affiliate_rate_bps == null ? null : Number(campRow.affiliate_rate_bps),
     affiliateFixedCents: campRow.affiliate_fixed_cents == null ? null : Number(campRow.affiliate_fixed_cents),
   });
+  const maxPayoutPerCreatorEur =
+    campRow.max_payout_per_creator_cents != null && Number(campRow.max_payout_per_creator_cents) > 0
+      ? Math.round(Number(campRow.max_payout_per_creator_cents) / 100)
+      : null;
 
   let notifiedCount = 0;
   try {
@@ -122,6 +127,9 @@ export async function dispatchPendingCampaignInvitations(
           campaignTitle: String(campRow.title || 'UGC-Kampagne'),
           compensationSummary,
           deliverables: String(campRow.deliverables || ''),
+          maxPayoutPerCreatorEur,
+          deadline: String(campRow.deadline || ''),
+          descriptionPreview: String(campRow.description || ''),
         });
         return sendCampaignNotificationEmail({
           to: String(c.email),

@@ -3,7 +3,6 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  Building2,
   CheckCircle2,
   Download,
   ExternalLink,
@@ -13,6 +12,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
+import BrandLogoMark from '@/app/components/BrandLogoMark';
 import type {
   AdminBrandOverviewItem,
   AdminBrandsOverviewPayload,
@@ -420,9 +420,9 @@ export default function AdminBrandsPanel() {
             Keine Kampagnen für den aktuellen Filter gefunden.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             {filteredCampaigns.map((camp) => (
-              <AdminCampaignRow key={camp.id} camp={camp} />
+              <AdminCampaignCard key={camp.id} camp={camp} />
             ))}
           </div>
         )}
@@ -450,31 +450,39 @@ export default function AdminBrandsPanel() {
                   className="rounded-card border border-[#DCE2EA] bg-white p-5 transition-colors hover:border-[#06458F]/40"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Building2 size={16} className="shrink-0 text-[#06458F]" aria-hidden="true" />
-                        <h4 className="text-base font-bold text-[#202124]">
-                          {brand.companyName || brand.contactName || 'Ohne Firmennamen'}
-                        </h4>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            brand.emailVerifiedAt
-                              ? 'bg-emerald-50 text-emerald-800'
-                              : 'bg-amber-50 text-amber-800'
-                          }`}
-                        >
-                          {brand.emailVerifiedAt ? 'Verifiziert' : 'E-Mail offen'}
-                        </span>
-                        <span className="rounded-full bg-[#F5F7FA] px-2.5 py-0.5 text-xs font-medium text-[#5C6470]">
-                          {brand.campaignCount} {brand.campaignCount === 1 ? 'Kampagne' : 'Kampagnen'}
-                          {brand.activeCampaignCount > 0 ? ` (${brand.activeCampaignCount} aktiv)` : ''}
-                        </span>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <BrandLogoMark
+                        brandName={brand.companyName || brand.contactName || brand.email}
+                        logoUrl={brand.logoUrl}
+                        website={brand.website}
+                        email={brand.email}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-base font-bold text-[#202124]">
+                            {brand.companyName || brand.contactName || 'Ohne Firmennamen'}
+                          </h4>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              brand.emailVerifiedAt
+                                ? 'bg-emerald-50 text-emerald-800'
+                                : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {brand.emailVerifiedAt ? 'Verifiziert' : 'E-Mail offen'}
+                          </span>
+                          <span className="rounded-full bg-[#F5F7FA] px-2.5 py-0.5 text-xs font-medium text-[#5C6470]">
+                            {brand.campaignCount} {brand.campaignCount === 1 ? 'Kampagne' : 'Kampagnen'}
+                            {brand.activeCampaignCount > 0 ? ` (${brand.activeCampaignCount} aktiv)` : ''}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-[#5C6470]">
+                          {brand.email}
+                          {brand.contactName && brand.companyName ? ` · ${brand.contactName}` : ''}
+                          {brand.createdAt ? ` · seit ${formatShortDate(brand.createdAt)}` : ''}
+                        </p>
                       </div>
-                      <p className="mt-1 text-sm text-[#5C6470]">
-                        {brand.email}
-                        {brand.contactName && brand.companyName ? ` · ${brand.contactName}` : ''}
-                        {brand.createdAt ? ` · seit ${formatShortDate(brand.createdAt)}` : ''}
-                      </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
@@ -783,85 +791,165 @@ export default function AdminBrandsPanel() {
   );
 }
 
-function AdminCampaignRow({ camp }: { camp: AdminCampaignOverviewItem }) {
+const PLATFORM_LABELS: Record<string, string> = {
+  tiktok: 'TikTok',
+  instagram: 'Instagram',
+  youtube: 'YouTube',
+  linkedin: 'LinkedIn',
+  tiktok_shop: 'TikTok Shop',
+  files_only: 'Videodateien',
+  meta_ads: 'Meta Ads',
+};
+
+function formatAdminRate(camp: AdminCampaignOverviewItem): string {
+  if (camp.tkpEurCents && camp.tkpEurCents > 0) {
+    return `${(camp.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`;
+  }
+  if (camp.budgetPerVideoEur && camp.budgetPerVideoEur > 0) {
+    return `${camp.budgetPerVideoEur.toLocaleString('de-DE')} € / Video`;
+  }
+  return MODEL_LABELS[camp.compensationModel] || camp.compensationModel;
+}
+
+function AdminCampaignCard({ camp }: { camp: AdminCampaignOverviewItem }) {
   const statusInfo = STATUS_BADGES[camp.status] || STATUS_BADGES.draft;
   const openClips = Math.max(0, camp.counts.submissions - camp.counts.approvedSubmissions);
+  const maxCreatorEur = camp.maxPayoutPerCreatorCents
+    ? Math.round(camp.maxPayoutPerCreatorCents / 100)
+    : null;
+  const displayBrand = camp.brandDisplayName || camp.brandCompanyName || 'Unbekannte Marke';
 
   return (
-    <article className="rounded-card border border-[#DCE2EA] bg-white p-5 transition-colors hover:border-[#06458F]">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-mono font-semibold text-[#5C6470]">{camp.publicId}</span>
-            <span className={`rounded-full px-2.5 py-0.5 font-semibold ${statusInfo.cls}`}>
-              {statusInfo.label}
-            </span>
-            <span className="rounded-full bg-[#06458F]/10 px-2.5 py-0.5 font-semibold text-[#06458F]">
-              {MODEL_LABELS[camp.compensationModel] || camp.compensationModel}
-            </span>
-            <span className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 font-medium text-[#202124]">
-              {camp.brandCompanyName || camp.brandDisplayName || 'Unbekannte Marke'} · {camp.brandEmail}
-            </span>
-          </div>
+    <article className="group flex h-full flex-col overflow-hidden rounded-card border border-[#DCE2EA] bg-white shadow-[0_1px_3px_rgba(6,69,143,0.05)] transition-all hover:-translate-y-0.5 hover:border-[#06458F] hover:shadow-[0_10px_28px_rgba(6,69,143,0.10)]">
+      {/* UGC VZ Brand CI Kopfstreifen */}
+      <div className="flex h-1.5 w-full" aria-hidden="true">
+        {camp.status === 'draft' ? (
+          <span className="w-full bg-amber-400" />
+        ) : camp.status === 'completed' ? (
+          <span className="w-full bg-[#94A3B8]" />
+        ) : (
+          <>
+            <span className="w-4/5 bg-[#06458F]" />
+            <span className="w-1/5 bg-[#F2072A]" />
+          </>
+        )}
+      </div>
 
-          <h4 className="mt-2 text-lg font-bold text-[#202124]">
-            <Link
-              href={`/brand/kampagnen/${camp.publicId}`}
-              className="hover:text-[#06458F] hover:underline"
-            >
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <BrandLogoMark
+              brandName={displayBrand}
+              logoUrl={camp.brandLogoUrl}
+              website={camp.brandWebsite}
+              targetUrl={camp.affiliateTargetUrl}
+              email={camp.brandEmail}
+              size="md"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold uppercase tracking-[0.08em] text-[#06458F]">
+                {displayBrand}
+              </p>
+              <p className="truncate text-[11px] text-[#5C6470]" title={camp.brandEmail}>
+                {camp.brandEmail}
+              </p>
+            </div>
+          </div>
+          <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusInfo.cls}`}>
+            {statusInfo.label}
+          </span>
+        </div>
+
+        <div className="mt-3">
+          <h4 className="line-clamp-2 text-base font-bold leading-snug text-[#202124] group-hover:text-[#06458F]">
+            <Link href={`/brand/kampagnen/${camp.publicId}`} className="hover:underline">
               {camp.title}
             </Link>
           </h4>
-
-          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-5">
-            <div>
-              <dt className="text-[#5C6470]">Budget / Reserviert</dt>
-              <dd className="font-semibold tabular-nums text-[#202124]">
-                {camp.totalBudgetEur ? `${camp.totalBudgetEur.toLocaleString('de-DE')} €` : '–'}
-                {camp.reservation
-                  ? ` (${fmtEur(camp.reservation.reservedCents)} res.)`
-                  : camp.status === 'draft'
-                    ? ' (offen)'
-                    : ''}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#5C6470]">Bewerbungen</dt>
-              <dd className="font-semibold tabular-nums text-[#202124]">
-                {camp.counts.applied.toLocaleString('de-DE')}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#5C6470]">Ausgewählt</dt>
-              <dd className="font-semibold tabular-nums text-[#202124]">
-                {camp.counts.selected.toLocaleString('de-DE')}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#5C6470]">Clips</dt>
-              <dd className="font-semibold tabular-nums text-[#202124]">
-                {camp.counts.submissions.toLocaleString('de-DE')}
-                {openClips > 0 ? (
-                  <span className="ml-1 text-[#06458F]">({openClips} offen)</span>
-                ) : null}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#5C6470]">Views</dt>
-              <dd className="font-semibold tabular-nums text-[#202124]">
-                {camp.metrics.totalViews.toLocaleString('de-DE')}
-              </dd>
-            </div>
-          </dl>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-[#5C6470]">
+            <span className="font-mono font-semibold">{camp.publicId}</span>
+            <span>·</span>
+            <span>{camp.visibility === 'open' ? 'Offen' : 'Nur Einladung'}</span>
+            {camp.platforms.length > 0 && (
+              <>
+                <span>·</span>
+                <span>{camp.platforms.slice(0, 2).map((p) => PLATFORM_LABELS[p] || p).join(', ')}</span>
+              </>
+            )}
+          </p>
         </div>
 
-        <Link
-          href={`/brand/kampagnen/${camp.publicId}`}
-          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-button border border-[#06458F] bg-white px-4 text-xs font-semibold text-[#06458F] transition-colors hover:bg-[#06458F] hover:text-white"
-        >
-          Kampagne öffnen
-          <ExternalLink size={13} aria-hidden="true" />
-        </Link>
+        {/* UGC VZ Highlight-Box: Verguetung & Budget */}
+        <div className="mt-3.5 grid grid-cols-2 gap-2 rounded-input border border-[#DCE2EA] bg-[#F5F7FA] p-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-[#5C6470]">Vergütung</p>
+            <p className="mt-0.5 truncate text-xs font-bold tabular-nums text-[#06458F]" title={formatAdminRate(camp)}>
+              {formatAdminRate(camp)}
+            </p>
+            {maxCreatorEur ? (
+              <p className="mt-0.5 text-[11px] font-bold tabular-nums text-[#C90522]">
+                Max. {maxCreatorEur.toLocaleString('de-DE')} € / Creator
+              </p>
+            ) : null}
+          </div>
+          <div className="min-w-0 border-l border-[#DCE2EA] pl-2.5">
+            <p className="text-[11px] font-medium text-[#5C6470]">Budget / Status</p>
+            <p className="mt-0.5 text-xs font-bold tabular-nums text-[#202124]">
+              {camp.totalBudgetEur ? `${camp.totalBudgetEur.toLocaleString('de-DE')} € netto` : '–'}
+            </p>
+            <p className="mt-0.5 truncate text-[11px] tabular-nums text-[#5C6470]">
+              {camp.reservation
+                ? `${fmtEur(camp.reservation.reservedCents)} reserviert`
+                : camp.status === 'draft'
+                  ? 'Noch nicht reserviert'
+                  : 'Aktiv'}
+            </p>
+          </div>
+        </div>
+
+        {/* 4-KPI-Leiste */}
+        <dl className="mt-3.5 grid grid-cols-4 gap-1.5 rounded-input border border-[#EAEFF5] bg-white px-2.5 py-2 text-center">
+          <div>
+            <dt className="text-[10px] text-[#5C6470]">Bewerb.</dt>
+            <dd className="text-xs font-bold tabular-nums text-[#202124]">
+              {camp.counts.applied.toLocaleString('de-DE')}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] text-[#5C6470]">Ausgew.</dt>
+            <dd className="text-xs font-bold tabular-nums text-[#202124]">
+              {camp.counts.selected.toLocaleString('de-DE')}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] text-[#5C6470]">Clips</dt>
+            <dd className="text-xs font-bold tabular-nums text-[#202124]">
+              {camp.counts.submissions.toLocaleString('de-DE')}
+              {openClips > 0 ? <span className="ml-0.5 text-[#D10523]">*</span> : null}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] text-[#5C6470]">Views</dt>
+            <dd className="text-xs font-bold tabular-nums text-[#202124]">
+              {camp.metrics.totalViews.toLocaleString('de-DE')}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="mt-auto pt-4">
+          {openClips > 0 && (
+            <p className="mb-2 text-xs font-bold text-[#C90522]">
+              {openClips === 1 ? '1 Clip wartet auf Prüfung' : `${openClips} Clips warten auf Prüfung`}
+            </p>
+          )}
+          <Link
+            href={`/brand/kampagnen/${camp.publicId}`}
+            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-button border border-[#06458F] bg-white px-4 text-xs font-semibold text-[#06458F] transition-colors hover:bg-[#06458F] hover:text-white"
+          >
+            Kampagne öffnen
+            <ExternalLink size={13} aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </article>
   );

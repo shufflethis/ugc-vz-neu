@@ -53,8 +53,13 @@ import { AGENT_UI_EVENTS } from './WebMcpProvider';
 export interface SearchBoxInviteMode {
   campaignPublicId: string;
   campaignTitle: string;
+  brandName?: string;
+  compensationSummary?: string;
+  deliverables?: string;
+  maxPayoutPerCreatorEur?: number | null;
+  deadline?: string;
   alreadyInvitedCreatorIds?: string[];
-  onInvited?: (result: { invitedCount: number; alreadyInCampaignCount: number }) => void;
+  onInvited?: (result: { invitedCount: number; emailedCount?: number; alreadyInCampaignCount: number }) => void;
 }
 
 interface SearchBoxProps {
@@ -113,6 +118,13 @@ export default function SearchBox({ initialQuery = '', initialPlatform, initialT
   const [profileCreator, setProfileCreator] = useState<SearchCreator | null>(null);
   const [newlyInvitedIds, setNewlyInvitedIds] = useState<string[]>([]);
   const [invitingCreators, setInvitingCreators] = useState(false);
+  const [showInviteMailPreview, setShowInviteMailPreview] = useState(false);
+  const [lastInviteReceipt, setLastInviteReceipt] = useState<{
+    invitedCount: number;
+    emailedCount: number;
+    skippedNotificationsCount: number;
+    subject: string;
+  } | null>(null);
   const searchInputRef = useRef<HTMLTextAreaElement>(null);
   const lastTrackedResultsRef = useRef('');
   const lastTrackedNoResultsRef = useRef('');
@@ -124,6 +136,7 @@ export default function SearchBox({ initialQuery = '', initialPlatform, initialT
 
   useEffect(() => {
     setNewlyInvitedIds([]);
+    setLastInviteReceipt(null);
   }, [inviteMode?.campaignPublicId]);
 
   // Use custom hooks
@@ -419,19 +432,34 @@ export default function SearchBox({ initialQuery = '', initialPlatform, initialT
         throw new Error(data.error || 'Einladungen konnten nicht gesendet werden.');
       }
       const invitedCount = Number(data.invitedCount) || 0;
+      const emailedCount = Number(data.emailedCount) || 0;
+      const skippedNotificationsCount = Number(data.skippedNotificationsCount) || 0;
       const alreadyCount = Number(data.alreadyInCampaignCount) || 0;
       setNewlyInvitedIds((prev) => Array.from(new Set([...prev, ...selectedCreators])));
       clearSelection();
       if (invitedCount > 0) {
+        setLastInviteReceipt({
+          invitedCount,
+          emailedCount,
+          skippedNotificationsCount,
+          subject: String(
+            data.mailPreview?.subject ||
+              `Einladung von ${inviteMode.brandName || 'eurer Marke'}: ${inviteMode.campaignTitle}`,
+          ),
+        });
+        const mailNote =
+          emailedCount > 0
+            ? ` ${emailedCount} Einladungs-E-Mail${emailedCount === 1 ? '' : 's'} versendet.`
+            : ' Im Creator-Konto unter /konto/kampagnen sofort sichtbar.';
         toast.success(
           invitedCount === 1
-            ? `1 Creator in „${inviteMode.campaignTitle}“ eingeladen.`
-            : `${invitedCount} Creator in „${inviteMode.campaignTitle}“ eingeladen.`,
+            ? `1 Creator in „${inviteMode.campaignTitle}“ eingeladen.${mailNote}`
+            : `${invitedCount} Creator in „${inviteMode.campaignTitle}“ eingeladen.${mailNote}`,
         );
       } else if (alreadyCount > 0) {
         toast.info('Die ausgewählten Creator sind bereits in dieser Kampagne.');
       }
-      inviteMode.onInvited?.({ invitedCount, alreadyInCampaignCount: alreadyCount });
+      inviteMode.onInvited?.({ invitedCount, emailedCount, alreadyInCampaignCount: alreadyCount });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Einladung fehlgeschlagen.');
     } finally {
@@ -1036,38 +1064,119 @@ export default function SearchBox({ initialQuery = '', initialPlatform, initialT
 
             {/* Direkt-Einladungsleiste im eingeloggten Brand-Workspace oder oeffentliches Auswahl-Popup */}
             {inviteMode ? (
-              selectedCreators.length > 0 && (
-                <div className="sticky bottom-4 z-30 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#06458F]/30 bg-[#062A59] px-5 py-4 text-white shadow-[0_12px_32px_rgba(6,42,89,0.28)]">
-                  <div className="text-left">
-                    <p className="text-sm font-bold">
-                      {selectedCreators.length === 1
-                        ? '1 Creator ausgewählt'
-                        : `${selectedCreators.length} Creator ausgewählt`}
+              <div className="space-y-3">
+                {lastInviteReceipt && (
+                  <div
+                    role="status"
+                    className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-xs text-emerald-950"
+                  >
+                    <p className="font-bold text-emerald-900">
+                      {lastInviteReceipt.invitedCount === 1
+                        ? '1 Creator eingeladen'
+                        : `${lastInviteReceipt.invitedCount} Creator eingeladen`}
+                      {lastInviteReceipt.emailedCount > 0
+                        ? ` · ${lastInviteReceipt.emailedCount} Einladungs-E-Mail${lastInviteReceipt.emailedCount === 1 ? '' : 's'} über hi@ugc-vz.de versendet`
+                        : ' · Einladung sofort im Creator-Konto unter ugc-vz.de/konto/kampagnen sichtbar'}
                     </p>
-                    <p className="text-xs text-white/80">
-                      Direkt einladen in: <strong className="text-white">{inviteMode.campaignTitle}</strong>
+                    <p className="mt-1 text-emerald-900/90">
+                      Betreff: <span className="font-semibold">„{lastInviteReceipt.subject}“</span>
+                      {lastInviteReceipt.skippedNotificationsCount > 0
+                        ? ` (${lastInviteReceipt.skippedNotificationsCount} Creator haben E-Mail-Benachrichtigungen pausiert und sehen die Einladung direkt im Portal.)`
+                        : ' — inkl. Vergütung, Umfang & Direktlink zum Briefing im Creator-Konto.'}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={invitingCreators}
-                      onClick={() => clearSelection()}
-                      className="rounded-xl border border-white/30 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"
-                    >
-                      Auswahl leeren
-                    </button>
-                    <button
-                      type="button"
-                      disabled={invitingCreators}
-                      onClick={handleInviteSelected}
-                      className="rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#06458F] hover:bg-[#F5F7FA] disabled:opacity-60"
-                    >
-                      {invitingCreators ? 'Wird eingeladen …' : `Jetzt einladen (${selectedCreators.length})`}
-                    </button>
+                )}
+
+                {selectedCreators.length > 0 && (
+                  <div className="sticky bottom-4 z-30 mt-6 rounded-2xl border border-[#06458F]/30 bg-[#062A59] px-5 py-4 text-white shadow-[0_12px_32px_rgba(6,42,89,0.28)]">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-left">
+                        <p className="text-sm font-bold">
+                          {selectedCreators.length === 1
+                            ? '1 Creator ausgewählt'
+                            : `${selectedCreators.length} Creator ausgewählt`}
+                        </p>
+                        <p className="text-xs text-white/80">
+                          Direkt einladen in: <strong className="text-white">{inviteMode.campaignTitle}</strong> · sendet automatisch eine Einladungs-E-Mail + Portal-Benachrichtigung
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowInviteMailPreview((open) => !open)}
+                          className="rounded-xl border border-white/35 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-white/20"
+                        >
+                          {showInviteMailPreview ? 'Vorschau schließen' : 'Was erhalten Creator? (Mail-Vorschau)'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={invitingCreators}
+                          onClick={() => clearSelection()}
+                          className="rounded-xl border border-white/30 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"
+                        >
+                          Auswahl leeren
+                        </button>
+                        <button
+                          type="button"
+                          disabled={invitingCreators}
+                          onClick={handleInviteSelected}
+                          className="rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#06458F] hover:bg-[#F5F7FA] disabled:opacity-60"
+                        >
+                          {invitingCreators ? 'Wird eingeladen …' : `Jetzt einladen (${selectedCreators.length})`}
+                        </button>
+                      </div>
+                    </div>
+
+                    {showInviteMailPreview && (
+                      <div className="mt-4 rounded-xl border border-white/20 bg-white p-4 text-left text-xs text-[#202124]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE2EA] pb-2.5 text-[11px] text-[#5C6470]">
+                          <span>
+                            <strong>Absender:</strong> UGC VZ &lt;hi@ugc-vz.de&gt;
+                          </span>
+                          <span>
+                            <strong>Betreff:</strong> [Vorname], Einladung von {inviteMode.brandName || 'eurer Marke'}: {inviteMode.campaignTitle}
+                          </span>
+                        </div>
+                        <div className="mt-3 space-y-2 leading-5">
+                          <p>
+                            <strong>{inviteMode.brandName || 'Eure Marke'}</strong> hat dich persönlich zu einer Kampagne im UGC VZ Portal eingeladen:
+                          </p>
+                          <div className="rounded-lg border border-[#DCE2EA] border-t-2 border-t-[#06458F] bg-[#F5F7FA] p-3 space-y-1">
+                            <p className="font-bold text-[#202124]">{inviteMode.campaignTitle}</p>
+                            {inviteMode.compensationSummary && (
+                              <p>
+                                <strong>Vergütung:</strong>{' '}
+                                <span className="font-bold text-[#06458F]">{inviteMode.compensationSummary}</span>
+                              </p>
+                            )}
+                            {inviteMode.maxPayoutPerCreatorEur ? (
+                              <p>
+                                <strong>Max. pro Creator:</strong>{' '}
+                                <span className="font-bold text-[#D10523]">
+                                  bis zu {inviteMode.maxPayoutPerCreatorEur.toLocaleString('de-DE')} €
+                                </span>
+                              </p>
+                            ) : null}
+                            {inviteMode.deliverables && (
+                              <p>
+                                <strong>Umfang:</strong> {inviteMode.deliverables}
+                              </p>
+                            )}
+                            {inviteMode.deadline && (
+                              <p>
+                                <strong>Zeitraum / Frist:</strong> {inviteMode.deadline}
+                              </p>
+                            )}
+                            <p className="pt-0.5 text-[11px] font-semibold text-emerald-800">
+                              ✓ 0 % Plattformgebühr für Creator · Button: „Einladung im Konto ansehen →“ (ugc-vz.de/konto/kampagnen)
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )
+                )}
+              </div>
             ) : (
               <CreatorSelectionPopup
                 selectedCreators={selectedCreators}

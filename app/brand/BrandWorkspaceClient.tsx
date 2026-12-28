@@ -20,6 +20,7 @@ import InlineError from '@/app/components/auth/InlineError';
 import SearchBox from '@/app/components/SearchBox';
 import BudgetBar from '@/app/components/motion/BudgetBar';
 import { StepSlide } from '@/app/components/motion/Reveal';
+import BrandLogoMark from '@/app/components/BrandLogoMark';
 import AdminBrandsPanel from './AdminBrandsPanel';
 import BrandWalletPanel from './BrandWalletPanel';
 import BalanceBar from './wallet/BalanceBar';
@@ -714,9 +715,12 @@ function BrandDashboard({
 
           {!showWizard && (
             <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
-              <section aria-label="Deine Kampagnen" className="space-y-4 lg:col-span-8">
+              <section
+                aria-label="Deine Kampagnen"
+                className={`grid gap-5 lg:col-span-8 ${campaigns.length > 1 ? 'md:grid-cols-2' : 'grid-cols-1'}`}
+              >
                 {campaigns.map((camp) => (
-                  <CampaignCard key={camp.id} camp={camp} />
+                  <CampaignCard key={camp.id} camp={camp} brandEmail={brand.email} />
                 ))}
               </section>
               <aside className="space-y-6 lg:sticky lg:top-24 lg:col-span-4">
@@ -790,6 +794,13 @@ function BrandDashboard({
                   ? {
                       campaignPublicId: selectedTarget.publicId,
                       campaignTitle: selectedTarget.title,
+                      brandName: selectedTarget.brandDisplayName || brand.companyName || brand.contactName,
+                      compensationSummary: formatCampaignRateHighlight(selectedTarget),
+                      deliverables: selectedTarget.deliverables,
+                      maxPayoutPerCreatorEur: selectedTarget.maxPayoutPerCreatorCents
+                        ? Math.round(selectedTarget.maxPayoutPerCreatorCents / 100)
+                        : null,
+                      deadline: selectedTarget.deadline,
                       onInvited: () => {
                         void refresh();
                       },
@@ -824,80 +835,168 @@ const STATUS_LABELS: Record<string, string> = {
   draft: 'Entwurf',
 };
 
-function CampaignCard({ camp }: { camp: CampaignSummary }) {
+const PLATFORM_SHORT_LABELS: Record<string, string> = {
+  tiktok: 'TikTok',
+  instagram: 'Instagram',
+  youtube: 'YouTube',
+  linkedin: 'LinkedIn',
+  tiktok_shop: 'TikTok Shop',
+  files_only: 'Videodateien',
+  meta_ads: 'Meta Ads',
+};
+
+function formatCampaignRateHighlight(camp: CampaignSummary): string {
+  if (camp.tkpEurCents && camp.tkpEurCents > 0) {
+    return `${(camp.tkpEurCents / 100).toFixed(2).replace('.', ',')}\u00a0€ / 1.000 Views`;
+  }
+  if (camp.compensationModel === 'retainer' && camp.retainerMonthlyEur) {
+    return `${camp.retainerMonthlyEur.toLocaleString('de-DE')}\u00a0€ / Monat`;
+  }
+  if (camp.budgetPerVideoEur && camp.budgetPerVideoEur > 0) {
+    return `${camp.budgetPerVideoEur.toLocaleString('de-DE')}\u00a0€ / Video`;
+  }
+  return MODEL_LABELS[camp.compensationModel] || camp.compensationModel;
+}
+
+function CampaignCard({ camp, brandEmail }: { camp: CampaignSummary; brandEmail?: string }) {
   const openClips = Math.max(0, camp.counts.submissions - camp.counts.approvedSubmissions);
   const budgetEur = camp.totalBudgetEur || 0;
   const isDraft = camp.status === 'draft';
+  const rateHighlight = formatCampaignRateHighlight(camp);
+  const maxCreatorEur = camp.maxPayoutPerCreatorCents ? Math.round(camp.maxPayoutPerCreatorCents / 100) : null;
+
   return (
-    <article className="relative rounded-card border border-[#DCE2EA] bg-white p-5 transition-colors focus-within:border-[#06458F] hover:border-[#06458F] sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <h2 className="text-xl font-bold leading-snug">
-          <Link href={`/brand/kampagnen/${camp.publicId}`} className="outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:ring-2 focus-visible:after:ring-[#06458F]">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-card border border-[#DCE2EA] bg-white shadow-[0_1px_3px_rgba(6,69,143,0.05)] transition-all hover:-translate-y-0.5 hover:border-[#06458F] hover:shadow-[0_10px_28px_rgba(6,69,143,0.10)] focus-within:border-[#06458F]">
+      {/* UGC VZ Brand CI Kopfstreifen */}
+      <div className="flex h-1.5 w-full" aria-hidden="true">
+        {isDraft ? (
+          <span className="w-full bg-amber-400" />
+        ) : camp.status === 'completed' ? (
+          <span className="w-full bg-[#94A3B8]" />
+        ) : (
+          <>
+            <span className="w-4/5 bg-[#06458F]" />
+            <span className="w-1/5 bg-[#F2072A]" />
+          </>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <BrandLogoMark
+              brandName={camp.brandDisplayName}
+              logoUrl={camp.brandLogoUrl}
+              website={camp.brandWebsite}
+              targetUrl={camp.affiliateTargetUrl}
+              email={brandEmail}
+              size="md"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold uppercase tracking-[0.08em] text-[#06458F]">
+                {camp.brandDisplayName}
+              </p>
+              <p className="font-mono text-[11px] text-[#5C6470]">{camp.publicId}</p>
+            </div>
+          </div>
+          <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_BADGES[camp.status] || STATUS_BADGES.draft}`}>
+            {STATUS_LABELS[camp.status] || 'Entwurf'}
+          </span>
+        </div>
+
+        <h2 className="mt-3 text-lg font-bold leading-snug text-[#202124] group-hover:text-[#06458F]">
+          <Link
+            href={`/brand/kampagnen/${camp.publicId}`}
+            className="outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:ring-2 focus-visible:after:ring-[#06458F]"
+          >
             {camp.title}
           </Link>
         </h2>
-        <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${STATUS_BADGES[camp.status] || STATUS_BADGES.draft}`}>
-          {STATUS_LABELS[camp.status] || 'Entwurf'}
-        </span>
-      </div>
-      <p className="mt-1.5 text-sm leading-6 text-[#5C6470]">
-        {[
-          camp.tkpEurCents
-            ? `${(camp.tkpEurCents / 100).toFixed(2).replace('.', ',')}\u00a0€ pro 1.000 Views`
-            : MODEL_LABELS[camp.compensationModel],
-          camp.visibility === 'open' ? 'offen ausgeschrieben' : 'nur auf Einladung',
-          camp.deadline,
-        ]
-          .filter(Boolean)
-          .join(', ')}
-      </p>
 
-      {isDraft ? (
-        <p className="mt-4 rounded-input bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-          Noch nicht online. Öffne die Kampagne, um sie zu aktivieren.
-        </p>
-      ) : (
-        <>
+        {/* UGC VZ Highlight-Leiste: Verguetung + Max-Cap + Budget */}
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          <span className="inline-flex items-center rounded-md bg-[#EBF2FA] px-2.5 py-1 text-xs font-bold tabular-nums text-[#06458F]">
+            {rateHighlight}
+          </span>
+          {maxCreatorEur ? (
+            <span className="inline-flex items-center rounded-md bg-[#FFF5F6] px-2.5 py-1 text-xs font-bold tabular-nums text-[#C90522]">
+              Max. {maxCreatorEur.toLocaleString('de-DE')}&nbsp;€ / Creator
+            </span>
+          ) : null}
           {budgetEur > 0 && (
-            <div className="mt-5">
-              <BudgetBar
-                usedPercent={(camp.metrics.accruedPayoutEur / budgetEur) * 100}
-                label={`Budget ${camp.title}`}
-                neutral={camp.status === 'completed'}
-              />
-              <p className="mt-2 flex flex-wrap justify-between gap-x-4 text-sm tabular-nums text-[#5C6470]">
-                <span>
-                  <strong className="font-semibold text-[#202124]">{fmtEur(Math.round(camp.metrics.accruedPayoutEur * 100))}</strong> von{' '}
-                  {fmtEur(budgetEur * 100)}
-                </span>
-                <span>
-                  {camp.metrics.capReached
-                    ? 'Budget ausgeschöpft'
-                    : `${fmtEur(Math.round((camp.metrics.remainingBudgetEur ?? 0) * 100))} übrig`}
-                </span>
-              </p>
-            </div>
+            <span className="inline-flex items-center rounded-md border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#202124]">
+              Budget {budgetEur.toLocaleString('de-DE')}&nbsp;€
+            </span>
           )}
-          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-[#DCE2EA] pt-4 sm:grid-cols-4">
-            {[
-              ['Bewerbungen', camp.counts.applied.toLocaleString('de-DE')],
-              ['Ausgewählt', camp.counts.selected.toLocaleString('de-DE')],
-              ['Clips', camp.counts.submissions.toLocaleString('de-DE')],
-              ['Views', camp.metrics.totalViews.toLocaleString('de-DE')],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-sm text-[#5C6470]">{label}</dt>
-                <dd className="mt-0.5 text-lg font-bold tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {camp.status === 'active' && openClips > 0 && (
-            <p className="mt-4 text-sm font-semibold text-[#06458F]">
-              {openClips === 1 ? '1 Clip ist noch nicht freigegeben' : `${openClips} Clips sind noch nicht freigegeben`}
+        </div>
+
+        <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5C6470]">
+          <span>{camp.visibility === 'open' ? 'Offen ausgeschrieben' : 'Nur Einladung'}</span>
+          {camp.platforms.length > 0 && (
+            <>
+              <span>·</span>
+              <span>{camp.platforms.slice(0, 3).map((p) => PLATFORM_SHORT_LABELS[p] || p).join(', ')}</span>
+            </>
+          )}
+          {camp.deadline && (
+            <>
+              <span>·</span>
+              <span>{camp.deadline}</span>
+            </>
+          )}
+        </p>
+
+        <div className="mt-auto pt-4">
+          {isDraft ? (
+            <p className="rounded-input border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium leading-5 text-amber-900">
+              Noch nicht online. Öffne die Kampagne, um das Budget zu reservieren und sie zu aktivieren.
             </p>
+          ) : (
+            <>
+              {budgetEur > 0 && (
+                <div className="mb-3.5">
+                  <BudgetBar
+                    usedPercent={(camp.metrics.accruedPayoutEur / budgetEur) * 100}
+                    label={`Budget ${camp.title}`}
+                    neutral={camp.status === 'completed'}
+                  />
+                  <p className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs tabular-nums text-[#5C6470]">
+                    <span>
+                      <strong className="font-semibold text-[#202124]">{fmtEur(Math.round(camp.metrics.accruedPayoutEur * 100))}</strong> /{' '}
+                      {fmtEur(budgetEur * 100)}
+                    </span>
+                    <span className={camp.metrics.capReached ? 'font-semibold text-[#D10523]' : ''}>
+                      {camp.metrics.capReached
+                        ? 'Budget voll'
+                        : `${fmtEur(Math.round((camp.metrics.remainingBudgetEur ?? 0) * 100))} übrig`}
+                    </span>
+                  </p>
+                </div>
+              )}
+
+              <dl className="grid grid-cols-4 gap-2 rounded-input border border-[#EAEFF5] bg-[#F5F7FA] px-3 py-2.5 text-center">
+                {[
+                  ['Bewerb.', camp.counts.applied.toLocaleString('de-DE')],
+                  ['Ausgew.', camp.counts.selected.toLocaleString('de-DE')],
+                  ['Clips', camp.counts.submissions.toLocaleString('de-DE')],
+                  ['Views', camp.metrics.totalViews.toLocaleString('de-DE')],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-[11px] text-[#5C6470]">{label}</dt>
+                    <dd className="mt-0.5 text-sm font-bold tabular-nums text-[#202124]">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              {camp.status === 'active' && openClips > 0 && (
+                <p className="mt-3 inline-flex items-center rounded-full bg-[#FFF5F6] px-3 py-1 text-xs font-bold text-[#C90522]">
+                  {openClips === 1 ? '1 Clip wartet auf Freigabe →' : `${openClips} Clips warten auf Freigabe →`}
+                </p>
+              )}
+            </>
           )}
-        </>
-      )}
+        </div>
+      </div>
     </article>
   );
 }

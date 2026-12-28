@@ -15,6 +15,7 @@ import { STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
 import { reserveCampaignBudget } from '@/app/lib/payments-ledger';
 import { recordBudgetReservedFunnelStage } from '@/app/lib/funnel-tracking';
 import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
+import { sanitizeBrandLogoUrl } from '@/app/lib/brand-logo';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -211,6 +212,33 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         nextDiscountCode,
       ],
     );
+  }
+
+  if (body.brandLogoUrl !== undefined) {
+    const cleanLogoUrl = sanitizeBrandLogoUrl(body.brandLogoUrl);
+    if (String(body.brandLogoUrl || '').trim() && !cleanLogoUrl) {
+      return NextResponse.json(
+        { success: false, error: 'Bitte gib eine gültige Bild-URL (https://…) für das Brand-Logo ein.' },
+        { status: 400 },
+      );
+    }
+    try {
+      await sql.query(
+        `UPDATE brand_campaigns SET brand_logo_url = $2, updated_at = now() WHERE id = $1`,
+        [existing.id, cleanLogoUrl],
+      );
+    } catch (logoErr: any) {
+      if (logoErr?.code === '42703') {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Logo-Spalte noch nicht migriert (Migration 037 ausführen). Bis dahin wird das Logo automatisch über die Website-Domain geladen.',
+          },
+          { status: 503 },
+        );
+      }
+      throw logoErr;
+    }
   }
 
   if (activatingFromDraft) {

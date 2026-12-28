@@ -30,7 +30,7 @@ import { POST as postStartCampaign } from '../app/api/brand/start-campaign/route
 import { POST as postSearchEvent } from '../app/api/search/event/route';
 import { POST as postBrandVerify } from '../app/api/brand/login/verify/route';
 import { POST as postBrandCampaigns } from '../app/api/brand/campaigns/route';
-import { GET as getBrandCampaign } from '../app/api/brand/campaigns/[id]/route';
+import { GET as getBrandCampaign, PATCH as patchBrandCampaign } from '../app/api/brand/campaigns/[id]/route';
 import { GET as getCampaignCostSummaryPdf } from '../app/api/brand/campaigns/[id]/cost-summary.pdf/route';
 import { POST as postReserveBudget } from '../app/api/brand/campaigns/[id]/reserve/route';
 import { POST as postSettleCampaign } from '../app/api/brand/campaigns/[id]/settle/route';
@@ -45,6 +45,13 @@ import { POST as postAdminCancelTopup } from '../app/api/brand/admin/cancel-topu
 import { GET as getAuthSession } from '../app/api/auth/session/route';
 import { logSearchWithFunnel } from '../app/lib/search-log';
 import { recordBrandPaymentFunnelStage } from '../app/lib/funnel-tracking';
+import {
+  extractBrandDomain,
+  getBrandInitials,
+  resolveBrandLogoDisplay,
+  sanitizeBrandLogoUrl,
+} from '../app/lib/brand-logo';
+import { buildCreatorInvitedNotification } from '../app/lib/campaign-notification-email';
 
 async function main() {
   // 0. Einheitliche Rechner-Formel (Startseite, Preisseite, Ledger & View-Sync)
@@ -320,7 +327,12 @@ async function main() {
       { params: { id: draftCamp.public_id } },
     );
     assert.equal(invite2Res.status, 200);
-    assert.equal((await invite2Res.json()).invitedCount, 1);
+    const invite2Json = await invite2Res.json();
+    assert.equal(invite2Json.invitedCount, 1);
+    assert.equal(typeof invite2Json.emailedCount, 'number');
+    assert.equal(typeof invite2Json.skippedNotificationsCount, 'number');
+    assert.equal(invite2Json.mailPreview?.portalUrl, 'https://ugc-vz.de/konto/kampagnen');
+    assert.match(String(invite2Json.mailPreview?.subject || ''), /AlpenGlow GmbH|Herbst View Kampagne/);
 
     // Schritt 8: Creator 1 auswaehlen, Beitrag einreichen & mit 42.800 Views freigeben
     const selectRes = await patchApplication(
@@ -898,6 +910,83 @@ async function main() {
     ).json();
     assert.equal(floSession.brandAdmin, true);
 
+    // 11j. Brand-Logo-Helper, angereicherte Einladungsmail & optional Migration 037 (brandLogoUrl)
+    assert.equal(sanitizeBrandLogoUrl('javascript:alert(1)'), '');
+    assert.equal(sanitizeBrandLogoUrl('https://nebelkind.com/logo.png'), 'https://nebelkind.com/logo.png');
+    assert.equal(
+      extractBrandDomain({ brandName: 'Nebelkind', email: 'florian.runge@famefact.com' }),
+      null,
+      'Agentur-Maildomain darf nicht faelschlich als Kunden-Brand-Domain genutzt werden',
+    );
+    assert.equal(
+      extractBrandDomain({
+        brandName: 'Nebelkind',
+        website: 'https://www.nebelkind.com/caps',
+        email: 'florian.runge@famefact.com',
+      }),
+      'nebelkind.com',
+    );
+    assert.equal(
+      extractBrandDomain({ brandName: 'AlpenGlow GmbH', email: 'lena@alpenglow.de' }),
+      'alpenglow.de',
+    );
+    assert.equal(getBrandInitials('Nebelkind GmbH'), 'NE');
+    assert.equal(getBrandInitials('Nordic Grooming GmbH'), 'NG');
+    const nkFallback = resolveBrandLogoDisplay({
+      brandName: 'Nebelkind',
+      email: 'florian.runge@famefact.com',
+    });
+    assert.equal(nkFallback.imageUrl, null);
+    assert.equal(nkFallback.initials, 'NE');
+    assert.equal(nkFallback.isExplicitLogo, false);
+
+    const richInviteMail = buildCreatorInvitedNotification({
+      creatorName: 'Mira Creator',
+      brandName: 'Nebelkind',
+      campaignTitle: 'Nebelkind Cap Testkampagne',
+      compensationSummary: '2,00 € / 1.000 Views',
+      maxPayoutPerCreatorEur: 500,
+      deliverables: '1 TikTok oder Reel',
+      deadline: '20.01.2027',
+      descriptionPreview: 'Cap aussuchen, kostenlos erhalten und Content drehen.',
+    });
+    assert.match(richInviteMail.text, /500 €/);
+    assert.match(richInviteMail.text, /20\.01\.2027/);
+    assert.match(richInviteMail.html, /Nebelkind Cap Testkampagne/);
+
+    // Ungueltige Logo-URL wird bereits vor Migration mit 400 abgelehnt
+    const badLogoRes = await patchBrandCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftCamp.public_id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: floCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ brandLogoUrl: 'javascript:alert(1)' }),
+      }),
+      { params: { id: draftCamp.public_id } },
+    );
+    assert.equal(badLogoRes.status, 400);
+
+    // Nach Einspielen von Migration 037 laesst sich brandLogoUrl persistent speichern und auslesen
+    const migration037Sql = await readFile('db/migrations/037_brand_logo_url.sql', 'utf8');
+    await db.exec(migration037Sql);
+    const saveLogoRes = await patchBrandCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftCamp.public_id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: floCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ brandLogoUrl: 'https://alpenglow.example/logo.png' }),
+      }),
+      { params: { id: draftCamp.public_id } },
+    );
+    assert.equal(saveLogoRes.status, 200);
+    const detailAfterLogo = await (
+      await getBrandCampaign(
+        new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftCamp.public_id}`, {
+          headers: { cookie: floCookie },
+        }),
+        { params: { id: draftCamp.public_id } },
+      )
+    ).json();
+    assert.equal(detailAfterLogo.campaign?.brandLogoUrl, 'https://alpenglow.example/logo.png');
+
     // 11g. Kill-Switch per Env-Variable BRAND_SUPERADMIN_EMAILS=none
     process.env.BRAND_SUPERADMIN_EMAILS = 'none';
     assert.equal(
@@ -908,7 +997,7 @@ async function main() {
     delete process.env.BRAND_SUPERADMIN_EMAILS;
 
     console.log(
-      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF',
+      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF + Brand Logo & Invite Transparency',
     );
   } finally {
     await db.close();

@@ -151,6 +151,7 @@ export interface AdminBrandOverviewItem {
   companyName: string;
   contactName: string;
   website: string;
+  logoUrl: string;
   emailVerifiedAt: string | null;
   createdAt: string;
   availableCents: number;
@@ -175,6 +176,11 @@ export interface AdminCampaignOverviewItem {
   brandDisplayName: string;
   brandCompanyName: string;
   brandEmail: string;
+  brandWebsite: string;
+  brandLogoUrl: string;
+  affiliateTargetUrl: string;
+  platforms: string[];
+  deliverables: string;
   status: CampaignStatus;
   visibility: CampaignVisibility;
   compensationModel: CompensationModel;
@@ -225,66 +231,39 @@ export interface AdminBrandsOverviewPayload {
 export async function loadAllBrandsAdminOverview(
   sql: DatabaseClient,
 ): Promise<AdminBrandsOverviewPayload> {
-  // 1. Alle Brand-Konten inkl. Wallet-Staenden (mit Fallback auf aelteres Schema ohne 024/034)
+  // 1. Alle Brand-Konten inkl. Wallet-Staenden (mit Fallback auf aelteres Schema ohne 024/034/037)
   let brandRows: Array<Record<string, unknown>> = [];
-  try {
-    brandRows = (await sql.query(
-      `SELECT
+  const buildBrandRowsQuery = (includeLogo: boolean, includeBilling: boolean, includeWallets: boolean) => `SELECT
          b.id,
          b.email,
          b.company_name,
          b.contact_name,
          b.website,
+         ${includeLogo ? "COALESCE(b.logo_url, '') AS logo_url," : ''}
          b.email_verified_at,
-         b.created_at,
-         COALESCE(w.available_cents, 0)::bigint AS available_cents,
-         COALESCE(w.reserved_cents, 0)::bigint AS reserved_cents,
-         COALESCE(w.billing_company, '') AS billing_company,
-         COALESCE(w.billing_country, 'DE') AS billing_country,
-         COALESCE(w.billing_street, '') AS billing_street,
-         COALESCE(w.billing_postal_code, '') AS billing_postal_code,
-         COALESCE(w.billing_city, '') AS billing_city,
-         COALESCE(w.billing_vat_id, '') AS billing_vat_id
+         b.created_at
+         ${includeWallets ? ', COALESCE(w.available_cents, 0)::bigint AS available_cents, COALESCE(w.reserved_cents, 0)::bigint AS reserved_cents' : ''}
+         ${includeBilling ? ", COALESCE(w.billing_company, '') AS billing_company, COALESCE(w.billing_country, 'DE') AS billing_country, COALESCE(w.billing_street, '') AS billing_street, COALESCE(w.billing_postal_code, '') AS billing_postal_code, COALESCE(w.billing_city, '') AS billing_city, COALESCE(w.billing_vat_id, '') AS billing_vat_id" : ''}
        FROM brand_accounts b
-       LEFT JOIN brand_wallets w ON w.brand_id = b.id
+       ${includeWallets ? 'LEFT JOIN brand_wallets w ON w.brand_id = b.id' : ''}
        ORDER BY b.created_at DESC
-       LIMIT 300`,
-    )) as unknown as Array<Record<string, unknown>>;
+       LIMIT 300`;
+  try {
+    brandRows = (await sql.query(buildBrandRowsQuery(true, true, true))) as unknown as Array<Record<string, unknown>>;
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;
     if (code !== '42703' && code !== '42P01') throw err;
     try {
-      brandRows = (await sql.query(
-        `SELECT
-           b.id,
-           b.email,
-           b.company_name,
-           b.contact_name,
-           b.website,
-           b.email_verified_at,
-           b.created_at,
-           COALESCE(w.available_cents, 0)::bigint AS available_cents,
-           COALESCE(w.reserved_cents, 0)::bigint AS reserved_cents
-         FROM brand_accounts b
-         LEFT JOIN brand_wallets w ON w.brand_id = b.id
-         ORDER BY b.created_at DESC
-         LIMIT 300`,
-      )) as unknown as Array<Record<string, unknown>>;
-    } catch (err2: unknown) {
-      if ((err2 as { code?: string })?.code !== '42P01') throw err2;
-      brandRows = (await sql.query(
-        `SELECT
-           b.id,
-           b.email,
-           b.company_name,
-           b.contact_name,
-           b.website,
-           b.email_verified_at,
-           b.created_at
-         FROM brand_accounts b
-         ORDER BY b.created_at DESC
-         LIMIT 300`,
-      )) as unknown as Array<Record<string, unknown>>;
+      brandRows = (await sql.query(buildBrandRowsQuery(false, true, true))) as unknown as Array<Record<string, unknown>>;
+    } catch (err1: unknown) {
+      const code1 = (err1 as { code?: string })?.code;
+      if (code1 !== '42703' && code1 !== '42P01') throw err1;
+      try {
+        brandRows = (await sql.query(buildBrandRowsQuery(false, false, true))) as unknown as Array<Record<string, unknown>>;
+      } catch (err2: unknown) {
+        if ((err2 as { code?: string })?.code !== '42P01') throw err2;
+        brandRows = (await sql.query(buildBrandRowsQuery(false, false, false))) as unknown as Array<Record<string, unknown>>;
+      }
     }
   }
 
@@ -334,11 +313,9 @@ export async function loadAllBrandsAdminOverview(
     }
   }
 
-  // 3. Alle Kampagnen aller Marken inkl. Metriken und Budget-Reservierung
+  // 3. Alle Kampagnen aller Marken inkl. Metriken, Brand-Logo und Budget-Reservierung
   let campaignRows: Array<Record<string, unknown>> = [];
-  try {
-    campaignRows = (await sql.query(
-      `SELECT
+  const buildCampaignsQuery = (includeLogo: boolean, includeExtras: boolean) => `SELECT
          c.id,
          c.public_id,
          c.title,
@@ -346,72 +323,17 @@ export async function loadAllBrandsAdminOverview(
          c.brand_display_name,
          b.company_name AS brand_company_name,
          b.email AS brand_email,
+         COALESCE(b.website, '') AS brand_website,
+         ${includeLogo ? "COALESCE(NULLIF(c.brand_logo_url, ''), NULLIF(b.logo_url, ''), '') AS brand_logo_url," : ''}
+         c.platforms,
+         c.deliverables,
          c.status,
          c.visibility,
          c.compensation_model,
          c.total_budget_eur,
          c.tkp_eur_cents,
          c.budget_per_video_eur,
-         c.max_payout_per_creator_cents,
-         c.counting_ends_at,
-         c.deadline,
-         c.created_at,
-         c.updated_at,
-         COALESCE(app.invited_count, 0)::int AS invited_count,
-         COALESCE(app.applied_count, 0)::int AS applied_count,
-         COALESCE(app.selected_count, 0)::int AS selected_count,
-         COALESCE(sub.submission_count, 0)::int AS submission_count,
-         COALESCE(sub.approved_submission_count, 0)::int AS approved_submission_count,
-         COALESCE(sub.total_views, 0)::bigint AS total_views,
-         COALESCE(sub.total_spend_cents, 0)::bigint AS total_spend_cents,
-         r.status AS reservation_status,
-         r.budget_cap_cents AS reservation_budget_cap_cents,
-         r.reserved_cents AS reservation_reserved_cents,
-         r.released_creator_cents AS reservation_released_creator_cents,
-         r.released_fee_cents AS reservation_released_fee_cents
-       FROM brand_campaigns c
-       JOIN brand_accounts b ON b.id = c.brand_id
-       LEFT JOIN (
-         SELECT
-           campaign_id,
-           COUNT(*) FILTER (WHERE source = 'invited') AS invited_count,
-           COUNT(*) FILTER (WHERE status IN ('applied', 'shortlisted', 'selected', 'delivered', 'approved')) AS applied_count,
-           COUNT(*) FILTER (WHERE status IN ('selected', 'delivered', 'approved')) AS selected_count
-         FROM brand_campaign_applications
-         GROUP BY campaign_id
-       ) app ON app.campaign_id = c.id
-       LEFT JOIN (
-         SELECT
-           campaign_id,
-           COUNT(*) AS submission_count,
-           COUNT(*) FILTER (WHERE status = 'approved') AS approved_submission_count,
-           COALESCE(SUM(views), 0) AS total_views,
-           COALESCE(SUM(spend_eur_cents) FILTER (WHERE status <> 'rejected'), 0) AS total_spend_cents
-         FROM brand_campaign_submissions
-         GROUP BY campaign_id
-       ) sub ON sub.campaign_id = c.id
-       LEFT JOIN campaign_reservations r ON r.campaign_id = c.id
-       ORDER BY c.updated_at DESC
-       LIMIT 300`,
-    )) as unknown as Array<Record<string, unknown>>;
-  } catch (err: unknown) {
-    const code = (err as { code?: string })?.code;
-    if (code !== '42703' && code !== '42P01') throw err;
-    campaignRows = (await sql.query(
-      `SELECT
-         c.id,
-         c.public_id,
-         c.title,
-         c.brand_id,
-         c.brand_display_name,
-         b.company_name AS brand_company_name,
-         b.email AS brand_email,
-         c.status,
-         c.visibility,
-         c.compensation_model,
-         c.total_budget_eur,
-         c.tkp_eur_cents,
-         c.budget_per_video_eur,
+         ${includeExtras ? "c.max_payout_per_creator_cents, c.counting_ends_at, COALESCE(c.affiliate_target_url, '') AS affiliate_target_url," : ''}
          c.deadline,
          c.created_at,
          c.updated_at,
@@ -422,6 +344,7 @@ export async function loadAllBrandsAdminOverview(
          COALESCE(sub.approved_submission_count, 0)::int AS approved_submission_count,
          COALESCE(sub.total_views, 0)::bigint AS total_views,
          COALESCE(sub.total_spend_cents, 0)::bigint AS total_spend_cents
+         ${includeExtras ? ', r.status AS reservation_status, r.budget_cap_cents AS reservation_budget_cap_cents, r.reserved_cents AS reservation_reserved_cents, r.released_creator_cents AS reservation_released_creator_cents, r.released_fee_cents AS reservation_released_fee_cents' : ''}
        FROM brand_campaigns c
        JOIN brand_accounts b ON b.id = c.brand_id
        LEFT JOIN (
@@ -443,9 +366,21 @@ export async function loadAllBrandsAdminOverview(
          FROM brand_campaign_submissions
          GROUP BY campaign_id
        ) sub ON sub.campaign_id = c.id
+       ${includeExtras ? 'LEFT JOIN campaign_reservations r ON r.campaign_id = c.id' : ''}
        ORDER BY c.updated_at DESC
-       LIMIT 300`,
-    )) as unknown as Array<Record<string, unknown>>;
+       LIMIT 300`;
+  try {
+    campaignRows = (await sql.query(buildCampaignsQuery(true, true))) as unknown as Array<Record<string, unknown>>;
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code !== '42703' && code !== '42P01') throw err;
+    try {
+      campaignRows = (await sql.query(buildCampaignsQuery(false, true))) as unknown as Array<Record<string, unknown>>;
+    } catch (err1: unknown) {
+      const code1 = (err1 as { code?: string })?.code;
+      if (code1 !== '42703' && code1 !== '42P01') throw err1;
+      campaignRows = (await sql.query(buildCampaignsQuery(false, false))) as unknown as Array<Record<string, unknown>>;
+    }
   }
 
   const campaignCountsByBrand = new Map<string, { total: number; active: number }>();
@@ -465,6 +400,11 @@ export async function loadAllBrandsAdminOverview(
       brandDisplayName: String(row.brand_display_name || ''),
       brandCompanyName: String(row.brand_company_name || ''),
       brandEmail: String(row.brand_email || ''),
+      brandWebsite: String(row.brand_website || ''),
+      brandLogoUrl: String(row.brand_logo_url || ''),
+      affiliateTargetUrl: String(row.affiliate_target_url || ''),
+      platforms: Array.isArray(row.platforms) ? row.platforms.map(String) : [],
+      deliverables: String(row.deliverables || ''),
       status,
       visibility: String(row.visibility) as CampaignVisibility,
       compensationModel: String(row.compensation_model) as CompensationModel,
@@ -509,6 +449,7 @@ export async function loadAllBrandsAdminOverview(
       companyName: String(row.company_name || ''),
       contactName: String(row.contact_name || ''),
       website: String(row.website || ''),
+      logoUrl: String(row.logo_url || ''),
       emailVerifiedAt: row.email_verified_at ? new Date(String(row.email_verified_at)).toISOString() : null,
       createdAt: new Date(String(row.created_at)).toISOString(),
       availableCents: Number(row.available_cents || 0),
