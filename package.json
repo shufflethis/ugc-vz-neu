@@ -43,6 +43,7 @@
     "db:import-creators": "node scripts/import-google-sheet-creators.mjs",
     "db:audit": "node scripts/audit-neon.mjs",
     "db:delete-creator": "node scripts/delete-creator.mjs",
+    "wallet:credit": "node --import tsx scripts/credit-brand-wallet.ts",
     "tiktok:setup-review-campaign": "node --import tsx scripts/setup-tiktok-review-campaign.mjs",
     "content:audit": "node scripts/audit-content.mjs",
     "content:export-wordpress": "node scripts/export-wordpress-content.mjs",

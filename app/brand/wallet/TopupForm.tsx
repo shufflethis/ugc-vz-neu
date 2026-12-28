@@ -157,14 +157,14 @@ export default function TopupForm({
             required
             min={MIN_EUR}
             max={MAX_EUR}
-            step={50}
+            step={1}
             value={amountEur || ''}
             onChange={(e) => setAmountEur(Number(e.target.value))}
             aria-describedby="wallet-topup-hint"
             className={`${inputClass} mt-2 tabular-nums`}
           />
           <p id="wallet-topup-hint" className="mt-1.5 text-sm text-[#5C6470]">
-            Oder eigener Betrag von 100 € bis 50.000 € in 50-€-Schritten.
+            Oder eigener Netto-Betrag von 100 € bis 50.000 € (auf ganze Euro genau, z. B. 1.765 €).
           </p>
         </div>
 

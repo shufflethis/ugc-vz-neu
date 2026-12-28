@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 const METHOD_LABELS: Record<string, string> = {
   sepa_debit: 'SEPA-Lastschrift',
-  bank_transfer: 'Überweisung (virtuelle DE-IBAN)',
+  bank_transfer: 'Banküberweisung',
   card: 'Kreditkarte',
   apple_pay: 'Apple Pay',
   google_pay: 'Google Pay',
@@ -34,7 +34,7 @@ export async function GET(
     let topup: Record<string, unknown> | undefined;
     try {
       [topup] = await sql.query(
-        `SELECT id, brand_id, amount_cents, surcharge_cents, surcharge_label,
+        `SELECT id, brand_id, status, amount_cents, surcharge_cents, surcharge_label,
                 vat_rate_type, vat_cents, billing_country, billing_vat_id,
                 billing_company, billing_address,
                 total_charged_cents, method, invoice_number, created_at
@@ -46,7 +46,7 @@ export async function GET(
     } catch (err: unknown) {
       if ((err as { code?: string })?.code !== '42703') throw err;
       [topup] = await sql.query(
-        `SELECT id, brand_id, amount_cents, surcharge_cents, surcharge_label,
+        `SELECT id, brand_id, status, amount_cents, surcharge_cents, surcharge_label,
                 total_charged_cents, method, invoice_number, created_at
          FROM wallet_topups
          WHERE id = $1 AND brand_id = $2
@@ -56,6 +56,15 @@ export async function GET(
     }
     if (!topup) {
       return NextResponse.json({ success: false, error: 'Rechnung nicht gefunden.' }, { status: 404 });
+    }
+    if (String(topup.status || '') !== 'succeeded') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Für offene oder abgebrochene Aufladungen wird keine finale Rechnung ausgestellt.',
+        },
+        { status: 409 },
+      );
     }
     const brand = await getBrandAccount(sql, brandId);
     const invoiceNumber = String(topup.invoice_number || `RE-${String(topup.id).slice(0, 8)}`);

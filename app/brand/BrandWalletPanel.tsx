@@ -50,7 +50,28 @@ export default function BrandWalletPanel({
 }) {
   const [showHighRiskForm, setShowHighRiskForm] = useState(false);
   const [blockedNotice, setBlockedNotice] = useState('');
+  const [cancellingTopupId, setCancellingTopupId] = useState<string | null>(null);
+  const [cancelError, setCancelError] = useState('');
   const { data, status, reload } = wallet;
+
+  const handleCancelPendingTopup = async (topupId: string) => {
+    setCancellingTopupId(topupId);
+    setCancelError('');
+    try {
+      const res = await fetch(`/api/brand/wallet/topup/${encodeURIComponent(topupId)}/cancel`, {
+        method: 'POST',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Offene Aufladung konnte nicht abgebrochen werden.');
+      }
+      await reload();
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : 'Offene Aufladung konnte nicht abgebrochen werden.');
+    } finally {
+      setCancellingTopupId(null);
+    }
+  };
 
   if (!data) {
     return status === 'error' ? (
@@ -222,6 +243,11 @@ export default function BrandWalletPanel({
 
         <section aria-labelledby="wallet-invoices" className="lg:col-span-7">
           <h3 id="wallet-invoices" className="text-lg font-bold text-[#202124]">Aufladungen und Rechnungen</h3>
+          {cancelError && (
+            <p role="alert" className="mt-3 rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+              {cancelError}
+            </p>
+          )}
           {data.topups.length === 0 ? (
             <p className="mt-2 text-sm leading-6 text-[#5C6470]">
               Nach deiner ersten Aufladung findest du hier die Rechnung als PDF.
@@ -231,6 +257,7 @@ export default function BrandWalletPanel({
               {data.topups.map((t) => {
                 const badge = TOPUP_STATUS[t.status] || { text: t.status, tone: 'bg-[#F5F7FA] text-[#5C6470]' };
                 const details = topupDetails(t);
+                const isCancelling = cancellingTopupId === t.id;
                 return (
                   <li key={t.id} className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1 py-4 text-sm">
                     <p className="font-semibold tabular-nums text-[#202124]">
@@ -253,6 +280,17 @@ export default function BrandWalletPanel({
                         <Download size={16} aria-hidden="true" />
                         PDF
                       </a>
+                    )}
+                    {t.status === 'pending' && (
+                      <button
+                        type="button"
+                        disabled={isCancelling}
+                        onClick={() => void handleCancelPendingTopup(t.id)}
+                        aria-label={`Offene Aufladung ${t.invoiceNumber || ''} abbrechen`}
+                        className="inline-flex min-h-[44px] items-center justify-self-end font-semibold text-[#C90522] hover:underline disabled:opacity-50"
+                      >
+                        {isCancelling ? 'Bricht ab …' : 'Abbrechen'}
+                      </button>
                     )}
                   </li>
                 );

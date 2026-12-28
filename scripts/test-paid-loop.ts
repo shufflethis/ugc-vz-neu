@@ -34,6 +34,7 @@ import { POST as postInviteCreators } from '../app/api/brand/campaigns/[id]/invi
 import { PATCH as patchApplication } from '../app/api/brand/campaigns/[id]/applications/[appId]/route';
 import { PATCH as patchSubmission } from '../app/api/brand/campaigns/[id]/submissions/[subId]/route';
 import { POST as postCreatorSubmit } from '../app/api/creator/campaigns/[id]/submit/route';
+import { POST as postCancelTopup } from '../app/api/brand/wallet/topup/[id]/cancel/route';
 import { logSearchWithFunnel } from '../app/lib/search-log';
 import { recordBrandPaymentFunnelStage } from '../app/lib/funnel-tracking';
 
@@ -586,8 +587,44 @@ async function main() {
       assert.ok(stages.includes(expectedStage), `Funnel-Stage '${expectedStage}' muss unter funnel_id erfasst sein (ist: ${stages.join(', ')})`);
     }
 
+    // 10. Offene (pending) Wallet-Aufladung abbrechen (z. B. falscher Betrag / falsche Rechnungsadresse)
+    const pendingToCancel = await createPendingTopup(client, {
+      brandId: draftCamp.brand_id,
+      amountCents: 150_000,
+      method: 'sepa_debit',
+      providerRef: 'local_pending_cancel_1',
+    });
+    const unauthCancel = await postCancelTopup(
+      new NextRequest(`https://ugc-vz.de/api/brand/wallet/topup/${pendingToCancel.id}/cancel`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de' },
+      }),
+      { params: { id: pendingToCancel.id } },
+    );
+    assert.equal(unauthCancel.status, 401);
+
+    const okCancel = await postCancelTopup(
+      new NextRequest(`https://ugc-vz.de/api/brand/wallet/topup/${pendingToCancel.id}/cancel`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandCookie },
+      }),
+      { params: { id: pendingToCancel.id } },
+    );
+    assert.equal(okCancel.status, 200);
+    const okCancelJson = await okCancel.json();
+    assert.equal(okCancelJson.status, 'failed');
+
+    const secondCancel = await postCancelTopup(
+      new NextRequest(`https://ugc-vz.de/api/brand/wallet/topup/${pendingToCancel.id}/cancel`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandCookie },
+      }),
+      { params: { id: pendingToCancel.id } },
+    );
+    assert.equal(secondCancel.status, 409, 'Bereits abgebrochene Aufladung darf nicht erneut abgebrochen werden');
+
     console.log(
-      'OK: End-to-End Paid Loop + Full Funnel Attribution (Search -> Profile -> Select -> Draft -> E-Mail Verify -> Topup First Payment -> Reserve 1.000 EUR -> Invite -> Approve 42.800 Views = 84 EUR -> Settle Idempotency -> Close 1.000 EUR -> Repeat Booking 30d + Fixed 200 EUR)',
+      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel (Search -> Profile -> Select -> Draft -> E-Mail Verify -> Topup First Payment -> Reserve 1.000 EUR -> Invite -> Approve 42.800 Views = 84 EUR -> Settle Idempotency -> Close 1.000 EUR -> Repeat Booking 30d + Fixed 200 EUR + Cancel Pending Topup)',
     );
   } finally {
     await db.close();
