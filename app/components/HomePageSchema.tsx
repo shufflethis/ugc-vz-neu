@@ -46,6 +46,7 @@ export default function HomePageSchema() {
       'https://x.com/UGC_VZ',
       'https://www.instagram.com/UGC_VZ/',
       'https://www.youtube.com/@ugcvz',
+      'https://www.pinterest.com/ugc_vz/',
       'https://github.com/ugcvz',
     ],
     taxID: 'DE814954842',
