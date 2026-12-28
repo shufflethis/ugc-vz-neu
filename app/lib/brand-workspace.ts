@@ -2,7 +2,13 @@ import crypto from 'node:crypto';
 import type { getDatabase } from '@/app/lib/database';
 import { BRAND_LOGIN_TTL_MINUTES } from '@/app/lib/brand-login-email';
 import { humanizePriceText, safePortfolioUrl } from '@/app/lib/creator-public';
-import { calculateCountedTkpCents, getActivePromo, STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import {
+  CAMPAIGN_FLAT_FEE_CENTS,
+  CAMPAIGN_FLAT_FEE_EUR,
+  calculateCountedTkpCents,
+  getActivePromo,
+  STANDARD_BRAND_FEE_BPS,
+} from '@/app/lib/platform-pricing';
 import {
   calculateBrandTopupBreakdown,
   formatBrandBillingAddress,
@@ -197,6 +203,7 @@ export interface CampaignPerformanceReport {
 export interface CampaignReservationView {
   budgetCapCents: number;
   platformFeeBps: number;
+  flatFeeCents: number;
   creatorPoolCapCents: number;
   reservedCents: number;
   releasedCreatorCents: number;
@@ -217,6 +224,8 @@ export interface CampaignSettledInvoiceLink {
 export interface CampaignBillingSummaryView {
   budgetCapCents: number;
   platformFeeBps: number;
+  flatFeeCents: number;
+  flatFeeApplied: boolean;
   creatorPoolCapCents: number;
   platformFeeCapCents: number;
   vatRateType: 'de_19' | 'eu_reverse_charge' | 'non_eu_export' | 'legacy_0';
@@ -485,14 +494,24 @@ export function validateCampaignBusinessRules(input: {
   }
   if (
     ['tkp', 'fixed', 'hybrid', 'retainer'].includes(input.compensationModel)
-    && (!input.totalBudgetEur || input.totalBudgetEur <= 0)
+    && (!input.totalBudgetEur || input.totalBudgetEur < CAMPAIGN_FLAT_FEE_EUR)
   ) {
     return {
       ok: false,
       error:
         input.compensationModel === 'tkp'
-          ? 'Für jede View-Kampagne ist eine feste Budget-Obergrenze in Euro Pflicht.'
-          : 'Für bezahlte Kampagnen (Festpreis, Hybrid, Retainer) ist eine feste Budget-Obergrenze in Euro Pflicht.',
+          ? `Für jede View-Kampagne ist eine feste Budget-Obergrenze von mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto Pflicht (inkl. 149 € Netzwerk-Fee).`
+          : `Für bezahlte Kampagnen ist eine feste Budget-Obergrenze von mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto Pflicht (inkl. 149 € Netzwerk-Fee).`,
+    };
+  }
+  if (
+    ['affiliate', 'barter'].includes(input.compensationModel)
+    && input.totalBudgetEur != null
+    && input.totalBudgetEur < CAMPAIGN_FLAT_FEE_EUR
+  ) {
+    return {
+      ok: false,
+      error: `Die einmalige Netzwerk-Fee pro Kampagne beträgt ${CAMPAIGN_FLAT_FEE_EUR} € netto (inkl. bis zu 1.000 € Volumen). Bitte gib mindestens ${CAMPAIGN_FLAT_FEE_EUR} € an.`,
     };
   }
   return { ok: true };
@@ -1691,22 +1710,45 @@ export async function getBrandCampaignDetail(
 
   let reservation: CampaignReservationView | null = null;
   try {
-    const [resRow] = (await sql.query(
-      `SELECT budget_cap_cents, platform_fee_bps, creator_pool_cap_cents,
-              reserved_cents, released_creator_cents, released_fee_cents, status
-       FROM campaign_reservations
-       WHERE campaign_id = $1
-       LIMIT 1`,
-      [campRow.id],
-    )) as unknown as Array<any>;
+    let resRow: Record<string, unknown> | undefined;
+    try {
+      [resRow] = (await sql.query(
+        `SELECT budget_cap_cents, platform_fee_bps, flat_fee_cents, creator_pool_cap_cents,
+                reserved_cents, released_creator_cents, released_fee_cents, status
+         FROM campaign_reservations
+         WHERE campaign_id = $1
+         LIMIT 1`,
+        [campRow.id],
+      )) as unknown as Array<Record<string, unknown>>;
+    } catch (innerErr: any) {
+      if (innerErr?.code !== '42703') throw innerErr;
+      [resRow] = (await sql.query(
+        `SELECT budget_cap_cents, platform_fee_bps, creator_pool_cap_cents,
+                reserved_cents, released_creator_cents, released_fee_cents, status
+         FROM campaign_reservations
+         WHERE campaign_id = $1
+         LIMIT 1`,
+        [campRow.id],
+      )) as unknown as Array<Record<string, unknown>>;
+    }
     if (resRow) {
+      const budgetCapCents = Number(resRow.budget_cap_cents || 0);
+      const platformFeeBps = Number(resRow.platform_fee_bps || 1500);
+      const releasedFeeCents = Number(resRow.released_fee_cents || 0);
+      const inferredFlatFeeCents =
+        resRow.flat_fee_cents !== undefined
+          ? Number(resRow.flat_fee_cents || 0)
+          : platformFeeBps > 0 && releasedFeeCents >= Math.min(budgetCapCents, CAMPAIGN_FLAT_FEE_CENTS)
+            ? Math.min(budgetCapCents, CAMPAIGN_FLAT_FEE_CENTS)
+            : 0;
       reservation = {
-        budgetCapCents: Number(resRow.budget_cap_cents || 0),
-        platformFeeBps: Number(resRow.platform_fee_bps || 1500),
+        budgetCapCents,
+        platformFeeBps,
+        flatFeeCents: inferredFlatFeeCents,
         creatorPoolCapCents: Number(resRow.creator_pool_cap_cents || 0),
         reservedCents: Number(resRow.reserved_cents || 0),
         releasedCreatorCents: Number(resRow.released_creator_cents || 0),
-        releasedFeeCents: Number(resRow.released_fee_cents || 0),
+        releasedFeeCents,
         status: String(resRow.status) === 'closed' ? 'closed' : 'active',
       };
     }
@@ -1808,16 +1850,18 @@ export async function getBrandCampaignDetail(
       }
     }
 
-    const budgetCapCents = reservation
-      ? reservation.budgetCapCents
-      : totalBudgetEur && totalBudgetEur > 0
-        ? Math.round(totalBudgetEur * 100)
-        : 0;
     const platformFeeBps = reservation
       ? reservation.platformFeeBps
       : campRow.platform_fee_bps != null
         ? Number(campRow.platform_fee_bps)
         : STANDARD_BRAND_FEE_BPS;
+    const budgetCapCents = reservation
+      ? reservation.budgetCapCents
+      : totalBudgetEur && totalBudgetEur > 0
+        ? Math.round(totalBudgetEur * 100)
+        : platformFeeBps > 0
+          ? CAMPAIGN_FLAT_FEE_CENTS
+          : 0;
 
     const billingCountry = normalizeBrandBillingCountry(String(walletRow?.billing_country || 'DE'));
     const billingProfile: BrandBillingProfile = {
@@ -1833,7 +1877,11 @@ export async function getBrandCampaignDetail(
       city: String(walletRow?.billing_city || ''),
     };
 
-    const split = splitBudgetCapCents(budgetCapCents, platformFeeBps);
+    const split = splitBudgetCapCents(
+      budgetCapCents,
+      platformFeeBps,
+      reservation ? reservation.flatFeeCents : undefined,
+    );
     const topupCalc =
       budgetCapCents > 0
         ? calculateBrandTopupBreakdown(budgetCapCents, 'bank_transfer', billingProfile)
@@ -1842,6 +1890,8 @@ export async function getBrandCampaignDetail(
     billingSummary = {
       budgetCapCents,
       platformFeeBps,
+      flatFeeCents: split.flatFeeCents,
+      flatFeeApplied: split.flatFeeApplied,
       creatorPoolCapCents: split.creatorPoolCapCents,
       platformFeeCapCents: split.platformFeeCapCents,
       vatRateType: topupCalc.vatRateType,

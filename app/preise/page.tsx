@@ -5,7 +5,7 @@ import { MANAGED_PRICE, productionEstimate, productionOffer } from '@/app/lib/pr
 import BreadcrumbSchema from '@/app/components/BreadcrumbSchema';
 import ViewBudgetCalculator from '@/app/components/ViewBudgetCalculator';
 import JsonLdScript from '@/app/wissen/[slug]/JsonLdScript';
-import { getActivePromo } from '@/app/lib/platform-pricing';
+import { CAMPAIGN_FLAT_FEE_EUR, getActivePromo } from '@/app/lib/platform-pricing';
 import { pageMetadata } from '@/utils/seo-metadata';
 
 export const revalidate = 300;
@@ -14,17 +14,21 @@ export const metadata: Metadata = pageMetadata({
   path: '/preise',
   title: 'Preise: Was kostet UGC VZ?',
   description:
-    `Self-Service mit 15 % Servicegebühr im Budget oder betreute UGC-Produktion mit famefact ${MANAGED_PRICE}. Kein Abo. Creator zahlen 0 %.`,
+    `Self-Service mit ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 € (darüber 15 % weiterlaufend) oder betreute UGC-Produktion mit famefact ${MANAGED_PRICE}. Kein Abo. Creator zahlen 0 %.`,
 });
 
 const PRICING_FAQS = [
   {
     q: 'Wie viel kosten mehrere betreute Videos?',
-    a: `Drei Videos kosten ${productionEstimate(3)}, fünf Videos ${productionEstimate(5)}. Ab zehn Videos kalkulieren wir individuell. Zusätzliche Varianten, längere Nutzungsrechte und aufwendige Drehs bieten wir separat an. Die 15 % Servicegebühr des Self-Service kommen hier nicht hinzu.`,
+    a: `Drei Videos kosten ${productionEstimate(3)}, fünf Videos ${productionEstimate(5)}. Ab zehn Videos kalkulieren wir individuell. Zusätzliche Varianten, längere Nutzungsrechte und aufwendige Drehs bieten wir separat an. Die Self-Service-Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € bis 1.000 €, darüber 15 %) kommt hier nicht hinzu.`,
   },
   {
-    q: 'Wofür ist die Servicegebühr?',
-    a: 'Für die Prüfung jedes Beitrags, die Zahlungsabwicklung, Gutschriften für Creator und deinen Report. Sie ist im Budget enthalten.',
+    q: 'Wie funktioniert die 149-€-Netzwerk-Fee und ab wann gelten 15 %?',
+    a: `Einheitlich für alle Kampagnenmodelle (Fixpreis, Pay-per-View, Hybrid, Retainer, Affiliate & Barter) gilt eine einmalige Netzwerk-Fee von ${CAMPAIGN_FLAT_FEE_EUR} € netto je Kampagne. Sie deckt bis zu 1.000 € Kampagnenvolumen ab; darüber laufen 15 % weiter. Damit finanzieren wir den Zugang zum geprüften Creator-Netzwerk, Ausschreibung, Beitragsprüfung, Zahlungsabwicklung, Creator-Gutschriften und dein Reporting. Sie ist bereits im Budget enthalten.`,
+  },
+  {
+    q: 'Was passiert, wenn mein Budget nicht ausgeschöpft wird?',
+    a: `Nicht genutztes Creator-Budget (inkl. einer ggf. nicht verbrauchten variablen 15-%-Reserve über 1.000 €) wird bei Kampagnenabschluss zu 100 % in dein Marken-Wallet zurückgebucht und kann jederzeit erstattet werden. Nur die ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bleibt nach Kampagnenaktivierung für Netzwerk-Zugang, Ausschreibung und Abwicklung bei UGC VZ.`,
   },
   {
     q: 'Kostet mich UGC VZ als Creator etwas?',
@@ -36,11 +40,11 @@ const PRICING_FAQS = [
   },
   {
     q: 'Gibt es ein Abo oder eine Mindestlaufzeit?',
-    a: 'Nein. Dein Konto ist kostenlos, es gibt kein monatliches Abo und keine Einrichtungsgebühr. Im Self-Service legst du dein Kampagnenbudget fest. Für eine betreute Produktion erhältst du ein separates Angebot.',
+    a: 'Nein. Dein Konto ist kostenlos, es gibt kein monatliches Abo und keine Einrichtungsgebühr. Im Self-Service zahlst du erst, wenn du eine Kampagne aktivierst (ab 149 € netto Netzwerk-Fee). Für eine betreute Produktion erhältst du ein separates Angebot.',
   },
   {
     q: 'Kann ich mehr ausgeben als meine Budget-Obergrenze?',
-    a: 'Nein. Jede View-Kampagne hat eine feste Budget-Obergrenze. Summe aus Creator-Auszahlungen und Servicegebühr liegt nie darüber.',
+    a: 'Nein. Jede Kampagne hat eine feste Budget-Obergrenze. Summe aus Creator-Auszahlungen und Netzwerk-Fee liegt nie darüber.',
   },
 ];
 
@@ -54,7 +58,7 @@ export default function PreisePage() {
     serviceType: 'UGC Creator Kampagnen-Plattform',
     url: 'https://ugc-vz.de/preise',
     description:
-      'Kein Monatsabo, 15 % Servicegebühr transparent im Marken-Budget enthalten, 0 % Plattformgebühr für Creator. View-Kampagnen mit Budget-Obergrenze, Einzelvideos und Retainer.',
+      `Kein Monatsabo, einheitliche ${CAMPAIGN_FLAT_FEE_EUR} € netto Netzwerk-Fee bis 1.000 € Kampagnenvolumen (darüber 15 % weiterlaufend) transparent im Marken-Budget enthalten, 0 % Plattformgebühr für Creator. Fixpreis, View-Kampagnen, Retainer, Affiliate & Barter.`,
     provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization', name: 'UGC VZ' },
     areaServed: ['DE', 'AT', 'CH'],
     offers: [
@@ -63,7 +67,7 @@ export default function PreisePage() {
         name: 'Marken- und Creator-Konto ohne Monatsabo',
         price: '0',
         priceCurrency: 'EUR',
-        description: 'Kostenloses Konto ohne Grundgebühr. 15 % Servicegebühr im Kampagnenbudget enthalten, 0 % Gebühr für Creator.',
+        description: `Kostenloses Konto ohne Grundgebühr. ${CAMPAIGN_FLAT_FEE_EUR} € netto Netzwerk-Fee bis 1.000 € Kampagnenvolumen, darüber 15 % weiterlaufend; 0 % Gebühr für Creator.`,
       },
       productionOffer,
     ],
@@ -126,6 +130,12 @@ export default function PreisePage() {
                   v: 'Kostenlos, kein Abo',
                 },
                 {
+                  t: 'Netzwerk-Fee (alle Modelle)',
+                  v: promo.active
+                    ? 'Aktionssatz 10 % bis Mo 30.11., 23:59 Uhr (regulär 149 € Flat bis 1.000 €, darüber 15 %)'
+                    : `${CAMPAIGN_FLAT_FEE_EUR} € netto Flat-Fee je Kampagne bis 1.000 € Volumen, darüber 15 % weiterlaufend (einheitlich für Fixpreis, Pay-per-View, Hybrid, Retainer, Affiliate & Barter; bereits im Budget enthalten). Nach Aktivierung nicht erstattbar; ungenutztes Creator-Budget gibt es zu 100 % zurück.`,
+                },
+                {
                   t: 'Einzelvideo',
                   v: '1 oder mehrere fertige UGC-Videos zum Festpreis (auch ohne Posting als reine Ad-Datei), Auszahlung erst nach Abnahme',
                 },
@@ -134,14 +144,8 @@ export default function PreisePage() {
                   v: 'Dein Preis pro 1.000 geprüfte Views, höchstens bis zu deiner festen Budget-Obergrenze',
                 },
                 {
-                  t: 'Servicegebühr',
-                  v: promo.active
-                    ? 'Aktionssatz 10 % bis Mo 30.11., 23:59 Uhr (regulär 15 % fest, schon im Budget enthalten)'
-                    : '15 % fest, schon in deinem Budget enthalten (Sonderbranchen individuell)',
-                },
-                {
-                  t: 'Monats-Retainer',
-                  v: 'Dauerhafte Zusammenarbeit wie mit einem externen Dienstleister: festes Monats-Honorar für laufende Clips (z. B. 4 Videos/Monat), optional plus Affiliate-Provision',
+                  t: 'Monats-Retainer, Affiliate & Barter',
+                  v: 'Dauerhafte Creator-Retainer (z. B. 4 Videos/Monat), Affiliate-/Kickback-Kampagnen oder Produkt-Seeding — Aktivierung ab 149 € netto Netzwerk-Fee',
                 },
                 {
                   t: 'Zahlungsarten & USt.',

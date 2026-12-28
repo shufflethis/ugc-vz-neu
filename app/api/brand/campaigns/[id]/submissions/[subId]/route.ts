@@ -188,7 +188,7 @@ export async function PATCH(
       : Boolean(existing.checklist_passed);
 
   // Pay-per-Video Escrow-Settlement bei Freigabe einer Fixpreis-/Hybrid-/Retainer-Einreichung (strikt fail-closed!)
-  let settlement: { settledNow: boolean; grantedCreatorCents: number; fundingSource: string } | null = null;
+  let settlement: { settledNow: boolean; grantedCreatorCents: number; grantedFeeCents: number; fundingSource: string } | null = null;
   let settlementWarning: string | null = null;
   if (
     nextStatus === 'approved'
@@ -208,6 +208,7 @@ export async function PATCH(
       settlement = {
         settledNow: res.settledNow,
         grantedCreatorCents: res.grantedCreatorCents,
+        grantedFeeCents: res.grantedFeeCents,
         fundingSource: res.fundingSource,
       };
     } catch (err: any) {

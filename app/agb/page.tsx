@@ -28,9 +28,13 @@ export default function AGBPage() {
             </h2>
             <p className="text-ink-soft text-lg leading-relaxed">
               Für Creator ist und bleibt UGC VZ dauerhaft kostenlos (0 % Plattformgebühr). Für Unternehmen gibt es kein Monatsabo:
-              Kampagnenbudgets und Zahlungen laufen zentral über UGC VZ. Im Marken-Budget ist eine Servicegebühr von 15 % enthalten
-              (wie auf <Link href="/preise" className="underline hover:text-geo-violet">ugc-vz.de/preise</Link> beschrieben);
-              nach bestandener Beitragsprüfung zahlt UGC VZ die Creator direkt aus.
+              Jede Kampagne (Fixpreis, Pay-per-View, Hybrid, Retainer, Affiliate &amp; Produkt/Barter) wird erst nach Einzahlung und
+              Reservierung des Budgets (mind. 149,00 € netto) aktiviert. Einheitlich gilt eine einmalige Netzwerk-Fee von{' '}
+              <strong>149,00 € netto</strong> je Kampagne bis 1.000 € Kampagnenvolumen; darüber laufen{' '}
+              <strong>15 %</strong> weiter (wie auf{' '}
+              <Link href="/preise" className="underline hover:text-geo-violet">ugc-vz.de/preise</Link> beschrieben). Die 149,00 €
+              Netzwerk-Fee bleibt nach Kampagnenaktivierung bei UGC VZ; 100 % des nicht abgerechneten Creator-Budgets werden bei
+              Kampagnenabschluss ins Marken-Wallet zurückgebucht und können jederzeit erstattet werden.
             </p>
           </div>
 
@@ -106,7 +110,7 @@ export default function AGBPage() {
                   <ul className="text-ink-soft space-y-2 list-disc list-inside">
                     <li>Kostenlose Registrierung und Profilerstellung für UGC Creator</li>
                     <li>Durchsuchen des Creator-Verzeichnisses für Unternehmen ohne Monatsabo</li>
-                    <li>Anlegen, Steuern und Prüfen von Kampagnen im Marken-Konto (z. B. Einzelvideos zum Festpreis, View-Kampagnen mit Budget-Obergrenze oder Retainer)</li>
+                    <li>Anlegen, Steuern und Prüfen von Kampagnen im Marken-Konto (z. B. Einzelvideos zum Festpreis, View-Kampagnen mit Budget-Obergrenze, Hybrid, Retainer, Affiliate oder Produkt/Barter)</li>
                     <li>Zentrale Zahlungsabwicklung für Kampagnenbudgets und Auszahlung an Creator nach Beitragsprüfung</li>
                     <li>Bereitstellung von Kontaktmöglichkeiten sowie optionale Agentur-Angebote bei Interesse</li>
                   </ul>
@@ -121,13 +125,18 @@ export default function AGBPage() {
                     die vereinbarte Creator-Vergütung wird ohne Plattformabzug ausgezahlt.
                   </p>
                   <p className="text-ink-soft mb-3">
-                    Für <strong>Unternehmen</strong> gibt es kein Monatsabo und keine laufende Grundgebühr. Bei Kampagnen über UGC VZ
-                    legen Unternehmen ein festes Netto-Kampagnenbudget fest. Im Budget ist eine Servicegebühr von 15 % für Betrieb,
-                    Beitragsprüfung und Abrechnung enthalten (85 % stehen als Netto-Creator-Pool zur Verfügung), sofern für
-                    Sonderbranchen oder individuelle Pakete nichts Abweichendes vereinbart wird. Einzahlungen per
-                    SEPA-Lastschrift und Überweisung (virtuelle DE-IBAN) sind kostenfrei (0 % Aufschlag); bei Kartenzahlung
-                    (inkl. Apple Pay und Google Pay) fällt eine separat ausgewiesene Zahlungsanbietergebühr von 3 % netto an
-                    (siehe auch <Link href="/preise" className="underline hover:text-geo-violet">ugc-vz.de/preise</Link>).
+                    Für <strong>Unternehmen</strong> gibt es kein Monatsabo und keine laufende Grundgebühr. Für jede über UGC VZ
+                    aktivierte Kampagne – einheitlich für alle Vergütungsmodelle (Festpreis, Pay-per-View / TKP, Hybrid, Retainer,
+                    Affiliate/Kickback und Produkt/Barter) – fällt eine einmalige <strong>Netzwerk-Fee von 149,00 € netto</strong> an,
+                    die ein Kampagnenvolumen bis zu <strong>1.000,00 € netto</strong> abdeckt. Übersteigt das Kampagnenbudget bzw. das
+                    abgerechnete Volumen 1.000,00 € netto, beträgt die Plattformgebühr durchgehend <strong>15 %</strong> des jeweiligen
+                    Gesamtvolumens (z. B. 150,00 € bei 1.000,00 € oder 225,00 € bei 1.500,00 €), sofern für Sonderbranchen oder individuelle
+                    Pakete nichts Abweichendes vereinbart wird. Die Netzwerk-Fee bzw. Servicegebühr deckt den Zugang zum geprüften
+                    Creator-Netzwerk, die Ausschreibung, Beitragsprüfung, Abrechnung und Creator-Gutschriften ab und ist bereits im
+                    festgelegten Kampagnenbudget enthalten. Einzahlungen per SEPA-Lastschrift und Überweisung (virtuelle DE-IBAN bzw.
+                    Rechnungskauf nach individueller Vereinbarung) sind kostenfrei (0 % Aufschlag); bei Kartenzahlung (inkl. Apple Pay
+                    und Google Pay) fällt eine separat ausgewiesene Zahlungsanbietergebühr von 3 % netto an (siehe auch{' '}
+                    <Link href="/preise" className="underline hover:text-geo-violet">ugc-vz.de/preise</Link>).
                   </p>
                   <p className="text-ink-soft">
                     <strong>Netto-Beträge &amp; Umsatzsteuer:</strong> Alle auf UGC VZ ausgewiesenen Kampagnenbudgets, Gebühren
@@ -152,9 +161,9 @@ export default function AGBPage() {
                   <p className="text-ink-soft mb-3">
                     Die track by track GmbH erbringt keine erlaubnispflichtigen Zahlungsdienste oder Finanztransfergeschäfte für
                     fremde Rechnung. Die technische Zahlungsabwicklung, Identitäts- und Bankverifizierung (KYC) sowie Auszahlungen
-                    erfolgen über den regulierten Zahlungsdienstleister <strong>Stripe Payments Europe, Ltd.</strong> (Stripe Connect).
-                    Nicht verbrauchtes Kampagnenguthaben wird nach Kampagnenabschluss im Marken-Konto wieder freigegeben bzw. nach den
-                    jeweiligen Abrechnungsbedingungen erstattet.
+                    erfolgen im Regelfall über den regulierten Zahlungsdienstleister <strong>Stripe Payments Europe, Ltd.</strong> (Stripe Connect)
+                    sowie im Ausnahmefall per direkter SEPA-Banküberweisung durch die track by track GmbH. Einzelheiten zur
+                    Budget-Reservierung und Rückerstattung ungenutzten Guthabens regelt Ziffer 2.6.
                   </p>
                   <p className="text-ink-soft">
                     Soweit Unternehmen und Creator außerhalb einer über das Marken-Konto abgewickelten Kampagne unmittelbare
@@ -190,11 +199,14 @@ export default function AGBPage() {
                       frei, die auf unrichtigen oder verspätet korrigierten Steuerangaben beruhen (insbesondere nach § 14c UStG).
                     </li>
                     <li>
-                      <strong>Auszahlung &amp; Gebühren:</strong> Auszahlungen können ab einem verfügbaren Netto-Guthaben von{' '}
+                      <strong>Auszahlung &amp; Gebühren:</strong> Auszahlungen können im Standardweg ab einem verfügbaren Netto-Guthaben von{' '}
                       <strong>25,00 €</strong> angefordert werden, sofern das Steuerprofil vollständig hinterlegt und die
                       Identitäts- sowie Bankverifizierung über Stripe Connect Express abgeschlossen ist. Standard-SEPA-Auszahlungen
-                      sind kostenfrei (0 %); für optionale Sofortauszahlungen (Instant Payouts, soweit für DE/AT verfügbar) fällt
-                      die vor Auszahlung angezeigte Stripe-Gebühr von 1 % (mindestens 0,40 €) an.
+                      sind für Creator kostenfrei (0 %); für optionale Sofortauszahlungen (Instant Payouts, soweit für DE/AT verfügbar) fällt
+                      die vor Auszahlung angezeigte Stripe-Gebühr von 1 % (mindestens 0,40 €) an. In begründeten Einzelfällen
+                      (insbesondere bei Kampagnen, die durch Unternehmen auf Rechnung beglichen wurden, oder bei technischen
+                      Hindernissen im Stripe-Onboarding) kann die track by track GmbH die Auszahlung bei vollständig hinterlegtem
+                      Steuerprofil auch unmittelbar per SEPA-Banküberweisung (0 % Gebühr) unter Ausstellung derselben Gutschrift vornehmen.
                     </li>
                     <li>
                       <strong>DAC7-Meldepflicht (PStTG):</strong> Bei in der Europäischen Union ansässigen Creatorn ist die
@@ -217,6 +229,47 @@ export default function AGBPage() {
                     Prüf- und Haltefrist führen zum Verfall des Vergütungsanspruchs für den betroffenen Beitrag; bei schwerwiegendem
                     oder wiederholtem Missbrauch behält sich die track by track GmbH die Sperrung des Kontos vor.
                   </p>
+                </div>
+
+                <div className="surface-card rounded-lg p-4">
+                  <h3 className="text-xl font-semibold mb-3 text-geo-violet">
+                    2.6 Kampagnenaktivierung, Budget-Reservierung und Rückerstattung ungenutzten Guthabens
+                  </h3>
+                  <ul className="text-ink-soft space-y-2 list-disc list-inside">
+                    <li>
+                      <strong>Vorkasse &amp; Aktivierung (alle Modelle):</strong> Sämtliche Kampagnen (Festpreis, Pay-per-View / TKP,
+                      Hybrid, Retainer, Affiliate/Kickback und Produkt/Barter) verbleiben im Status &bdquo;Entwurf&ldquo;, bis das
+                      festgelegte Netto-Kampagnenbudget – mindestens jedoch die einmalige Netzwerk-Fee von <strong>149,00 € netto</strong> –
+                      im Marken-Wallet eingegangen (bei SEPA-Lastschrift bzw. Überweisung erst nach tatsächlicher Wertstellung) und
+                      für die Kampagne reserviert wurde. Erst mit erfolgreicher Budget-Reservierung wird die Kampagne aktiviert und
+                      für Einladungen, verbindliche Creator-Auswahlen, Portal-Nachrichten sowie Beitragseinreichungen freigeschaltet.
+                    </li>
+                    <li>
+                      <strong>Netzwerk-Fee (nicht erstattbar) &amp; 100 % Rückgabe ungenutzten Creator-Budgets:</strong> Die einmalige
+                      <strong>149,00 € netto Netzwerk-Fee</strong> gilt mit Aktivierung der Kampagne für den Zugang zum Creator-Netzwerk,
+                      die Ausschreibung und die technische Abwicklung als vollständig erbracht und ist nach Aktivierung nicht erstattbar.
+                      Wird eine Kampagne abgeschlossen oder ohne vollständige Inanspruchnahme des darüber hinaus reservierten
+                      Creator-Budgets beendet (z. B. mangels geeigneter Bewerbungen oder abgenommener Beiträge), bucht das System
+                      <strong>100 % des nicht abgerechneten Creator-Budgets</strong> (einschließlich einer ggf. nicht verbrauchten variablen
+                      15-%-Gebührenreserve oberhalb von 1.000,00 €) über die Abschlussfunktion im Marken-Konto vollständig in das
+                      verfügbare Marken-Wallet zurück.
+                    </li>
+                    <li>
+                      <strong>Rückerstattung &amp; Stornorechnung:</strong> Unternehmen können verfügbares, nicht für laufende
+                      Kampagnen reserviertes Wallet-Guthaben jederzeit direkt im Marken-Konto (Bereich &bdquo;Guthaben&ldquo;) zur
+                      Rückerstattung anfordern. Die Auszahlung erfolgt nach Prüfung in der Regel binnen weniger Werktage über das
+                      ursprüngliche Zahlungsmittel (Stripe-Refund) oder per SEPA-Banküberweisung in Höhe des angeforderten
+                      Nettobetrags zuzüglich der ursprünglich hierauf berechneten anteiligen Umsatzsteuer; im Marken-Konto wird
+                      hierzu eine steuerkonforme Rechnungskorrektur (Stornorechnung <code>ST-…</code>) als PDF bereitgestellt.
+                    </li>
+                    <li>
+                      <strong>Zahlungsanbietergebühren bei Rückerstattung:</strong> Bei ursprünglichen Einzahlungen per
+                      SEPA-Lastschrift oder Überweisung (0 % Aufschlag) erfolgt die Rückerstattung des ungenutzten Guthabens ohne
+                      Abzug. Eine bei Kartenzahlung (inkl. Apple Pay / Google Pay) separat angefallene Zahlungsanbietergebühr
+                      (3 % Kartengebühr netto zzgl. USt.) wird von den Zahlungsdienstleistern im Erstattungsfall nicht rückvergütet
+                      und ist daher nicht Bestandteil des erstattungsfähigen Wallet-Guthabens.
+                    </li>
+                  </ul>
                 </div>
               </div>
             </section>

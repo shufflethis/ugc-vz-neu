@@ -273,6 +273,8 @@ export interface AdminBrandsOverviewPayload {
     openRefundCount: number;
     openRefundGrossCents: number;
     creatorAvailableTotalCents: number;
+    totalEarnedNetworkFeeCents: number;
+    totalActiveFeeHeadroomCents: number;
     totalViews: number;
   };
   brands: AdminBrandOverviewItem[];
@@ -669,6 +671,94 @@ export async function loadAllBrandsAdminOverview(
     if (code !== '42P01' && code !== '42703') throw err;
   }
 
+  // 6. Verdiente Netzwerk-Fee (149 EUR Flat-Fee + 15 % ueber 1.000 EUR, inkl. Wallet-Fallback, ohne Doppelzaehlung)
+  let totalEarnedNetworkFeeCents = campaigns.reduce(
+    (sum, c) => sum + (c.reservation ? Math.max(0, c.reservation.releasedFeeCents) : 0),
+    0,
+  );
+  let totalActiveFeeHeadroomCents = 0;
+  try {
+    let resStats: Record<string, unknown> | undefined;
+    try {
+      [resStats] = (await sql.query(
+        `SELECT
+           COALESCE(
+             SUM(
+               GREATEST(
+                 cr.released_fee_cents,
+                 cr.flat_fee_cents
+                 + COALESCE((SELECT SUM(ss.platform_fee_cents) FROM submission_settlements ss WHERE ss.campaign_id = cr.campaign_id AND ss.status = 'counted'), 0)
+                 + COALESCE((SELECT SUM(ac.platform_fee_cents) FROM affiliate_conversions ac WHERE ac.campaign_id = cr.campaign_id AND ac.status = 'approved'), 0)
+               )
+             ),
+             0
+           )::bigint AS res_earned_fee_cents,
+           COALESCE(
+             SUM(
+               CASE
+                 WHEN cr.status = 'active'
+                 THEN GREATEST(0, (cr.budget_cap_cents - cr.creator_pool_cap_cents) - cr.released_fee_cents)
+                 ELSE 0
+               END
+             ),
+             0
+           )::bigint AS active_fee_headroom_cents
+         FROM campaign_reservations cr`,
+      )) as unknown as Array<Record<string, unknown>>;
+    } catch (innerErr: unknown) {
+      const innerCode = (innerErr as { code?: string })?.code;
+      if (innerCode !== '42703' && innerCode !== '42P01') throw innerErr;
+      [resStats] = (await sql.query(
+        `SELECT
+           COALESCE(SUM(released_fee_cents), 0)::bigint AS res_earned_fee_cents,
+           COALESCE(
+             SUM(
+               CASE
+                 WHEN status = 'active'
+                 THEN GREATEST(0, (budget_cap_cents - creator_pool_cap_cents) - released_fee_cents)
+                 ELSE 0
+               END
+             ),
+             0
+           )::bigint AS active_fee_headroom_cents
+         FROM campaign_reservations`,
+      )) as unknown as Array<Record<string, unknown>>;
+    }
+    if (resStats) {
+      totalEarnedNetworkFeeCents = Math.max(0, Number(resStats.res_earned_fee_cents || 0));
+      totalActiveFeeHeadroomCents = Math.max(0, Number(resStats.active_fee_headroom_cents || 0));
+    }
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code !== '42P01' && code !== '42703') throw err;
+  }
+
+  // Zusaetzliche Fees aus Alt-Abrechnungen ohne campaign_reservations-Zeile (Zero-Double-Count)
+  try {
+    const [extraSubFee] = (await sql.query(
+      `SELECT COALESCE(SUM(ss.platform_fee_cents), 0)::bigint AS extra_fee_cents
+       FROM submission_settlements ss
+       LEFT JOIN campaign_reservations cr ON cr.campaign_id = ss.campaign_id
+       WHERE ss.status = 'counted' AND cr.campaign_id IS NULL`,
+    )) as unknown as Array<Record<string, unknown>>;
+    totalEarnedNetworkFeeCents += Math.max(0, Number(extraSubFee?.extra_fee_cents || 0));
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code !== '42P01' && code !== '42703') throw err;
+  }
+  try {
+    const [extraAffFee] = (await sql.query(
+      `SELECT COALESCE(SUM(ac.platform_fee_cents), 0)::bigint AS extra_fee_cents
+       FROM affiliate_conversions ac
+       LEFT JOIN campaign_reservations cr ON cr.campaign_id = ac.campaign_id
+       WHERE ac.status = 'approved' AND cr.campaign_id IS NULL`,
+    )) as unknown as Array<Record<string, unknown>>;
+    totalEarnedNetworkFeeCents += Math.max(0, Number(extraAffFee?.extra_fee_cents || 0));
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code !== '42P01' && code !== '42703') throw err;
+  }
+
   const totalAvailableWalletCents = brands.reduce((sum, b) => sum + b.availableCents, 0);
   const totalReservedWalletCents = brands.reduce((sum, b) => sum + b.reservedCents, 0);
   const activeCampaignCount = campaigns.filter((c) => c.status === 'active').length;
@@ -692,6 +782,8 @@ export async function loadAllBrandsAdminOverview(
       openRefundCount,
       openRefundGrossCents,
       creatorAvailableTotalCents,
+      totalEarnedNetworkFeeCents,
+      totalActiveFeeHeadroomCents,
       totalViews,
     },
     brands,

@@ -73,19 +73,20 @@ async function main() {
   const fixedUnderfunded = calculateFixedVideoBudgetBreakdown(50, 200, new Date('2026-12-20T12:00:00+01:00'));
   assert.equal(fixedUnderfunded.affordableVideos, 0);
   assert.equal(fixedUnderfunded.underfunded, true);
-  assert.equal(fixedUnderfunded.minBudgetForOneVideoCents, 23_529);
-  assert.equal(fixedUnderfunded.minBudgetForOneVideoEur, 236);
+  assert.equal(fixedUnderfunded.minBudgetForOneVideoCents, 34_900);
+  assert.equal(fixedUnderfunded.minBudgetForOneVideoEur, 349);
 
-  const fixed236 = calculateFixedVideoBudgetBreakdown(236, 200, new Date('2026-12-20T12:00:00+01:00'));
-  assert.equal(fixed236.affordableVideos, 1);
-  assert.equal(fixed236.underfunded, false);
-  assert.equal(fixed236.allocatedCreatorCents, 20_000);
-  assert.equal(fixed236.allocatedFeeCents, 3_529);
-  assert.equal(fixed236.unallocatedRestCents, 71);
+  const fixed349 = calculateFixedVideoBudgetBreakdown(349, 200, new Date('2026-12-20T12:00:00+01:00'));
+  assert.equal(fixed349.affordableVideos, 1);
+  assert.equal(fixed349.underfunded, false);
+  assert.equal(fixed349.flatFeeApplied, true);
+  assert.equal(fixed349.allocatedCreatorCents, 20_000);
+  assert.equal(fixed349.allocatedFeeCents, 14_900);
+  assert.equal(fixed349.unallocatedRestCents, 0);
   assert.equal(
-    fixed236.allocatedCreatorCents + fixed236.allocatedFeeCents + fixed236.unallocatedRestCents,
-    23_600,
-    'Fixpreis-Aufteilung (Creator + Gebuehr + Rest) muss exakt das Gesamtbudget ergeben',
+    fixed349.allocatedCreatorCents + fixed349.allocatedFeeCents + fixed349.unallocatedRestCents,
+    34_900,
+    'Fixpreis-Aufteilung (Creator + 149 EUR Flat-Fee + Rest) muss exakt das Gesamtbudget ergeben',
   );
 
   // 1. Vollstaendiger PGlite-Abnahmetest ueber die echten API-Routen
@@ -304,9 +305,11 @@ async function main() {
     assert.equal(reserveJson.invitationsDispatched, 1);
     assert.equal(reserveJson.reservation.budgetCapCents, 100_000);
     assert.equal(reserveJson.reservation.creatorPoolCapCents, 85_000);
-    assert.equal(reserveJson.reservation.reservedCents, 100_000);
+    assert.equal(reserveJson.reservation.flatFeeCents, 14_900);
+    assert.equal(reserveJson.reservation.releasedFeeCents, 14_900);
+    assert.equal(reserveJson.reservation.reservedCents, 85_100);
     assert.equal((await ensureBrandWallet(client, draftCamp.brand_id)).availableCents, 0);
-    assert.equal((await ensureBrandWallet(client, draftCamp.brand_id)).reservedCents, 100_000);
+    assert.equal((await ensureBrandWallet(client, draftCamp.brand_id)).reservedCents, 85_100);
 
     // Jetzt sieht Creator 1 die Einladung
     const c1BoardAfter = await listCreatorCampaigns(client, creator1.id);
@@ -395,7 +398,7 @@ async function main() {
     const settle1Json = await settle1Res.json();
     assert.equal(settle1Json.settledCount, 1);
     assert.equal(settle1Json.totalGrantedCreatorCents, 8_400);
-    assert.equal(settle1Json.totalGrantedFeeCents, 1_482); // round(8400 * 1500 / 8500) = 1482 Cent
+    assert.equal(settle1Json.totalGrantedFeeCents, 0, '149 EUR Flat-Fee deckt Gebuehren bis 1.000 EUR ab -> 0 EUR Zusatz-Fee');
 
     const c1BalAfterSettle = await ensureCreatorBalance(client, creator1.id);
     assert.equal(c1BalAfterSettle.availableCents, 8_400);
@@ -416,7 +419,7 @@ async function main() {
     assert.equal(settleReplayJson.totalGrantedCreatorCents, 0);
     assert.equal((await ensureCreatorBalance(client, creator1.id)).availableCents, 8_400);
 
-    // Schritt 10: Kampagne abschliessen & Restguthaben zurueckbuchen -> exakte 1.000,00 EUR Bilanz!
+    // Schritt 10: Kampagne abschliessen & ungenutztes Creator-Budget (inkl. 1 EUR variabler Reserve) zurueckbuchen -> exakte 1.000,00 EUR Bilanz!
     const closeRes = await postSettleCampaign(
       new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftCamp.public_id}/settle`, {
         method: 'POST',
@@ -429,19 +432,19 @@ async function main() {
     const closeJson = await closeRes.json();
     assert.equal(closeJson.closedReservation.closedNow, true);
     const returnedCents = Number(closeJson.closedReservation.returnedCents);
-    assert.equal(returnedCents, 90_118);
+    assert.equal(returnedCents, 76_700, '1.000 EUR - 84 EUR Creator - 149 EUR nicht erstattbare Netzwerk-Fee = exakt 767,00 EUR zurueck');
 
-    // Exakte Buchhaltungs-Invariante: Creator + Gebuehr + Rest === 1.000,00 EUR
+    // Exakte Buchhaltungs-Invariante: Creator (84 EUR) + Flat-Fee (149 EUR) + Rest (767 EUR) === 1.000,00 EUR
     assert.equal(
-      settle1Json.totalGrantedCreatorCents + settle1Json.totalGrantedFeeCents + returnedCents,
+      settle1Json.totalGrantedCreatorCents + 14_900 + settle1Json.totalGrantedFeeCents + returnedCents,
       100_000,
-      'Creator-Guthaben + Servicegebuehr + Rest muessen exakt 1.000,00 EUR ergeben',
+      'Creator-Guthaben + Netzwerk-Fee + Rest muessen exakt 1.000,00 EUR ergeben',
     );
     const walletAfterClose = await ensureBrandWallet(client, draftCamp.brand_id);
-    assert.equal(walletAfterClose.availableCents, 90_118);
+    assert.equal(walletAfterClose.availableCents, 76_700);
     assert.equal(walletAfterClose.reservedCents, 0);
 
-    // Schritt 11: Fixpreis-Einzelvideo (200 EUR) - Reservierung (236 EUR) & Wallet-Fallback muessen identisch rechnen!
+    // Schritt 11: Fixpreis-Einzelvideo (200 EUR) - Reservierung (350 EUR = 200 EUR Video + 149 EUR Flat + 1 EUR Rest) & Wallet-Fallback ohne Doppel-Fee!
     const fixedCreateRes = await postBrandCampaigns(
       new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
         method: 'POST',
@@ -450,7 +453,7 @@ async function main() {
           title: 'Einzelvideo 200 EUR',
           compensationModel: 'fixed',
           budgetPerVideoEur: 200,
-          totalBudgetEur: 236,
+          totalBudgetEur: 350,
           platforms: ['files_only'],
           creatorPublicIds: ['UGC-AAAA111111'],
         }),
@@ -500,6 +503,7 @@ async function main() {
     assert.equal(fixedApproveJson.settlement.settledNow, true);
     assert.equal(fixedApproveJson.settlement.fundingSource, 'reservation');
     assert.equal(fixedApproveJson.settlement.grantedCreatorCents, 20_000);
+    assert.equal(fixedApproveJson.settlement.grantedFeeCents, 0);
 
     const fixedSub2Res = await postCreatorSubmit(
       new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${fixedCampPublicId}/submit`, {
@@ -516,7 +520,7 @@ async function main() {
     assert.equal(fixedSub2Res.status, 201);
     const fixedSub2Id = String((await fixedSub2Res.json()).submission.id);
 
-    // Restguthaben (0,71 EUR) beim Schliessen der 236-EUR-Reservierung pruefen
+    // Restguthaben (1,00 EUR = 350 - 149 - 200) beim Schliessen der 350-EUR-Reservierung pruefen
     const fixedCloseRes = await postSettleCampaign(
       new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${fixedCampPublicId}/settle`, {
         method: 'POST',
@@ -526,9 +530,9 @@ async function main() {
       { params: { id: fixedCampPublicId } },
     );
     assert.equal(fixedCloseRes.status, 200);
-    assert.equal((await fixedCloseRes.json()).closedReservation.returnedCents, 71);
+    assert.equal((await fixedCloseRes.json()).closedReservation.returnedCents, 100);
 
-    // Wallet-Direktabbuchung fuer 200-EUR-Video muss exakt dieselbe Gebuehr (35,29 EUR -> 235,29 EUR gesamt) abziehen
+    // Wallet-Direktabbuchung fuer 2. Video (200 EUR -> kumulativ 400 EUR < 1.000 EUR Schwelle) darf die 149 EUR Flat-Fee NICHT doppelt berechnen
     const expected200 = calculateIncludedFeeForCreatorPayoutCents(20_000, 1500);
     assert.equal(expected200.feeCents, 3_529);
     assert.equal(expected200.totalBudgetCents, 23_529);
@@ -544,10 +548,10 @@ async function main() {
     });
     assert.equal(fallbackSettle.fundingSource, 'wallet');
     assert.equal(fallbackSettle.grantedCreatorCents, 20_000);
-    assert.equal(fallbackSettle.grantedFeeCents, 3_529, 'Wallet-Fallback muss identisch zur Reservierung rechnen (35,29 EUR statt 30,00 EUR)');
+    assert.equal(fallbackSettle.grantedFeeCents, 0, 'Bereits bezahlte 149 EUR Flat-Fee deckt 2. Video bis 1.000 EUR mit ab');
     assert.equal(
       (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents,
-      walletBeforeFallback - 23_529,
+      walletBeforeFallback - 20_000,
     );
 
     // Schritt 12: Unterdeckter Fixpreis-Entwurf (50 EUR Budget fuer 200 EUR Video) darf nicht reservierbar sein
@@ -1430,8 +1434,145 @@ async function main() {
       'Admin-Overview muss Creator-Guthaben & Gutschriftnummer anzeigen',
     );
 
+    // 13. Migration 039 + Einheitliche 149-EUR-Netzwerk-Fee fuer ALLE Kampagnenmodelle (inkl. Affiliate & Barter)
+    const migration039Sql = await readFile('db/migrations/039_campaign_flat_fee.sql', 'utf8');
+    await db.exec(migration039Sql);
+
+    // 13a. Affiliate-Kampagne ohne Budget (Clovestyle-Luecke geschlossen!): Standard 149 EUR, bleibt Entwurf bis 149 EUR reserviert
+    const affBrand = await upsertBrandAccount(client, {
+      email: 'collab@clove-flatfee.test',
+      contactName: 'Clove Test',
+      companyName: 'Clove FlatFee GmbH',
+    });
+    await db.query(`UPDATE brand_accounts SET email_verified_at = now() WHERE id = $1`, [affBrand.id]);
+    const affBrandCookie = `${BRAND_SESSION_COOKIE}=${signBrandSession(affBrand.id)}`;
+
+    const affCreateRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: affBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Kaschmir Affiliate Test',
+          compensationModel: 'affiliate',
+          affiliateEnabled: true,
+          affiliateType: 'percent',
+          affiliateRateBps: 2000,
+          platforms: ['instagram', 'tiktok'],
+          deliverables: '1 Reel',
+        }),
+      }),
+    );
+    assert.equal(affCreateRes.status, 201);
+    const affCreateJson = await affCreateRes.json();
+    assert.equal(affCreateJson.campaign.status, 'draft', 'Affiliate-Kampagne ohne Guthaben darf NICHT aktiv werden');
+    assert.equal(affCreateJson.budgetReserved, false);
+    assert.equal(affCreateJson.reservationRequired, true);
+
+    // Barter-Kampagne ohne Budget -> ebenfalls 149 EUR Standard & Entwurf
+    const barterCreateRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: affBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Produkt-Seeding Barter Test',
+          compensationModel: 'barter',
+          platforms: ['instagram'],
+          deliverables: '1 Story + 1 Reel',
+        }),
+      }),
+    );
+    assert.equal(barterCreateRes.status, 201);
+    const barterCreateJson = await barterCreateRes.json();
+    assert.equal(barterCreateJson.campaign.status, 'draft', 'Barter-Kampagne ohne Guthaben darf NICHT aktiv werden');
+    assert.equal(barterCreateJson.budgetReserved, false);
+
+    // 13b. Aufladung (649 EUR) -> Affiliate mit 149 EUR aktivieren + 500-EUR-Kampagne mit 0 Clips abschliessen (351 EUR zurueck, 149 EUR bleiben!)
+    await settleTopupIdempotently(client, {
+      providerRef: 'flatfee_e2e_topup_649',
+      brandId: affBrand.id,
+      amountCents: 64_900,
+      method: 'bank_transfer',
+    });
+
+    const affReserveRes = await postReserveBudget(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${affCreateJson.campaign.publicId}/reserve`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: affBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      }),
+      { params: { id: affCreateJson.campaign.publicId } },
+    );
+    assert.equal(affReserveRes.status, 200);
+    const affReserveJson = await affReserveRes.json();
+    assert.equal(affReserveJson.activated, true);
+    assert.equal(affReserveJson.reservation.budgetCapCents, 14_900);
+    assert.equal(affReserveJson.reservation.flatFeeCents, 14_900);
+    assert.equal(affReserveJson.reservation.releasedFeeCents, 14_900);
+    assert.equal(affReserveJson.reservation.reservedCents, 0);
+
+    // Kostenaufstellung PDF fuer 149-EUR-Affiliate-Kampagne pruefen
+    const affPdfRes = await getCampaignCostSummaryPdf(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${affCreateJson.campaign.publicId}/cost-summary.pdf`, {
+        headers: { cookie: affBrandCookie },
+      }),
+      { params: { id: affCreateJson.campaign.publicId } },
+    );
+    assert.equal(affPdfRes.status, 200);
+    assert.equal(Buffer.from(await affPdfRes.arrayBuffer()).subarray(0, 5).toString('ascii'), '%PDF-');
+
+    // 500-EUR-Kampagne anlegen, sofort aktiviert (500 EUR verfuegbar), ohne Clips schliessen -> 351 EUR zurueck, 149 EUR bleiben!
+    const zeroClipCreateRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: affBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: '500 EUR 0-Clip Erstattungstest',
+          compensationModel: 'tkp',
+          tkpEurCents: 200,
+          totalBudgetEur: 500,
+          platforms: ['tiktok'],
+        }),
+      }),
+    );
+    assert.equal(zeroClipCreateRes.status, 201);
+    const zeroClipJson = await zeroClipCreateRes.json();
+    assert.equal(zeroClipJson.campaign.status, 'active');
+    assert.equal(zeroClipJson.budgetReserved, true);
+
+    const zeroCloseRes = await postSettleCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${zeroClipJson.campaign.publicId}/settle`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: affBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ closeReservation: true }),
+      }),
+      { params: { id: zeroClipJson.campaign.publicId } },
+    );
+    assert.equal(zeroCloseRes.status, 200);
+    const zeroCloseJson = await zeroCloseRes.json();
+    assert.equal(
+      zeroCloseJson.closedReservation.returnedCents,
+      35_100,
+      'Bei 0 Clips muessen 100 % des Creator-Budgets (351 EUR) zurueckfliessen; 149 EUR Netzwerk-Fee bleibt verdient',
+    );
+    assert.equal((await ensureBrandWallet(client, affBrand.id)).availableCents, 35_100);
+
+    // 13c. Admin-KPI summary.totalEarnedNetworkFeeCents muss verdiente Netzwerk-Fees exakt summieren (ohne Doppelzaehlung)
+    const kpiOverviewJson = await (
+      await getAdminOverview(
+        new NextRequest('https://ugc-vz.de/api/brand/admin/overview', {
+          headers: { cookie: gordenCookie },
+        }),
+      )
+    ).json();
+    assert.equal(kpiOverviewJson.success, true);
+    assert.ok(
+      typeof kpiOverviewJson.summary.totalEarnedNetworkFeeCents === 'number' &&
+        kpiOverviewJson.summary.totalEarnedNetworkFeeCents >= 14_900 * 4,
+      `Admin-Overview muss verdiente Netzwerk-Fees (>= 596 EUR) ausweisen (ist: ${kpiOverviewJson.summary.totalEarnedNetworkFeeCents})`,
+    );
+
     console.log(
-      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF + Brand Logo & Invite Transparency + Draft/Budget/Fail-Closed/Refund/Manual-SEPA-Payout Guards',
+      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF + Brand Logo & Invite Transparency + Draft/Budget/Fail-Closed/Refund/Manual-SEPA-Payout + 149 EUR Flat-Fee (Mig 039) Guards',
     );
   } finally {
     await db.close();

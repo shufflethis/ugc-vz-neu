@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  CAMPAIGN_FLAT_FEE_EUR,
   calculateCampaignBudgetBreakdown,
   formatEuroFromCents,
   getActivePromo,
@@ -118,7 +119,7 @@ export default function ViewBudgetCalculator({
       {/* Aufschluesselung nach Spec 8.7 */}
       <dl className="mt-6 space-y-2.5 rounded-2xl bg-[#F5F7FA] p-4 text-sm">
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-[#5C6470]">Budget gesamt</dt>
+          <dt className="text-[#5C6470]">Budget gesamt (netto)</dt>
           <dd className="font-mono font-bold tabular-nums text-[#202124]">
             {formatEuroFromCents(breakdown.budgetCents, { hideZeroDecimals: true })}
           </dd>
@@ -130,7 +131,11 @@ export default function ViewBudgetCalculator({
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-[#5C6470]">davon Servicegebühr ({feePercent} %)</dt>
+          <dt className="text-[#5C6470]">
+            {breakdown.flatFeeApplied
+              ? `davon Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €)`
+              : `davon Servicegebühr (${feePercent} % ab 1.000 €)`}
+          </dt>
           <dd className="font-mono font-semibold tabular-nums text-[#202124]">
             {formatEuroFromCents(breakdown.feeCents, { hideZeroDecimals: true })}
           </dd>
@@ -164,10 +169,14 @@ export default function ViewBudgetCalculator({
 
       <p className="mt-4 text-sm font-medium text-[#202124]">
         Davon gehen {formatEuroFromCents(breakdown.creatorPoolCents, { hideZeroDecimals: true })} an Creator,{' '}
-        {formatEuroFromCents(breakdown.feeCents, { hideZeroDecimals: true })} Servicegebühr. Mehr zahlst du nie.
+        {formatEuroFromCents(breakdown.feeCents, { hideZeroDecimals: true })}{' '}
+        {breakdown.flatFeeApplied
+          ? `Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €, darüber 15 %)`
+          : 'Servicegebühr'}
+        . Mehr zahlst du nie.
       </p>
       <p className="mt-1 text-xs text-[#5C6470]">
-        Rechenbeispiel, keine garantierte Reichweite. Gezählt werden nur geprüfte Beiträge in vollen 1.000er-Schritten.
+        Rechenbeispiel, keine garantierte Reichweite. Gezählt werden nur geprüfte Beiträge in vollen 1.000er-Schritten. Die {CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bleibt nach Aktivierung bei UGC VZ; ungenutztes Creator-Budget gibt es zu 100 % zurück.
       </p>
 
       <div className="mt-5">

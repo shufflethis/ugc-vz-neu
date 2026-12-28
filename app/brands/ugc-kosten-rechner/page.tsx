@@ -31,7 +31,7 @@ const faqs = [
   {
     question: 'Wie rechnet UGC VZ gegenüber klassischen Marktplätzen ab?',
     answer:
-      'UGC VZ verlangt kein Monatsabo und keine Einrichtungsgebühr. Für Kampagnen im Marken-Konto (View-Kampagnen mit Budget-Obergrenze, Einzelvideos zum Festpreis oder Retainer) sind 15 % Servicegebühr bereits im Marken-Budget enthalten; Creator zahlen 0 % Plattformgebühr.',
+      'UGC VZ verlangt kein Monatsabo und keine Einrichtungsgebühr. Für jede Kampagne im Marken-Konto (Fixpreis, Pay-per-View, Hybrid, Retainer, Affiliate & Barter) gilt einheitlich eine einmalige Netzwerk-Fee von 149 € netto bis 1.000 € Kampagnenvolumen, darüber laufen 15 % weiter (bereits im Marken-Budget enthalten). Ungenutztes Creator-Budget gibt es zu 100 % zurück; Creator zahlen 0 % Plattformgebühr.',
   },
 ];
 

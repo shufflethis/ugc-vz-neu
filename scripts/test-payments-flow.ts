@@ -87,13 +87,15 @@ async function applyMigrations(db: PGlite) {
       try {
         await db.exec(stmt);
       } catch (err) {
-        // Ignore optional pgvector or RLS role issues in PGlite while strictly failing on 024, 026, 027, 033 & 034
+        // Ignore optional pgvector or RLS role issues in PGlite while strictly failing on 024, 026, 027, 033, 034, 038 & 039
         if (
           file.startsWith('024_') ||
           file.startsWith('026_') ||
           file.startsWith('027_') ||
           file.startsWith('033_') ||
-          file.startsWith('034_')
+          file.startsWith('034_') ||
+          file.startsWith('038_') ||
+          file.startsWith('039_')
         ) {
           throw err;
         }
@@ -289,7 +291,18 @@ async function run() {
   let wallet = await ensureBrandWallet(sql, brandId);
   assert.equal(wallet.availableCents, 150_000, 'Duplicate webhook must not credit twice');
 
-  // 3b. Reservation Guard: available < budget_cap must fail
+  // 3b. Reservation Guard: available < budget_cap AND budget_cap < 149 EUR must fail
+  await assert.rejects(
+    () =>
+      reserveCampaignBudget(sql, {
+        brandId,
+        campaignId: camp1Id,
+        budgetCapCents: 10_000,
+        platformFeeBps: 1500,
+      }),
+    /Mindestbudget/,
+  );
+
   await assert.rejects(
     () =>
       reserveCampaignBudget(sql, {
@@ -301,7 +314,7 @@ async function run() {
     /Nicht genügend verfügbares Guthaben/,
   );
 
-  // Valid reservation: 1.000 EUR (850 EUR creator pool + 150 EUR platform fee)
+  // Valid reservation: 1.000 EUR (850 EUR creator pool + 149 EUR non-refundable flat fee + 1 EUR variable >993 EUR reserve)
   const res1 = await reserveCampaignBudget(sql, {
     brandId,
     campaignId: camp1Id,
@@ -309,11 +322,13 @@ async function run() {
     platformFeeBps: 1500,
   });
   assert.equal(res1.creatorPoolCapCents, 85_000);
-  assert.equal(res1.reservedCents, 100_000);
+  assert.equal(res1.flatFeeCents, 14_900);
+  assert.equal(res1.releasedFeeCents, 14_900);
+  assert.equal(res1.reservedCents, 85_100);
 
   wallet = await ensureBrandWallet(sql, brandId);
   assert.equal(wallet.availableCents, 50_000);
-  assert.equal(wallet.reservedCents, 100_000);
+  assert.equal(wallet.reservedCents, 85_100);
 
   // 3c. CONCURRENCY TEST: 5 simultaneous settlements each claiming 30.000 Cent (= 150.000 > 85.000 cap!)
   const concurrentResults = await Promise.all(
@@ -332,9 +347,11 @@ async function run() {
   const totalGrantedFee = concurrentResults.reduce((s, r) => s + r.grantedFeeCents, 0);
 
   assert.equal(totalGrantedCreator, 85_000, 'Concurrent settlements must cap creator payouts at exact creator_pool_cap');
-  assert.ok(
-    totalGrantedCreator + totalGrantedFee <= 100_000,
-    `Sum of creator + fee (${totalGrantedCreator + totalGrantedFee}) must NEVER exceed budget_cap (100.000)`,
+  assert.equal(totalGrantedFee, 100, 'Incremental fee above 149 EUR flat fee for 1.000 EUR campaign must be exact 1 EUR');
+  assert.equal(
+    totalGrantedCreator + 14_900 + totalGrantedFee,
+    100_000,
+    'Sum of creator + flat fee + incremental fee must NEVER exceed budget_cap (100.000)',
   );
 
   const [camp1Row] = await sql.query(
@@ -345,12 +362,12 @@ async function run() {
   assert.equal(Number(camp1Row.released_fee_cents), 15_000);
   assert.equal(Number(camp1Row.reserved_cents), 0);
 
-  // 3d. Partial Campaign Close returns exact unused reservation back to brand_wallet.available_cents
+  // 3d. Partial Campaign Close: 149 EUR flat fee stays earned, 100 % of unused Creator-Budget flows back!
   await reserveCampaignBudget(sql, {
     brandId,
     campaignId: camp2Id,
-    budgetCapCents: 50_000,
-    platformFeeBps: 1000, // 10 % Black Friday promo -> 45.000 creator pool / 5.000 fee
+    budgetCapCents: 50_000, // 500 EUR -> 149 EUR non-refundable flat fee + 351 EUR Creator-Pool
+    platformFeeBps: 1500,
   });
   const [app2] = await sql.query(
     `INSERT INTO brand_campaign_applications (campaign_id, creator_id, status)
@@ -366,18 +383,18 @@ async function run() {
     campaignId: camp2Id,
     submissionId: String(sub2.id),
     creatorId: creatorIds[0],
-    viewsAtCutoff: 45_000, // 45 * 200 = 9.000 cents creator + 1.000 cents fee = 10.000 cents total
+    viewsAtCutoff: 45_000, // 45 * 200 = 9.000 cents creator; fee already covered by 149 EUR flat fee -> 0 incremental fee
     ratePer1000Cents: 200,
   });
   assert.equal(partialSettle.grantedCreatorCents, 9_000);
-  assert.equal(partialSettle.grantedFeeCents, 1_000);
+  assert.equal(partialSettle.grantedFeeCents, 0);
 
   const closeRes = await closeCampaignReservation(sql, camp2Id);
   assert.equal(closeRes.closedNow, true);
-  assert.equal(closeRes.returnedCents, 40_000);
+  assert.equal(closeRes.returnedCents, 26_100, '351 EUR pool - 90 EUR creator = 261 EUR returned; 149 EUR flat stays');
 
   wallet = await ensureBrandWallet(sql, brandId);
-  assert.equal(wallet.availableCents, 40_000, 'Unused reservation must flow back to available_cents');
+  assert.equal(wallet.availableCents, 26_100, 'Unused Creator-Budget must flow 100% back to available_cents');
   assert.equal(wallet.reservedCents, 0);
 
   // 4. Creator Payout Guardrails + DAC7 + Credit Note Issuance
@@ -928,7 +945,14 @@ async function run() {
     { amount: 10_000, currency: 'eur' },
   );
 
-  // 8. Migration 026: Pay-per-Video Fixed Escrow + Affiliate / Kickback Settlements
+  // 8. Migration 026 + 039: Pay-per-Video Fixed Escrow + Affiliate / Kickback Settlements mit 149 EUR Flat-Fee
+  // Top up brandId by 300 EUR (261 + 300 = 561 EUR available) so we can reserve 400 EUR and keep 161 EUR wallet buffer
+  await settleTopupIdempotently(sql, {
+    providerRef: 'cs_test_fixed_topup_300',
+    brandId,
+    amountCents: 30_000,
+    method: 'bank_transfer',
+  });
   const [campFixed] = await sql.query(
     `INSERT INTO brand_campaigns (
        public_id, brand_id, title, brand_display_name, compensation_model,
@@ -936,21 +960,24 @@ async function run() {
        affiliate_enabled, affiliate_type, affiliate_rate_bps, affiliate_target_url
      ) VALUES (
        'CMP-3333CCCC', $1, 'Fixpreis + Affiliate Camp', 'Marke GmbH', 'fixed',
-       200, 300, ARRAY['tiktok', 'instagram'],
+       200, 400, ARRAY['tiktok', 'instagram'],
        true, 'percent', 1000, 'https://shop.marke.de/produkt'
      ) RETURNING id`,
     [brandId],
   );
   const campFixedId = String(campFixed.id);
 
-  // Reserve 300 EUR (255 EUR creator pool + 45 EUR platform fee) from remaining 400 EUR available wallet
+  // Reserve 400 EUR (251 EUR creator pool + 149 EUR non-refundable flat fee) from 561 EUR available wallet -> 161 EUR left
   const fixedRes = await reserveCampaignBudget(sql, {
     brandId,
     campaignId: campFixedId,
-    budgetCapCents: 30_000,
+    budgetCapCents: 40_000,
     platformFeeBps: 1500,
   });
-  assert.equal(fixedRes.creatorPoolCapCents, 25_500);
+  assert.equal(fixedRes.creatorPoolCapCents, 25_100);
+  assert.equal(fixedRes.flatFeeCents, 14_900);
+  assert.equal(fixedRes.releasedFeeCents, 14_900);
+  assert.equal(fixedRes.reservedCents, 25_100);
 
   const [appFixed] = await sql.query(
     `INSERT INTO brand_campaign_applications (campaign_id, creator_id, status)
@@ -969,11 +996,12 @@ async function run() {
     campaignId: campFixedId,
     submissionId: String(subFixed1.id),
     creatorId: creatorIds[1],
-    fixedAmountCents: 20_000, // 200 EUR -> covered from 255 EUR reservation pool
+    fixedAmountCents: 20_000, // 200 EUR -> covered from 251 EUR reservation pool; fee already covered by 149 EUR flat fee
   });
   assert.equal(fixedSettle1.settledNow, true);
   assert.equal(fixedSettle1.fundingSource, 'reservation');
   assert.equal(fixedSettle1.grantedCreatorCents, 20_000);
+  assert.equal(fixedSettle1.grantedFeeCents, 0);
 
   // Idempotent replay must NOT double-credit
   const fixedSettle1Replay = await settleFixedVideoSubmission(sql, {
@@ -987,8 +1015,9 @@ async function run() {
   assert.equal(fixedSettle1Replay.fundingSource, 'already_settled');
   assert.equal((await ensureCreatorBalance(sql, creatorIds[1])).availableCents, c2BalBefore + 20_000);
 
-  // Second fixed video (80 EUR): reservation only has 55 EUR left, so falls back cleanly to wallet
-  // Einheitliche 15-%-im-Budget-Formel (identisch zu Reservierung & Rechnern): 80 EUR Creator + round(8000 * 1500 / 8500) = 14,12 EUR Fee = 94,12 EUR <= 100 EUR Wallet
+  // Second fixed video (80 EUR): reservation only has 51 EUR left, so falls back cleanly to wallet.
+  // Because cumulative creator payouts (280 EUR) are still under the 1.000 EUR threshold covered by the already-paid 149 EUR flat fee,
+  // NO extra platform fee is double-charged (grantedFeeCents = 0)!
   const [subFixed2] = await sql.query(
     `INSERT INTO brand_campaign_submissions (campaign_id, application_id, creator_id, platform, content_url, status, spend_eur_cents)
      VALUES ($1, $2, $3, 'instagram', 'https://instagram.com/reel/fixed2', 'approved', 8000) RETURNING id`,
@@ -1004,7 +1033,7 @@ async function run() {
   assert.equal(fixedSettle2.settledNow, true);
   assert.equal(fixedSettle2.fundingSource, 'wallet');
   assert.equal(fixedSettle2.grantedCreatorCents, 8_000);
-  assert.equal(fixedSettle2.grantedFeeCents, 1_412);
+  assert.equal(fixedSettle2.grantedFeeCents, 0);
   assert.equal((await ensureCreatorBalance(sql, creatorIds[1])).availableCents, c2BalBefore + 28_000);
 
   // Third fixed video (500 EUR): neither reservation nor wallet covers -> must fail closed & leave no dangling settlement row
@@ -1052,7 +1081,7 @@ async function run() {
     1_500,
   );
 
-  // Record confirmed sale (120 EUR order -> 12 EUR kickback + 1.80 EUR fee = 13.80 EUR, funded from remaining 55 EUR reservation!)
+  // Record confirmed sale (120 EUR order -> 12 EUR kickback, 0 EUR extra fee since 149 EUR flat covers up to 1.000 EUR!)
   const conv1 = await recordAndSettleAffiliateConversion(sql, {
     brandId,
     campaignId: campFixedId,
@@ -1068,7 +1097,7 @@ async function run() {
   assert.equal(conv1.createdNow, true);
   assert.equal(conv1.status, 'approved');
   assert.equal(conv1.commissionCents, 1_200);
-  assert.equal(conv1.platformFeeCents, 180);
+  assert.equal(conv1.platformFeeCents, 0);
 
   // Duplicate externalOrderRef must be idempotent
   const conv1Dup = await recordAndSettleAffiliateConversion(sql, {
@@ -1109,6 +1138,123 @@ async function run() {
         autoApprove: true,
       }),
     /Nicht genügend Guthaben im Marken-Wallet/,
+  );
+
+  // 8c. Migration 039: 0-Clip Close Refund (149 EUR stays, 351 EUR returns) & Affiliate 149 EUR Flat -> 15 % > 1.000 EUR Crossover
+  const [affBrand] = await sql.query(
+    `INSERT INTO brand_accounts (email, contact_name, company_name)
+     VALUES ('affiliate@flatfee.de', 'Clove', 'FlatFee Affiliate GmbH') RETURNING id`,
+  );
+  const affBrandId = String(affBrand.id);
+  await settleTopupIdempotently(sql, {
+    providerRef: 'flatfee_aff_topup_2000',
+    brandId: affBrandId,
+    amountCents: 200_000, // 2.000 EUR
+    method: 'bank_transfer',
+  });
+
+  // 500 EUR campaign closed with 0 clips -> 351 EUR returned, 149 EUR non-refundable flat fee stays
+  const [zeroClipCamp] = await sql.query(
+    `INSERT INTO brand_campaigns (public_id, brand_id, title, brand_display_name, compensation_model, total_budget_eur, platforms)
+     VALUES ('CMP-0000000A', $1, 'Zero Clip Camp', 'FlatFee Affiliate GmbH', 'fixed', 500, ARRAY['tiktok']) RETURNING id`,
+    [affBrandId],
+  );
+  const zeroRes = await reserveCampaignBudget(sql, {
+    brandId: affBrandId,
+    campaignId: String(zeroClipCamp.id),
+    budgetCapCents: 50_000,
+    platformFeeBps: 1500,
+  });
+  assert.equal(zeroRes.flatFeeCents, 14_900);
+  assert.equal(zeroRes.releasedFeeCents, 14_900);
+  assert.equal(zeroRes.reservedCents, 35_100);
+  const zeroClose = await closeCampaignReservation(sql, String(zeroClipCamp.id));
+  assert.equal(zeroClose.returnedCents, 35_100, '100 % des ungenutzten Creator-Budgets (351 EUR) muessen zurueckfliessen; 149 EUR bleiben');
+
+  // 149 EUR Affiliate campaign -> 40 EUR commission (0 EUR extra fee) -> +1.160 EUR commission (= 1.200 EUR total -> +31 EUR fee = 180 EUR = exakt 15 %)
+  const [affOnlyCamp] = await sql.query(
+    `INSERT INTO brand_campaigns (
+       public_id, brand_id, title, brand_display_name, compensation_model, total_budget_eur,
+       affiliate_enabled, affiliate_type, affiliate_rate_bps, platforms
+     ) VALUES (
+       'CMP-1490AFF1', $1, 'Affiliate Flat-Fee Camp', 'FlatFee Affiliate GmbH', 'affiliate', 149,
+       true, 'percent', 2000, ARRAY['instagram']
+     ) RETURNING id`,
+    [affBrandId],
+  );
+  const affOnlyRes = await reserveCampaignBudget(sql, {
+    brandId: affBrandId,
+    campaignId: String(affOnlyCamp.id),
+    budgetCapCents: 14_900,
+    platformFeeBps: 1500,
+  });
+  assert.equal(affOnlyRes.creatorPoolCapCents, 0);
+  assert.equal(affOnlyRes.releasedFeeCents, 14_900);
+  assert.equal(affOnlyRes.reservedCents, 0);
+
+  const [affApp] = await sql.query(
+    `INSERT INTO brand_campaign_applications (campaign_id, creator_id, status)
+     VALUES ($1, $2, 'selected') RETURNING id`,
+    [affOnlyCamp.id, creatorIds[0]],
+  );
+  const affConv1 = await recordAndSettleAffiliateConversion(sql, {
+    brandId: affBrandId,
+    campaignId: String(affOnlyCamp.id),
+    applicationId: String(affApp.id),
+    creatorId: creatorIds[0],
+    externalOrderRef: 'AFF-FLAT-1',
+    orderAmountCents: 20_000,
+    commissionCents: 4_000, // 40 EUR -> 15 % = 6 EUR < 149 EUR flat -> 0 EUR extra fee!
+    platformFeeBps: 1500,
+    source: 'manual',
+    autoApprove: true,
+  });
+  assert.equal(affConv1.platformFeeCents, 0, 'Erste 40 EUR Affiliate-Provision durch 149 EUR Flat-Fee abgedeckt');
+
+  const affConv2 = await recordAndSettleAffiliateConversion(sql, {
+    brandId: affBrandId,
+    campaignId: String(affOnlyCamp.id),
+    applicationId: String(affApp.id),
+    creatorId: creatorIds[0],
+    externalOrderRef: 'AFF-FLAT-2',
+    orderAmountCents: 580_000,
+    commissionCents: 116_000, // Kumulativ 1.200 EUR -> 15 % = 180 EUR -> 180 - 149 = exakt 31 EUR Zusatz-Fee!
+    platformFeeBps: 1500,
+    source: 'manual',
+    autoApprove: true,
+  });
+  assert.equal(affConv2.platformFeeCents, 3_100, 'Ab 1.000 EUR laufen 15 % weiter: 1.200 EUR * 15 % - 149 EUR = exakt 31 EUR');
+
+  const affConv3 = await recordAndSettleAffiliateConversion(sql, {
+    brandId: affBrandId,
+    campaignId: String(affOnlyCamp.id),
+    applicationId: String(affApp.id),
+    creatorId: creatorIds[0],
+    externalOrderRef: 'AFF-FLAT-3',
+    orderAmountCents: 50_000,
+    commissionCents: 10_000, // +100 EUR (kumulativ 1.300 EUR) -> exakt 15 EUR (1.500 Cent) weiterlaufende 15 %-Fee
+    platformFeeBps: 1500,
+    source: 'manual',
+    autoApprove: true,
+  });
+  assert.equal(affConv3.platformFeeCents, 1_500, 'Weitere 100 EUR Affiliate-Provision oberhalb von 1.000 EUR = exakt 15 EUR Fee');
+
+  const [affFinalRow] = await sql.query(
+    `SELECT COALESCE(SUM(commission_cents), 0)::bigint AS total_comm,
+            COALESCE(SUM(platform_fee_cents), 0)::bigint AS total_extra_fee
+     FROM affiliate_conversions WHERE campaign_id = $1 AND status = 'approved'`,
+    [affOnlyCamp.id],
+  );
+  const [affResFinal] = await sql.query(
+    `SELECT flat_fee_cents, released_fee_cents FROM campaign_reservations WHERE campaign_id = $1`,
+    [affOnlyCamp.id],
+  );
+  assert.equal(Number(affFinalRow.total_comm), 130_000);
+  assert.equal(Number(affResFinal.flat_fee_cents), 14_900);
+  assert.equal(
+    Number(affResFinal.flat_fee_cents) + Number(affFinalRow.total_extra_fee),
+    19_500,
+    'Gesamt-Fee (149 EUR Flat + 31 EUR + 15 EUR) bei 1.300 EUR Affiliate-Volumen = exakt 195 EUR (15 %)',
   );
 
   // 9. Migration 027: Core-Creator Retainer, In-Portal-Nachrichten & High-Risk Compliance Shield

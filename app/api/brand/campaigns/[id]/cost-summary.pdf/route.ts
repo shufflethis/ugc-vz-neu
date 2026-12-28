@@ -93,6 +93,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       brandVatId: billing.billingVatId || undefined,
       budgetCapCents: billing.budgetCapCents,
       platformFeeBps: billing.platformFeeBps,
+      flatFeeCents: billing.flatFeeCents,
+      flatFeeApplied: billing.flatFeeApplied,
       creatorPoolCapCents: billing.creatorPoolCapCents,
       platformFeeCapCents: billing.platformFeeCapCents,
       vatRateType: billing.vatRateType,

@@ -64,7 +64,7 @@ const HOME_ADVANTAGES = [
 const HOME_FAQS: Array<{ q: string; a: string }> = [
   {
     q: 'Was kostet mich das als Marke?',
-    a: `Im Self-Service wählst du Festpreis oder Bezahlung nach Views. Dein Budget enthält regulär 15 % Servicegebühr. Alternativ übernimmt famefact die Produktion ${MANAGED_PRICE}. Das Konto ist kostenlos, es gibt kein Abo.`,
+    a: `Im Self-Service gilt einheitlich für alle Kampagnenmodelle (Fixpreis, Views, Retainer, Affiliate und Barter) eine Netzwerk-Fee von 149 € netto bis 1.000 € Kampagnenvolumen, darüber 15 % weiterlaufend (bereits im Budget enthalten). Ungenutztes Creator-Budget gibt es zu 100 % zurück. Alternativ übernimmt famefact die Produktion ${MANAGED_PRICE}. Das Konto ist kostenlos, es gibt kein Abo.`,
   },
   {
     q: 'Welche Views werden bezahlt?',

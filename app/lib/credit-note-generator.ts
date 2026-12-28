@@ -654,6 +654,8 @@ export interface CampaignCostSummaryPdfInput {
   brandVatId?: string;
   budgetCapCents: number;
   platformFeeBps: number;
+  flatFeeCents?: number;
+  flatFeeApplied?: boolean;
   creatorPoolCapCents: number;
   platformFeeCapCents: number;
   vatRateType: BrandVatRateType;
@@ -778,8 +780,14 @@ export async function generateCampaignCostSummaryPdf(
 
   const feePctLabel = (input.platformFeeBps / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
   const poolPctLabel = ((10_000 - input.platformFeeBps) / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+  const poolRowLabel = input.flatFeeApplied
+    ? 'Creator-Vergütungspool (max. Auszahlung an Creator, 100 % erstattungsfähig)'
+    : `Creator-Vergütungspool (${poolPctLabel} %, max. Auszahlung an Creator)`;
+  const feeRowLabel = input.flatFeeApplied
+    ? 'Netzwerk-Fee UGC VZ (149 EUR Flat bis 1.000 EUR, nicht erstattbar)'
+    : `Netzwerk- & Servicegebühr UGC VZ (${feePctLabel} %, inkl. 149 EUR Flat-Fee)`;
 
-  page.drawText(sanitizeWinAnsi(`Creator-Vergütungspool (${poolPctLabel} %, max. Auszahlung an Creator)`), {
+  page.drawText(sanitizeWinAnsi(poolRowLabel), {
     x: left + 8,
     y,
     size: 10,
@@ -789,7 +797,7 @@ export async function generateCampaignCostSummaryPdf(
   page.drawText(formatEur(input.creatorPoolCapCents), { x: 455, y, size: 10, font, color: ink });
   y -= 18;
 
-  page.drawText(sanitizeWinAnsi(`Servicegebühr UGC VZ (${feePctLabel} %, im Kampagnen-Budget enthalten)`), {
+  page.drawText(sanitizeWinAnsi(feeRowLabel), {
     x: left + 8,
     y,
     size: 10,
@@ -827,7 +835,7 @@ export async function generateCampaignCostSummaryPdf(
     y -= 28;
     page.drawText(
       sanitizeWinAnsi(
-        `Aktuell abgerechnet: ${formatEur(releasedCreator)} Creator-Vergütung + ${formatEur(releasedFee)} Servicegebühr = ${formatEur(releasedCreator + releasedFee)} netto`,
+        `Aktuell abgerechnet: ${formatEur(releasedCreator)} Creator-Vergütung + ${formatEur(releasedFee)} Netzwerk-Fee = ${formatEur(releasedCreator + releasedFee)} netto`,
       ),
       { x: left, y, size: 9, font: bold, color: ink },
     );
@@ -852,7 +860,7 @@ export async function generateCampaignCostSummaryPdf(
   }
 
   const infoLines = wrapWinAnsiLines(
-    'Hinweis: Diese Kostenaufstellung dient als Budget- und Abrechnungsvorlage (z. B. zur internen Freigabe oder Weiterberechnung durch Agenturen) und ersetzt keine Rechnung. Die steuerkonforme Rechnung (RE-...) wird automatisch bei Aufladung des Marken-Wallets unter ugc-vz.de/brand#wallet bereitgestellt. Abgerechnet werden nur tatsächlich geprüfte Leistungen; nicht verbrauchtes Guthaben bleibt im Wallet.',
+    'Hinweis: Diese Kostenaufstellung dient als Budget- und Abrechnungsvorlage (z. B. zur internen Freigabe oder Weiterberechnung durch Agenturen) und ersetzt keine Rechnung. Die steuerkonforme Rechnung (RE-...) wird automatisch bei Aufladung des Marken-Wallets unter ugc-vz.de/brand#wallet bereitgestellt. Die einmalige 149-EUR-Netzwerk-Fee ist nach Aktivierung nicht erstattbar; nicht verbrauchtes Creator-Budget wird bei Kampagnenabschluss zu 100 % ins Wallet zurückgebucht.',
     92,
   );
   for (const infoLine of infoLines) {

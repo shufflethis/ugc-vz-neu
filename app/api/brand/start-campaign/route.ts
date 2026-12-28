@@ -21,7 +21,7 @@ import {
   type CampaignVisibility,
   type CompensationModel,
 } from '@/app/lib/brand-workspace';
-import { STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import { CAMPAIGN_FLAT_FEE_EUR, STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
 import { reserveCampaignBudget } from '@/app/lib/payments-ledger';
 import {
   linkCampaignToFunnel,
@@ -115,7 +115,9 @@ export async function POST(request: NextRequest) {
     const platforms = sanitizeCampaignPlatforms(
       Array.isArray(body.platforms) ? body.platforms : ['tiktok', 'instagram'],
     );
-    const totalBudgetEur = toPositiveIntOrNull(body.totalBudgetEur, 1_000_000);
+    const rawBudgetEur = toPositiveIntOrNull(body.totalBudgetEur, 1_000_000);
+    const totalBudgetEur =
+      rawBudgetEur ?? (['affiliate', 'barter'].includes(compensationModel) ? CAMPAIGN_FLAT_FEE_EUR : null);
     const rulesCheck = validateCampaignBusinessRules({
       compensationModel,
       totalBudgetEur,
@@ -130,14 +132,12 @@ export async function POST(request: NextRequest) {
     const brandDisplayName = cleanText(body.company, 120) || brand.companyName || brand.contactName || 'Brand';
     const deliverables = cleanText(body.deliverables, 240);
 
-    const requiresBudgetReservation =
-      Boolean(totalBudgetEur && totalBudgetEur > 0)
-      && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(compensationModel);
+    const requiresBudgetReservation = true;
 
     // Sicherheit & Zahlungs-Invariante:
     // - Nicht authentifizierte / unbestaetigte Marken erstellen IMMER zuerst einen 'draft' ohne Creator-Einladungen.
-    // - Authentifizierte Marken mit Budget starten erst nach erfolgreicher Wallet-Reservierung ('active').
-    const canStartImmediatelyWithoutBudget = authenticated && Boolean(brand.emailVerifiedAt) && !requiresBudgetReservation;
+    // - Jede Kampagne (inkl. Affiliate & Barter) startet erst nach erfolgreicher Wallet-Reservierung (mind. 149 EUR Netzwerk-Fee).
+    const canStartImmediatelyWithoutBudget = false;
     const created = await createBrandCampaign(sql, brand, {
       title,
       brandDisplayName,

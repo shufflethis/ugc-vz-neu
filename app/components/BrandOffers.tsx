@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight, Check, Clapperboard, Search } from 'lucide-react';
-import { STANDARD_BRAND_FEE_RATE } from '@/app/lib/platform-pricing';
+import { CAMPAIGN_FLAT_FEE_EUR, STANDARD_BRAND_FEE_RATE } from '@/app/lib/platform-pricing';
 import { VIDEO_PRICE_EUR } from '@/app/lib/production-offer';
 import ProductionInquiry from './ProductionInquiry';
 
@@ -16,13 +16,18 @@ export default function BrandOffers({ surface }: { surface: Surface }) {
         </div>
         <h2 className="mt-4 font-display text-3xl font-bold tracking-tight">Selbst organisieren</h2>
         <p className="mt-2 text-sm">
-          <strong className="text-xl">{STANDARD_BRAND_FEE_RATE * 100} %</strong> Servicegebühr im Budget
+          <strong className="text-xl">{CAMPAIGN_FLAT_FEE_EUR} €</strong> Netzwerk-Fee bis 1.000 €, danach{' '}
+          <strong>{STANDARD_BRAND_FEE_RATE * 100} %</strong>
         </p>
         <p className="mt-5 leading-6 text-[#5C6470]">
           Du wählst Creator aus, schreibst das Briefing und nimmst die Videos selbst ab.
         </p>
         <ul className="mb-6 mt-4 space-y-2 text-sm leading-5">
-          {['Arbeitsproben und Honorare vergleichen', 'Festpreis oder Bezahlung nach Views', 'Kostenloses Konto ohne Abo'].map(item => (
+          {[
+            'Arbeitsproben und Honorare vergleichen',
+            'Fixpreis, Views, Retainer, Affiliate & Barter (0 % für Creator)',
+            'Kein Abo · ungenutztes Creator-Budget 100 % zurück',
+          ].map(item => (
             <li key={item} className="flex gap-2"><Check aria-hidden="true" size={17} className="mt-0.5 shrink-0 text-[#06458F]" />{item}</li>
           ))}
         </ul>

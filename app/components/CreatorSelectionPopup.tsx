@@ -8,6 +8,11 @@ import OtpInput from './auth/OtpInput';
 import { trackUGCEvents } from '../lib/analytics';
 import { FREEMAIL_REJECTION_MESSAGE, isFreeEmailAddress } from '../lib/business-email';
 import { detectHighRiskKeywords } from '../lib/high-risk-compliance';
+import {
+  CAMPAIGN_FLAT_FEE_EUR,
+  calculateCampaignFeeAndPoolCents,
+  calculateMinimumBudgetForCreatorPayoutCents,
+} from '../lib/platform-pricing';
 
 interface Creator {
   id: string;
@@ -139,13 +144,18 @@ export default function CreatorSelectionPopup({
       return;
     }
 
-    const totalBudgetNum = Number(campaignData.totalBudgetEur);
+    const rawTotalBudgetStr = String(campaignData.totalBudgetEur ?? '').trim();
+    const totalBudgetNum = Number(rawTotalBudgetStr);
     const requiresBudget = ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel);
-    if (requiresBudget && (!Number.isFinite(totalBudgetNum) || totalBudgetNum <= 0)) {
+    if (requiresBudget && (!Number.isFinite(totalBudgetNum) || totalBudgetNum < CAMPAIGN_FLAT_FEE_EUR)) {
       setCampaignError(
-        campaignData.compensationModel === 'tkp'
-          ? 'Für eine View-Kampagne ist eine feste Budget-Obergrenze Pflicht.'
-          : 'Bitte gib eine feste Budget-Obergrenze in Euro an (inkl. 15 % Servicegebühr).',
+        `Bitte gib eine Budget-Obergrenze ab ${CAMPAIGN_FLAT_FEE_EUR} € netto an (inkl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %).`,
+      );
+      return;
+    }
+    if (!requiresBudget && rawTotalBudgetStr !== '' && (!Number.isFinite(totalBudgetNum) || totalBudgetNum < CAMPAIGN_FLAT_FEE_EUR)) {
+      setCampaignError(
+        `Für Affiliate-/Produkt-Kampagnen gilt mindestens die ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee (leer lassen = ${CAMPAIGN_FLAT_FEE_EUR} € Aktivierung).`,
       );
       return;
     }
@@ -709,11 +719,11 @@ export default function CreatorSelectionPopup({
                         )}
                         <div>
                           <label htmlFor="camp-budget-total" className="mb-1 block text-xs font-semibold text-[#202124]">
-                            Gesamtbudget / Deckel (€){['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) ? ' *' : ''}
+                            Gesamtbudget / Deckel (€ netto){['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) ? ' *' : ` (leer = ${CAMPAIGN_FLAT_FEE_EUR} €)`}
                           </label>
                           <input
                             type="number"
-                            min={['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) ? 100 : 0}
+                            min={['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) ? CAMPAIGN_FLAT_FEE_EUR : 0}
                             max={1000000}
                             required={['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel)}
                             id="camp-budget-total"
@@ -721,7 +731,7 @@ export default function CreatorSelectionPopup({
                             value={campaignData.totalBudgetEur}
                             onChange={handleCampaignInputChange}
                             className="w-full rounded-[8px] border border-[#DCE2EA] bg-white px-3 py-2.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
-                            placeholder="600"
+                            placeholder={['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) ? '600' : String(CAMPAIGN_FLAT_FEE_EUR)}
                           />
                         </div>
                         <div>
@@ -742,60 +752,75 @@ export default function CreatorSelectionPopup({
                       </div>
 
                       {/* Live Budget- & Creator-Match-Check */}
-                      {Number(campaignData.totalBudgetEur) > 0 &&
-                        ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) &&
-                        (() => {
-                          const totalEur = Number(campaignData.totalBudgetEur) || 0;
-                          const poolEur = Math.round(totalEur * 0.85 * 100) / 100;
-                          const feeEur = Math.round((totalEur - poolEur) * 100) / 100;
-                          const count = Math.max(1, selectedCreators.length);
-                          const perSelectedEur = Math.round((poolEur / count) * 100) / 100;
-                          const videoEur = Number(campaignData.budgetPerVideoEur) || 0;
-                          const isFixedLike =
-                            campaignData.compensationModel === 'fixed' || campaignData.compensationModel === 'hybrid';
-                          const minOneVideo = isFixedLike && videoEur > 0 ? Math.ceil(videoEur / 0.85) : null;
-                          const underfundedOne = minOneVideo !== null && totalEur < minOneVideo;
-                          const tightPerCreator = isFixedLike && selectedCreators.length > 1 && perSelectedEur < 100;
+                      {(() => {
+                        const rawTotalEur = Number(campaignData.totalBudgetEur) || 0;
+                        const isPaidModel = ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel);
+                        const effectiveTotalEur = rawTotalEur > 0 ? rawTotalEur : !isPaidModel ? CAMPAIGN_FLAT_FEE_EUR : 0;
+                        if (effectiveTotalEur <= 0) return null;
 
-                          return (
-                            <div
-                              className={`rounded-[10px] border p-3 text-xs leading-5 ${
-                                underfundedOne || tightPerCreator
-                                  ? 'border-amber-300 bg-amber-50 text-amber-950'
-                                  : 'border-[#06458F]/20 bg-[#EBF2FA]/60 text-[#202124]'
-                              }`}
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span>
-                                  <strong>{totalEur.toLocaleString('de-DE')} € netto</strong> ={' '}
-                                  <strong className="text-[#06458F]">
-                                    {poolEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € Creator-Pool
-                                  </strong>{' '}
-                                  (0 % Creator-Gebühr) +{' '}
-                                  {feeEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € Servicegebühr (15 %)
+                        const split = calculateCampaignFeeAndPoolCents(Math.round(effectiveTotalEur * 100));
+                        const poolEur = split.creatorPoolCents / 100;
+                        const feeEur = split.feeCents / 100;
+                        const count = Math.max(1, selectedCreators.length);
+                        const perSelectedEur = Math.round((poolEur / count) * 100) / 100;
+                        const videoEur = Number(campaignData.budgetPerVideoEur) || 0;
+                        const isFixedLike =
+                          campaignData.compensationModel === 'fixed' || campaignData.compensationModel === 'hybrid';
+                        const minOneVideo =
+                          isFixedLike && videoEur > 0
+                            ? Math.ceil(calculateMinimumBudgetForCreatorPayoutCents(Math.round(videoEur * 100)) / 100)
+                            : null;
+                        const belowFlat = rawTotalEur > 0 && rawTotalEur < CAMPAIGN_FLAT_FEE_EUR;
+                        const underfundedOne = minOneVideo !== null && effectiveTotalEur < minOneVideo;
+                        const tightPerCreator = isFixedLike && selectedCreators.length > 1 && perSelectedEur < 100;
+
+                        return (
+                          <div
+                            className={`rounded-[10px] border p-3 text-xs leading-5 ${
+                              belowFlat || underfundedOne || tightPerCreator
+                                ? 'border-amber-300 bg-amber-50 text-amber-950'
+                                : 'border-[#06458F]/20 bg-[#EBF2FA]/60 text-[#202124]'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span>
+                                <strong>{effectiveTotalEur.toLocaleString('de-DE')} € netto</strong> ={' '}
+                                <strong className="text-[#06458F]">
+                                  {poolEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € Creator-Pool
+                                </strong>{' '}
+                                (0 % Creator-Gebühr) +{' '}
+                                {feeEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €{' '}
+                                {split.flatFeeApplied
+                                  ? `Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €)`
+                                  : 'Servicegebühr (15 % ab 1.000 €)'}
+                              </span>
+                              {isFixedLike && selectedCreators.length > 0 && (
+                                <span className="font-semibold">
+                                  ≈ {perSelectedEur.toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} € / ausgewähltem Creator ({selectedCreators.length})
                                 </span>
-                                {isFixedLike && selectedCreators.length > 0 && (
-                                  <span className="font-semibold">
-                                    ≈ {perSelectedEur.toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} € / ausgewähltem Creator ({selectedCreators.length})
-                                  </span>
-                                )}
-                              </div>
-                              {underfundedOne && minOneVideo !== null && (
-                                <p className="mt-1.5 font-semibold text-[#C90522]">
-                                  Hinweis: Für 1 Video à {videoEur} € werden inkl. 15 % Gebühr mind. {minOneVideo} € Gesamtbudget benötigt.
-                                </p>
                               )}
-                              {!underfundedOne && tightPerCreator && (
-                                <p className="mt-1.5 font-medium text-amber-900">
-                                  Budget-Match-Hinweis: Mit {poolEur.toLocaleString('de-DE')} € Creator-Pool auf {selectedCreators.length} ausgewählte Creator bleiben ca. {perSelectedEur.toLocaleString('de-DE', { maximumFractionDigits: 0 })} € pro Person. Für mehrere Festpreis-Videos empfehlen wir ca. {(selectedCreators.length * 200).toLocaleString('de-DE')} €+ — oder zuerst mit 1 Fokus-Creator starten.
-                                </p>
-                              )}
-                              <p className="mt-1 text-[11px] text-[#5C6470]">
-                                Einladungen werden erst versendet, nachdem du das Budget im Marken-Konto eingezahlt und reserviert hast.
-                              </p>
                             </div>
-                          );
-                        })()}
+                            {belowFlat && (
+                              <p className="mt-1.5 font-semibold text-[#C90522]">
+                                Hinweis: Das Mindestbudget beträgt {CAMPAIGN_FLAT_FEE_EUR} € netto ({CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %).
+                              </p>
+                            )}
+                            {!belowFlat && underfundedOne && minOneVideo !== null && (
+                              <p className="mt-1.5 font-semibold text-[#C90522]">
+                                Hinweis: Für 1 Video à {videoEur} € werden inkl. {CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee (bis 1.000 €, darüber 15 %) mind. {minOneVideo} € Gesamtbudget benötigt.
+                              </p>
+                            )}
+                            {!belowFlat && !underfundedOne && tightPerCreator && (
+                              <p className="mt-1.5 font-medium text-amber-900">
+                                Budget-Match-Hinweis: Mit {poolEur.toLocaleString('de-DE')} € Creator-Pool auf {selectedCreators.length} ausgewählte Creator bleiben ca. {perSelectedEur.toLocaleString('de-DE', { maximumFractionDigits: 0 })} € pro Person. Für mehrere Festpreis-Videos empfehlen wir ca. {(selectedCreators.length * 200).toLocaleString('de-DE')} €+ — oder zuerst mit 1 Fokus-Creator starten.
+                              </p>
+                            )}
+                            <p className="mt-1 text-[11px] text-[#5C6470]">
+                              Einladungen werden erst versendet, nachdem du das Budget (mind. {CAMPAIGN_FLAT_FEE_EUR} € netto) im Marken-Konto reserviert hast. {CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee nach Aktivierung nicht erstattbar; ungenutztes Creator-Budget gibt es zu 100 % zurück.
+                            </p>
+                          </div>
+                        );
+                      })()}
 
                       {/* Optionales Affiliate / Kickback Add-on */}
                       <div className="rounded-[12px] border border-[#DCE2EA] bg-[#F5F7FA] p-3.5">

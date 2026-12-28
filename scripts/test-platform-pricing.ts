@@ -3,9 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import {
   BLACK_FRIDAY_PROMO,
+  CAMPAIGN_FLAT_FEE_CENTS,
+  CAMPAIGN_FLAT_FEE_EUR,
   CREATOR_FEE_RATE,
   STANDARD_BRAND_FEE_RATE,
   calculateCampaignBudgetBreakdown,
+  calculateCampaignFeeAndPoolCents,
   calculateCountedTkpCents,
   calculateFixedVideoBudgetBreakdown,
   calculateIncludedFeeForCreatorPayoutCents,
@@ -23,6 +26,8 @@ import { GET as getMcpManifest } from '../app/.well-known/mcp.json/route';
 import { GET as getSitemap } from '../app/sitemap.xml/route';
 
 async function main() {
+  assert.equal(CAMPAIGN_FLAT_FEE_EUR, 149);
+  assert.equal(CAMPAIGN_FLAT_FEE_CENTS, 14_900);
   assert.equal(productionOffer.priceSpecification.minPrice, 700);
   assert.equal(productionOffer.priceSpecification.valueAddedTaxIncluded, false);
   assert.equal(productionEstimate(1), 'ab 700 € netto');
@@ -61,11 +66,50 @@ async function main() {
   assert.equal(afterEnd.rateBps, 1500);
   assert.equal(afterEnd.remainingMs, 0);
 
-  // 2. Budget math consistency with Spec 8.9 (1.000 EUR -> 850/150 regular, 900/100 Black Friday)
+  // 2. Einheitliches Preismodell: 149 EUR Flat-Fee bis 1.000 EUR, darueber 15 % weiterlaufend
+  const split149 = calculateCampaignFeeAndPoolCents(14_900, 1500);
+  assert.equal(split149.feeCents, 14_900);
+  assert.equal(split149.creatorPoolCents, 0);
+  assert.equal(split149.flatFeeApplied, true);
+
+  const split500 = calculateCampaignFeeAndPoolCents(50_000, 1500);
+  assert.equal(split500.feeCents, 14_900);
+  assert.equal(split500.creatorPoolCents, 35_100);
+  assert.equal(split500.flatFeeApplied, true);
+
+  const split993 = calculateCampaignFeeAndPoolCents(99_300, 1500);
+  assert.equal(split993.feeCents, 14_900);
+  assert.equal(split993.creatorPoolCents, 84_400);
+  assert.equal(split993.flatFeeApplied, true);
+
+  const split1000 = calculateCampaignFeeAndPoolCents(100_000, 1500);
+  assert.equal(split1000.feeCents, 15_000);
+  assert.equal(split1000.creatorPoolCents, 85_000);
+  assert.equal(split1000.flatFeeApplied, false);
+
+  const split1500 = calculateCampaignFeeAndPoolCents(150_000, 1500);
+  assert.equal(split1500.feeCents, 22_500);
+  assert.equal(split1500.creatorPoolCents, 127_500);
+  assert.equal(split1500.flatFeeApplied, false);
+
+  const split1765 = calculateCampaignFeeAndPoolCents(176_500, 1500);
+  assert.equal(split1765.feeCents, 26_475);
+  assert.equal(split1765.creatorPoolCents, 150_025);
+  assert.equal(split1765.flatFeeApplied, false);
+
+  // 2a. Budget math consistency with Spec 8.9 (500 EUR -> 351/149 flat; 1.000 EUR -> 850/150 regular, 900/100 Black Friday)
+  const regular500 = calculateCampaignBudgetBreakdown(500, 2, new Date('2026-12-05T12:00:00+01:00'));
+  assert.equal(regular500.budgetCents, 50_000);
+  assert.equal(regular500.feeCents, 14_900);
+  assert.equal(regular500.creatorPoolCents, 35_100);
+  assert.equal(regular500.flatFeeApplied, true);
+  assert.equal(regular500.estimatedViews, 175_000);
+
   const regular1000 = calculateCampaignBudgetBreakdown(1000, 2, new Date('2026-12-05T12:00:00+01:00'));
   assert.equal(regular1000.budgetCents, 100_000);
   assert.equal(regular1000.feeCents, 15_000);
   assert.equal(regular1000.creatorPoolCents, 85_000);
+  assert.equal(regular1000.flatFeeApplied, false);
   assert.equal(regular1000.feeCents + regular1000.creatorPoolCents, regular1000.budgetCents);
   assert.equal(regular1000.promoBonusForCreatorsCents, 0);
   assert.equal(regular1000.estimatedViews, 425_000);
@@ -79,24 +123,35 @@ async function main() {
   assert.equal(bf1000.feeCents + bf1000.creatorPoolCents, bf1000.budgetCents);
   assert.equal(bf1000.estimatedViews, 450_000);
 
-  // 2b. Volle 1.000er-Regel + einheitliche Fixpreis-In-Budget-Formel (kein 236 vs. 230 EUR Widerspruch, kein Unterdeckungs-Bug)
+  // 2b. Volle 1.000er-Regel + einheitliche Fixpreis-In-Budget-Formel mit 149 EUR Flat-Fee bis 1.000 EUR
   assert.equal(calculateCountedTkpCents(42_800, 200), 8_400);
   assert.equal(calculateCountedTkpCents(999, 200), 0);
   const fee200 = calculateIncludedFeeForCreatorPayoutCents(20_000, 1500);
   assert.equal(fee200.creatorCents, 20_000);
   assert.equal(fee200.feeCents, 3_529);
   assert.equal(fee200.totalBudgetCents, 23_529);
-  assert.equal(calculateMinimumBudgetForCreatorPayoutCents(20_000, 1500), 23_529);
+  assert.equal(calculateMinimumBudgetForCreatorPayoutCents(20_000, 1500), 34_900); // 200 EUR + 149 EUR Flat-Fee
+  assert.equal(calculateMinimumBudgetForCreatorPayoutCents(85_000, 1500), 100_000); // ab 1.000 EUR greift 15 %
+  assert.equal(calculateMinimumBudgetForCreatorPayoutCents(150_000, 1500), 176_471); // Nebelkind: 1.500 EUR Pool -> 1.765 EUR
   const fixed50 = calculateFixedVideoBudgetBreakdown(50, 200, new Date('2026-12-05T12:00:00+01:00'));
   assert.equal(fixed50.affordableVideos, 0);
   assert.equal(fixed50.underfunded, true);
-  assert.equal(fixed50.minBudgetForOneVideoEur, 236);
-  const fixed236 = calculateFixedVideoBudgetBreakdown(236, 200, new Date('2026-12-05T12:00:00+01:00'));
-  assert.equal(fixed236.affordableVideos, 1);
-  assert.equal(fixed236.allocatedCreatorCents, 20_000);
-  assert.equal(fixed236.allocatedFeeCents, 3_529);
-  assert.equal(fixed236.unallocatedRestCents, 71);
-  assert.equal(fixed236.allocatedCreatorCents + fixed236.allocatedFeeCents + fixed236.unallocatedRestCents, 23_600);
+  assert.equal(fixed50.minBudgetForOneVideoEur, 349);
+  assert.equal(fixed50.minBudgetForOneVideoCents, 34_900);
+  const fixed349 = calculateFixedVideoBudgetBreakdown(349, 200, new Date('2026-12-05T12:00:00+01:00'));
+  assert.equal(fixed349.affordableVideos, 1);
+  assert.equal(fixed349.underfunded, false);
+  assert.equal(fixed349.flatFeeApplied, true);
+  assert.equal(fixed349.allocatedCreatorCents, 20_000);
+  assert.equal(fixed349.allocatedFeeCents, 14_900);
+  assert.equal(fixed349.unallocatedRestCents, 0);
+  assert.equal(fixed349.allocatedCreatorCents + fixed349.allocatedFeeCents + fixed349.unallocatedRestCents, 34_900);
+  const fixed500 = calculateFixedVideoBudgetBreakdown(500, 200, new Date('2026-12-05T12:00:00+01:00'));
+  assert.equal(fixed500.affordableVideos, 1);
+  assert.equal(fixed500.allocatedCreatorCents, 20_000);
+  assert.equal(fixed500.allocatedFeeCents, 14_900);
+  assert.equal(fixed500.unallocatedRestCents, 15_100);
+  assert.equal(fixed500.allocatedCreatorCents + fixed500.allocatedFeeCents + fixed500.unallocatedRestCents, 50_000);
 
   const countdown = formatCountdownParts(90_061_000); // 1d 1h 1m 1s
   assert.equal(countdown.days, 1);

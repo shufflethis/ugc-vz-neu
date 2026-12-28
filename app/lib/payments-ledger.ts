@@ -1,5 +1,7 @@
 import type { getDatabase } from '@/app/lib/database';
 import {
+  CAMPAIGN_FLAT_FEE_CENTS,
+  calculateCampaignFeeAndPoolCents,
   calculateCountedTkpCents,
   calculateIncludedFeeForCreatorPayoutCents,
 } from '@/app/lib/platform-pricing';
@@ -275,6 +277,7 @@ export interface CampaignReservationSnapshot {
   brandId: string;
   budgetCapCents: number;
   platformFeeBps: number;
+  flatFeeCents: number;
   creatorPoolCapCents: number;
   reservedCents: number;
   releasedCreatorCents: number;
@@ -440,19 +443,26 @@ export function calculateCreatorPayoutPreview(
 }
 
 /**
- * Spec 8.9 Cent-Aufteilung beim Kampagnenstart:
- * fee = Math.round(budgetCapCents * feeBps / 10000), creatorPool = budgetCapCents - fee.
+ * Einheitliche Cent-Aufteilung beim Kampagnenstart:
+ * 149 EUR netto Netzwerk-Fee (Flat-Fee bis 1.000 EUR), darueber regulaer platformFeeBps (15 %);
+ * creatorPool = budgetCapCents - max(flatFeeCents, round(budgetCapCents * feeBps / 10000)).
  */
-export function splitBudgetCapCents(budgetCapCents: number, platformFeeBps: number): {
+export function splitBudgetCapCents(
+  budgetCapCents: number,
+  platformFeeBps: number,
+  flatFeeCents?: number,
+): {
   creatorPoolCapCents: number;
   platformFeeCapCents: number;
+  flatFeeCents: number;
+  flatFeeApplied: boolean;
 } {
-  const safeBudget = Math.max(0, Math.round(budgetCapCents));
-  const safeBps = Math.max(0, Math.min(5000, Math.round(platformFeeBps)));
-  const platformFeeCapCents = Math.round((safeBudget * safeBps) / 10000);
+  const split = calculateCampaignFeeAndPoolCents(budgetCapCents, platformFeeBps, flatFeeCents);
   return {
-    creatorPoolCapCents: safeBudget - platformFeeCapCents,
-    platformFeeCapCents,
+    creatorPoolCapCents: split.creatorPoolCents,
+    platformFeeCapCents: split.feeCents,
+    flatFeeCents: split.flatFeeCents,
+    flatFeeApplied: split.flatFeeApplied,
   };
 }
 
@@ -912,7 +922,9 @@ export async function settleTopupIdempotently(
 
 /**
  * Spec 8.5 Invariante: Kampagne startet nur, wenn brand_wallet.available_cents >= budget_cap_cents.
- * Atomare Abbuchung von available_cents -> reserved_cents.
+ * Einheitliches Preismodell: 149 EUR netto Netzwerk-Fee werden bei Aktivierung sofort als nicht
+ * erstattbare Plattformgebuehr (released_fee_cents) verbucht; der verbleibende Teil (Creator-Budget
+ * + ggf. variable 15-%-Reserve ueber 1.000 EUR) geht atomar in reserved_cents (100 % erstattungsfaehig).
  */
 export async function reserveCampaignBudget(
   sql: SqlClient,
@@ -921,68 +933,140 @@ export async function reserveCampaignBudget(
     campaignId: string;
     budgetCapCents: number;
     platformFeeBps: number;
+    flatFeeCents?: number;
   },
 ): Promise<CampaignReservationSnapshot> {
   if (!Number.isInteger(input.budgetCapCents) || input.budgetCapCents <= 0) {
     throw new Error('budget_cap_cents muss größer als 0 sein.');
   }
 
+  const requestedFlatFeeCents =
+    input.flatFeeCents !== undefined
+      ? Math.max(0, Math.round(input.flatFeeCents))
+      : input.platformFeeBps > 0
+        ? CAMPAIGN_FLAT_FEE_CENTS
+        : 0;
+
+  if (requestedFlatFeeCents > 0 && input.budgetCapCents < requestedFlatFeeCents) {
+    throw new Error(
+      `Das Mindestbudget beträgt ${(requestedFlatFeeCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} € netto (einmalige Netzwerk-Fee pro Kampagne).`,
+    );
+  }
+
   await ensureBrandWallet(sql, input.brandId);
 
-  // Prüfe, ob bereits reserviert (idempotent)
-  const existing = await sql.query(
-    `SELECT campaign_id, brand_id, budget_cap_cents, platform_fee_bps, creator_pool_cap_cents,
-            reserved_cents, released_creator_cents, released_fee_cents, status
-     FROM campaign_reservations WHERE campaign_id = $1 LIMIT 1`,
-    [input.campaignId],
-  );
+  // Prüfe, ob bereits reserviert (idempotent, mit 42703-Fallback vor Mig 039)
+  let existing: Array<Record<string, unknown>> = [];
+  try {
+    existing = await sql.query(
+      `SELECT campaign_id, brand_id, budget_cap_cents, platform_fee_bps, flat_fee_cents,
+              creator_pool_cap_cents, reserved_cents, released_creator_cents, released_fee_cents, status
+       FROM campaign_reservations WHERE campaign_id = $1 LIMIT 1`,
+      [input.campaignId],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    existing = await sql.query(
+      `SELECT campaign_id, brand_id, budget_cap_cents, platform_fee_bps,
+              creator_pool_cap_cents, reserved_cents, released_creator_cents, released_fee_cents, status
+       FROM campaign_reservations WHERE campaign_id = $1 LIMIT 1`,
+      [input.campaignId],
+    );
+  }
   if (existing.length > 0) {
     const r = existing[0];
+    const budgetCapCents = Number(r.budget_cap_cents);
+    const platformFeeBps = Number(r.platform_fee_bps);
+    const releasedFeeCents = Number(r.released_fee_cents);
+    const inferredFlatFeeCents =
+      r.flat_fee_cents !== undefined
+        ? Number(r.flat_fee_cents || 0)
+        : platformFeeBps > 0 && releasedFeeCents >= Math.min(budgetCapCents, CAMPAIGN_FLAT_FEE_CENTS)
+          ? Math.min(budgetCapCents, CAMPAIGN_FLAT_FEE_CENTS)
+          : 0;
     return {
       campaignId: String(r.campaign_id),
       brandId: String(r.brand_id),
-      budgetCapCents: Number(r.budget_cap_cents),
-      platformFeeBps: Number(r.platform_fee_bps),
+      budgetCapCents,
+      platformFeeBps,
+      flatFeeCents: inferredFlatFeeCents,
       creatorPoolCapCents: Number(r.creator_pool_cap_cents),
       reservedCents: Number(r.reserved_cents),
       releasedCreatorCents: Number(r.released_creator_cents),
-      releasedFeeCents: Number(r.released_fee_cents),
+      releasedFeeCents,
       status: String(r.status) as 'active' | 'closed',
     };
   }
 
-  // Atomarer Guard: available_cents >= budget_cap_cents
+  const { creatorPoolCapCents, flatFeeCents: effectiveFlatFeeCents } = splitBudgetCapCents(
+    input.budgetCapCents,
+    input.platformFeeBps,
+    requestedFlatFeeCents,
+  );
+  const refundableReservedCents = Math.max(0, input.budgetCapCents - effectiveFlatFeeCents);
+
+  // Atomarer Guard: available_cents >= budget_cap_cents; nur refundableReservedCents geht in reserved_cents,
+  // die nicht erstattbare Netzwerk-Fee (effectiveFlatFeeCents) gilt mit Aktivierung sofort als verdient.
   const debited = await sql.query(
     `UPDATE brand_wallets
      SET available_cents = available_cents - $1,
-         reserved_cents = reserved_cents + $1,
+         reserved_cents = reserved_cents + $2,
          updated_at = now()
-     WHERE brand_id = $2 AND available_cents >= $1
+     WHERE brand_id = $3 AND available_cents >= $1
      RETURNING brand_id`,
-    [input.budgetCapCents, input.brandId],
+    [input.budgetCapCents, refundableReservedCents, input.brandId],
   );
 
   if (debited.length === 0) {
     throw new Error('Nicht genügend verfügbares Guthaben im Marken-Wallet für diese Budget-Obergrenze.');
   }
 
-  const { creatorPoolCapCents } = splitBudgetCapCents(input.budgetCapCents, input.platformFeeBps);
-
-  const [created] = await sql.query(
-    `INSERT INTO campaign_reservations (
-       campaign_id, brand_id, budget_cap_cents, platform_fee_bps,
-       creator_pool_cap_cents, reserved_cents, status
-     ) VALUES ($1, $2, $3, $4, $5, $3, 'active')
-     RETURNING campaign_id, brand_id, budget_cap_cents, platform_fee_bps, creator_pool_cap_cents,
-               reserved_cents, released_creator_cents, released_fee_cents, status`,
-    [input.campaignId, input.brandId, input.budgetCapCents, input.platformFeeBps, creatorPoolCapCents],
-  );
+  let created: Record<string, unknown>;
+  try {
+    [created] = await sql.query(
+      `INSERT INTO campaign_reservations (
+         campaign_id, brand_id, budget_cap_cents, platform_fee_bps, flat_fee_cents,
+         creator_pool_cap_cents, reserved_cents, released_fee_cents, status
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $5, 'active')
+       RETURNING campaign_id, brand_id, budget_cap_cents, platform_fee_bps, flat_fee_cents,
+                 creator_pool_cap_cents, reserved_cents, released_creator_cents, released_fee_cents, status`,
+      [
+        input.campaignId,
+        input.brandId,
+        input.budgetCapCents,
+        input.platformFeeBps,
+        effectiveFlatFeeCents,
+        creatorPoolCapCents,
+        refundableReservedCents,
+      ],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    [created] = await sql.query(
+      `INSERT INTO campaign_reservations (
+         campaign_id, brand_id, budget_cap_cents, platform_fee_bps,
+         creator_pool_cap_cents, reserved_cents, released_fee_cents, status
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
+       RETURNING campaign_id, brand_id, budget_cap_cents, platform_fee_bps,
+                 creator_pool_cap_cents, reserved_cents, released_creator_cents, released_fee_cents, status`,
+      [
+        input.campaignId,
+        input.brandId,
+        input.budgetCapCents,
+        input.platformFeeBps,
+        creatorPoolCapCents,
+        refundableReservedCents,
+        effectiveFlatFeeCents,
+      ],
+    );
+  }
 
   return {
     campaignId: String(created.campaign_id),
     brandId: String(created.brand_id),
     budgetCapCents: Number(created.budget_cap_cents),
     platformFeeBps: Number(created.platform_fee_bps),
+    flatFeeCents: Number(created.flat_fee_cents ?? effectiveFlatFeeCents),
     creatorPoolCapCents: Number(created.creator_pool_cap_cents),
     reservedCents: Number(created.reserved_cents),
     releasedCreatorCents: Number(created.released_creator_cents),
@@ -997,6 +1081,7 @@ export async function reserveCampaignBudget(
  * - Atomares Row-Locking auf campaign_reservations garantiert:
  *   released_creator_cents <= creator_pool_cap_cents UND
  *   released_creator_cents + released_fee_cents <= budget_cap_cents — selbst bei 5+ gleichzeitigen Requests!
+ * - Respektiert automatisch die bei Aktivierung verbuchte 149-EUR-Flat-Fee via GREATEST(released_fee_cents, ...).
  */
 export async function settleCountedSubmission(
   sql: SqlClient,
@@ -1107,15 +1192,18 @@ export async function settleCountedSubmission(
     )
   END`;
   const deltaCreatorExpr = `LEAST(${effectiveRequestedExpr}, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents))`;
-  const targetFeeExpr = `LEAST(
-    budget_cap_cents - (released_creator_cents + ${deltaCreatorExpr}),
-    COALESCE(
-      ROUND(
-        (released_creator_cents + ${deltaCreatorExpr})::numeric
-        * platform_fee_bps::numeric
-        / NULLIF(10000 - platform_fee_bps, 0)
-      )::bigint,
-      0::bigint
+  const targetFeeExpr = `GREATEST(
+    released_fee_cents,
+    LEAST(
+      budget_cap_cents - (released_creator_cents + ${deltaCreatorExpr}),
+      COALESCE(
+        ROUND(
+          (released_creator_cents + ${deltaCreatorExpr})::numeric
+          * platform_fee_bps::numeric
+          / NULLIF(10000 - platform_fee_bps, 0)
+        )::bigint,
+        0::bigint
+      )
     )
   )`;
 
@@ -1657,48 +1745,33 @@ export async function settleFixedVideoSubmission(
   }
 
   // 2a. Versuche Deckung aus aktiver campaign_reservations (Escrow)
+  const fixedDeltaCreatorExpr = `LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents))`;
+  const fixedTargetFeeExpr = `GREATEST(
+    released_fee_cents,
+    LEAST(
+      budget_cap_cents - (released_creator_cents + ${fixedDeltaCreatorExpr}),
+      COALESCE(
+        ROUND(
+          (released_creator_cents + ${fixedDeltaCreatorExpr})::numeric
+          * platform_fee_bps::numeric
+          / NULLIF(10000 - platform_fee_bps, 0)
+        )::bigint,
+        0::bigint
+      )
+    )
+  )`;
   const updatedRes = await sql.query(
     `UPDATE campaign_reservations
      SET
-       last_delta_creator_cents = LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)),
-       last_delta_fee_cents = LEAST(
-         budget_cap_cents - (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents))),
-         COALESCE(
-           ROUND(
-             (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)))::numeric
-             * platform_fee_bps::numeric
-             / NULLIF(10000 - platform_fee_bps, 0)
-           )::bigint,
-           0::bigint
-         )
-       ) - released_fee_cents,
-       released_creator_cents = released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)),
-       released_fee_cents = LEAST(
-         budget_cap_cents - (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents))),
-         COALESCE(
-           ROUND(
-             (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)))::numeric
-             * platform_fee_bps::numeric
-             / NULLIF(10000 - platform_fee_bps, 0)
-           )::bigint,
-           0::bigint
-         )
-       ),
+       last_delta_creator_cents = ${fixedDeltaCreatorExpr},
+       last_delta_fee_cents = ${fixedTargetFeeExpr} - released_fee_cents,
+       released_creator_cents = released_creator_cents + ${fixedDeltaCreatorExpr},
+       released_fee_cents = ${fixedTargetFeeExpr},
        reserved_cents = GREATEST(
          0::bigint,
          budget_cap_cents
-         - (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)))
-         - LEAST(
-             budget_cap_cents - (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents))),
-             COALESCE(
-               ROUND(
-                 (released_creator_cents + LEAST($1::bigint, GREATEST(0::bigint, creator_pool_cap_cents - released_creator_cents)))::numeric
-                 * platform_fee_bps::numeric
-                 / NULLIF(10000 - platform_fee_bps, 0)
-               )::bigint,
-               0::bigint
-             )
-           )
+         - (released_creator_cents + ${fixedDeltaCreatorExpr})
+         - ${fixedTargetFeeExpr}
        )
      WHERE campaign_id = $2 AND status = 'active'
        AND (creator_pool_cap_cents - released_creator_cents) >= $1::bigint
@@ -1726,12 +1799,23 @@ export async function settleFixedVideoSubmission(
       );
     }
   } else {
-    // 2b. Kein ausreichendes reserviertes Budget -> atomare Direktabbuchung aus brand_wallets.available_cents
-    // Einheitliche In-Budget-Gebuehrenformel identisch zu Branch 2a (campaign_reservations) und Rechnern.
+    // 2b. Kein ausreichendes reserviertes Budget -> atomare Direktabbuchung aus brand_wallets.available_cents.
+    // Beruecksichtigt ggf. bereits ueber die Kampagnen-Reservierung (149 EUR Flat-Fee) & bisherige Settlements gezahlte Fees,
+    // ohne campaign_reservations ueber budget_cap_cents hinaus zu ueberschreiben (CHECK-Constraint bleibt strikt intakt).
     fundingSource = 'wallet';
     await ensureBrandWallet(sql, input.brandId);
-    const { feeCents: includedFeeCents, totalBudgetCents: totalDebit } =
-      calculateIncludedFeeForCreatorPayoutCents(safeFixedCents, feeBps);
+    const ledger = await getCampaignCumulativeFeeTotals(sql, input.campaignId);
+    let includedFeeCents: number;
+    if (ledger.hasReservation) {
+      const targetTotalFee = Math.max(
+        ledger.alreadyFeeCents,
+        calculateIncludedFeeForCreatorPayoutCents(ledger.alreadyCreatorCents + safeFixedCents, feeBps).feeCents,
+      );
+      includedFeeCents = Math.max(0, targetTotalFee - ledger.alreadyFeeCents);
+    } else {
+      includedFeeCents = calculateIncludedFeeForCreatorPayoutCents(safeFixedCents, feeBps).feeCents;
+    }
+    const totalDebit = safeFixedCents + includedFeeCents;
     const debited = await sql.query(
       `UPDATE brand_wallets
        SET available_cents = available_cents - $1, updated_at = now()
@@ -1747,11 +1831,7 @@ export async function settleFixedVideoSubmission(
     }
     grantedCreatorCents = safeFixedCents;
     grantedFeeCents = includedFeeCents;
-    const [resRow] = await sql.query(
-      `SELECT reserved_cents FROM campaign_reservations WHERE campaign_id = $1`,
-      [input.campaignId],
-    );
-    remainingReservedCents = Number(resRow?.reserved_cents || 0);
+    remainingReservedCents = ledger.reservedCents;
   }
 
   // 3. Finalisiere Settlement & schreibe Creator 100 % gut
@@ -1778,6 +1858,100 @@ export async function settleFixedVideoSubmission(
     grantedFeeCents,
     fundingSource,
     remainingReservedCents,
+  };
+}
+
+/**
+ * Summiert bisherige Creator-Auszahlungen und Plattformgebuehren einer Kampagne ueber
+ * campaign_reservations + submission_settlements + affiliate_conversions (ohne Doppelzaehlung
+ * und ohne campaign_reservations ueber budget_cap_cents hinaus zu veraendern).
+ */
+async function getCampaignCumulativeFeeTotals(
+  sql: SqlClient,
+  campaignId: string,
+): Promise<{
+  hasReservation: boolean;
+  reservedCents: number;
+  alreadyCreatorCents: number;
+  alreadyFeeCents: number;
+}> {
+  let existingRes: Record<string, unknown> | undefined;
+  try {
+    [existingRes] = await sql.query(
+      `SELECT budget_cap_cents, platform_fee_bps, flat_fee_cents, reserved_cents,
+              released_creator_cents, released_fee_cents
+       FROM campaign_reservations
+       WHERE campaign_id = $1
+       LIMIT 1`,
+      [campaignId],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    [existingRes] = await sql.query(
+      `SELECT budget_cap_cents, platform_fee_bps, reserved_cents,
+              released_creator_cents, released_fee_cents
+       FROM campaign_reservations
+       WHERE campaign_id = $1
+       LIMIT 1`,
+      [campaignId],
+    );
+  }
+
+  let ssCreatorCents = 0;
+  let ssFeeCents = 0;
+  try {
+    const [ssRow] = await sql.query(
+      `SELECT COALESCE(SUM(amount_cents), 0)::bigint AS creator_cents,
+              COALESCE(SUM(platform_fee_cents), 0)::bigint AS fee_cents
+       FROM submission_settlements
+       WHERE campaign_id = $1 AND status = 'counted'`,
+      [campaignId],
+    );
+    ssCreatorCents = Math.max(0, Number(ssRow?.creator_cents || 0));
+    ssFeeCents = Math.max(0, Number(ssRow?.fee_cents || 0));
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42P01') throw err;
+  }
+
+  let acCreatorCents = 0;
+  let acFeeCents = 0;
+  try {
+    const [acRow] = await sql.query(
+      `SELECT COALESCE(SUM(commission_cents), 0)::bigint AS creator_cents,
+              COALESCE(SUM(platform_fee_cents), 0)::bigint AS fee_cents
+       FROM affiliate_conversions
+       WHERE campaign_id = $1 AND status = 'approved'`,
+      [campaignId],
+    );
+    acCreatorCents = Math.max(0, Number(acRow?.creator_cents || 0));
+    acFeeCents = Math.max(0, Number(acRow?.fee_cents || 0));
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42P01') throw err;
+  }
+
+  if (!existingRes) {
+    return {
+      hasReservation: false,
+      reservedCents: 0,
+      alreadyCreatorCents: ssCreatorCents + acCreatorCents,
+      alreadyFeeCents: ssFeeCents + acFeeCents,
+    };
+  }
+
+  const resReleasedCreator = Math.max(0, Number(existingRes.released_creator_cents || 0));
+  const resReleasedFee = Math.max(0, Number(existingRes.released_fee_cents || 0));
+  const knownFlatFee =
+    existingRes.flat_fee_cents !== undefined
+      ? Math.max(0, Number(existingRes.flat_fee_cents || 0))
+      : resReleasedFee > ssFeeCents + acFeeCents
+        ? resReleasedFee - ssFeeCents - acFeeCents
+        : 0;
+
+  return {
+    hasReservation: true,
+    reservedCents: Math.max(0, Number(existingRes.reserved_cents || 0)),
+    alreadyCreatorCents: Math.max(resReleasedCreator, ssCreatorCents + acCreatorCents),
+    alreadyFeeCents: Math.max(resReleasedFee, knownFlatFee + ssFeeCents + acFeeCents),
   };
 }
 
@@ -1861,7 +2035,7 @@ export function calculateAffiliateCommissionCents(input: {
 /**
  * Erfasst einen Affiliate-Sale und gibt (bei autoApprove=true) den Kickback sofort aus dem Brand-Wallet frei:
  * - Idempotent bei gleichem (campaignId, externalOrderRef).
- * - Creator bekommt 100 % der Provision (0 % Creator-Gebuehr); Marken-Servicegebuehr (Standard 15 %) wird im Wallet abgerechnet.
+ * - Creator bekommt 100 % der Provision (0 % Creator-Gebuehr); Marken-Servicegebuehr (149 EUR Flat bis 1.000 EUR, darueber 15 %) wird im Wallet abgerechnet.
  */
 export async function recordAndSettleAffiliateConversion(
   sql: SqlClient,
@@ -1891,7 +2065,6 @@ export async function recordAndSettleAffiliateConversion(
   }
   const orderAmountCents = Math.max(0, Math.round(input.orderAmountCents || 0));
   const feeBps = Math.max(0, Math.min(5000, Math.round(input.platformFeeBps ?? 1500)));
-  const platformFeeCents = Math.round((commissionCents * feeBps) / 10000);
   const externalOrderRef = String(input.externalOrderRef || '').trim().slice(0, 120);
 
   if (externalOrderRef) {
@@ -1911,6 +2084,19 @@ export async function recordAndSettleAffiliateConversion(
         platformFeeCents: Number(dup[0].platform_fee_cents),
       };
     }
+  }
+
+  // Pruefe kumulative Kampagnen-Abrechnungen (149 EUR Flat-Fee deckt erste ~1.000 EUR Volumen ab, darueber 15 % weiterlaufend)
+  const ledger = await getCampaignCumulativeFeeTotals(sql, input.campaignId);
+  let platformFeeCents: number;
+  if (ledger.hasReservation && feeBps > 0) {
+    const targetTotalFee = Math.max(
+      ledger.alreadyFeeCents,
+      Math.round(((ledger.alreadyCreatorCents + commissionCents) * feeBps) / 10_000),
+    );
+    platformFeeCents = Math.max(0, targetTotalFee - ledger.alreadyFeeCents);
+  } else {
+    platformFeeCents = Math.round((commissionCents * feeBps) / 10_000);
   }
 
   const shouldApprove = Boolean(input.autoApprove);

@@ -107,9 +107,7 @@ export default function CampaignDetailClient({
   const [brandLogoInput, setBrandLogoInput] = useState<string>(campaign.brandLogoUrl || '');
   const hasAffiliate = Boolean(campaign.affiliateEnabled || campaign.compensationModel === 'affiliate');
   const affiliateRateLabel = formatAffiliateRate(campaign);
-  const requiresBudgetReservation =
-    Boolean(campaign.totalBudgetEur && campaign.totalBudgetEur > 0)
-    && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaign.compensationModel);
+  const requiresBudgetReservation = true;
   const fmtEurCents = (cents: number) =>
     `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
@@ -825,6 +823,12 @@ export default function CampaignDetailClient({
           {billingSummary && billingSummary.budgetCapCents > 0 && (() => {
             const feePct = (billingSummary.platformFeeBps / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
             const poolPct = ((10_000 - billingSummary.platformFeeBps) / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+            const feeTitle = billingSummary.flatFeeApplied
+              ? 'Netzwerk-Fee (149 € Flat bis 1.000 €)'
+              : `Servicegebühr (${feePct} % ab 1.000 €)`;
+            const poolTitle = billingSummary.flatFeeApplied
+              ? 'Creator-Pool (erstattungsfähig)'
+              : `Creator-Pool (${poolPct} %)`;
             const vatShortLabel =
               billingSummary.vatRateType === 'de_19'
                 ? 'USt. (19 %)'
@@ -838,21 +842,21 @@ export default function CampaignDetailClient({
                 ...(billingSummary.billingAddress ? [`Rechnungsadresse: ${billingSummary.billingAddress}`] : []),
                 ...(billingSummary.billingVatId ? [`USt-IdNr.: ${billingSummary.billingVatId}`] : []),
                 '',
-                `Creator-Pool (${poolPct} %, max. Auszahlung): ${fmtEurCents(billingSummary.creatorPoolCapCents)}`,
-                `Servicegebühr UGC VZ (${feePct} %, enthalten): ${fmtEurCents(billingSummary.platformFeeCapCents)}`,
+                `${poolTitle} (max. Auszahlung an Creator): ${fmtEurCents(billingSummary.creatorPoolCapCents)}`,
+                `${feeTitle} (im Budget enthalten): ${fmtEurCents(billingSummary.platformFeeCapCents)}`,
                 `Kampagnen-Budget (Netto / Wallet): ${fmtEurCents(billingSummary.budgetCapCents)}`,
                 `${vatShortLabel}: ${fmtEurCents(billingSummary.vatCents)}`,
                 `Gesamtbetrag (Brutto): ${fmtEurCents(billingSummary.grossTotalCents)}`,
                 '',
-                'Hinweis: Unverbindliche Kostenaufstellung / Abrechnungsvorlage (keine Rechnung). Steuerkonforme Rechnung (RE-...) wird bei Wallet-Aufladung erstellt.',
+                'Hinweis: Unverbindliche Kostenaufstellung / Abrechnungsvorlage (keine Rechnung). Die einmalige 149-€-Netzwerk-Fee ist nach Kampagnenaktivierung nicht erstattbar; nicht genutztes Creator-Budget wird bei Abschluss zu 100 % ins Wallet zurückgebucht.',
               ];
               void copyText(lines.join('\n'), 'Kostenaufstellung für Buchhaltung');
             };
             const handleDraftBudgetSave = (e: FormEvent) => {
               e.preventDefault();
               const nextEur = Math.round(Number(draftBudgetInput.replace(',', '.')));
-              if (!Number.isFinite(nextEur) || nextEur < 100 || nextEur > 1_000_000) {
-                toast.error('Bitte gib ein Netto-Budget zwischen 100 € und 1.000.000 € ein.');
+              if (!Number.isFinite(nextEur) || nextEur < 149 || nextEur > 1_000_000) {
+                toast.error('Bitte gib ein Netto-Budget zwischen 149 € und 1.000.000 € ein (inkl. 149 € Netzwerk-Fee).');
                 return;
               }
               void patchCampaign({ totalBudgetEur: nextEur });
@@ -869,7 +873,7 @@ export default function CampaignDetailClient({
                       Kostenstruktur &amp; Abrechnungsvorlage
                     </p>
                     <h2 id="campaign-cost-structure-heading" className="mt-0.5 text-base font-bold text-[#202124]">
-                      Budget-Aufteilung (Netto, Gebühr &amp; USt.) zum Weiterreichen
+                      Budget-Aufteilung (Netto, Netzwerk-Fee &amp; USt.) zum Weiterreichen
                     </h2>
                     <p className="mt-0.5 text-xs text-[#5C6470]">
                       Wallet dieses Kontos: <strong className="tabular-nums text-[#202124]">{fmtEurCents(billingSummary.walletAvailableCents)}</strong> verfügbar
@@ -899,13 +903,13 @@ export default function CampaignDetailClient({
 
                 <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   <div className="rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 py-2.5">
-                    <dt className="text-xs text-[#5C6470]">Creator-Pool ({poolPct} %)</dt>
+                    <dt className="text-xs text-[#5C6470]">{poolTitle}</dt>
                     <dd className="mt-0.5 text-base font-bold tabular-nums text-[#202124]">
                       {fmtEurCents(billingSummary.creatorPoolCapCents)}
                     </dd>
                   </div>
                   <div className="rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 py-2.5">
-                    <dt className="text-xs text-[#5C6470]">Servicegebühr ({feePct} %)</dt>
+                    <dt className="text-xs text-[#5C6470]">{feeTitle}</dt>
                     <dd className="mt-0.5 text-base font-bold tabular-nums text-[#202124]">
                       {fmtEurCents(billingSummary.platformFeeCapCents)}
                     </dd>

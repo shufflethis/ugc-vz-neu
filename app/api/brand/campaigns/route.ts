@@ -17,7 +17,7 @@ import {
   type CompensationModel,
 } from '@/app/lib/brand-workspace';
 import { dispatchPendingCampaignInvitations } from '@/app/lib/campaign-invitations';
-import { STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import { CAMPAIGN_FLAT_FEE_EUR, STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
 import { reserveCampaignBudget, type CampaignReservationSnapshot } from '@/app/lib/payments-ledger';
 import {
   linkCampaignToFunnel,
@@ -65,7 +65,9 @@ export async function POST(request: NextRequest) {
   const affiliateEnabled = compensationModel === 'affiliate' || Boolean(body.affiliateEnabled);
   const affiliateType = body.affiliateType === 'fixed_per_sale' ? 'fixed_per_sale' : 'percent';
   const platforms = sanitizeCampaignPlatforms(body.platforms);
-  const totalBudgetEur = toPositiveIntOrNull(body.totalBudgetEur, 1_000_000);
+  const rawBudgetEur = toPositiveIntOrNull(body.totalBudgetEur, 1_000_000);
+  const totalBudgetEur =
+    rawBudgetEur ?? (['affiliate', 'barter'].includes(compensationModel) ? CAMPAIGN_FLAT_FEE_EUR : null);
   const rulesCheck = validateCampaignBusinessRules({
     compensationModel,
     totalBudgetEur,
@@ -81,9 +83,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const saveAsDraft = Boolean(body.saveAsDraft);
-    const requiresBudgetReservation =
-      Boolean(totalBudgetEur && totalBudgetEur > 0)
-      && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(compensationModel);
+    const requiresBudgetReservation = true;
     const initialStatus: CampaignStatus =
       saveAsDraft || requiresBudgetReservation || !brand.emailVerifiedAt ? 'draft' : 'active';
 

@@ -12,6 +12,7 @@ import {
 } from '@/app/lib/brand-workspace';
 import { dispatchPendingCampaignInvitations } from '@/app/lib/campaign-invitations';
 import {
+  CAMPAIGN_FLAT_FEE_EUR,
   calculateMinimumBudgetForCreatorPayoutCents,
   formatEuroFromCents,
   STANDARD_BRAND_FEE_BPS,
@@ -140,20 +141,27 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       );
     }
     const compModel = String(existing.compensation_model || 'fixed');
-    const isPaidModel = ['tkp', 'fixed', 'hybrid', 'retainer'].includes(compModel);
-    if (isPaidModel && (!nextBudget || Number(nextBudget) <= 0)) {
+    const isFlatDefaultModel = compModel === 'affiliate' || compModel === 'barter';
+    const feeBps = existing.platform_fee_bps != null ? Number(existing.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
+    const effectiveBudgetEur =
+      nextBudget && Number(nextBudget) > 0
+        ? Number(nextBudget)
+        : isFlatDefaultModel
+          ? CAMPAIGN_FLAT_FEE_EUR
+          : 0;
+
+    if (feeBps > 0 && effectiveBudgetEur <= 0) {
       return NextResponse.json(
         {
           success: false,
           code: 'budget_required',
-          error: 'Bitte hinterlege zuerst eine Budget-Obergrenze größer 0 € und reserviere das Budget im Wallet.',
+          error: `Bitte hinterlege zuerst eine Budget-Obergrenze (mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto) und reserviere das Budget im Wallet.`,
         },
         { status: 400 },
       );
     }
-    if (isPaidModel && nextBudget) {
-      const feeBps = existing.platform_fee_bps != null ? Number(existing.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
-      const budgetCapCents = Math.round(Number(nextBudget) * 100);
+    if (feeBps > 0 && effectiveBudgetEur > 0) {
+      const budgetCapCents = Math.round(effectiveBudgetEur * 100);
       if (
         (compModel === 'fixed' || compModel === 'hybrid')
         && existing.budget_per_video_eur
@@ -167,11 +175,21 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
             {
               success: false,
               code: 'budget_underfunded',
-              error: `Budget reicht nicht für 1 Video à ${Number(existing.budget_per_video_eur)} €. Mindestbudget inkl. Servicegebühr: ${formatEuroFromCents(minCents)}.`,
+              error: `Budget reicht nicht für 1 Video à ${Number(existing.budget_per_video_eur)} € zzgl. 149 € Netzwerk-Fee. Mindestbudget: ${formatEuroFromCents(minCents)}.`,
             },
             { status: 400 },
           );
         }
+      }
+      if (effectiveBudgetEur < CAMPAIGN_FLAT_FEE_EUR) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'budget_below_flat_fee',
+            error: `Die einmalige Netzwerk-Fee pro Kampagne beträgt ${CAMPAIGN_FLAT_FEE_EUR} € netto (inkl. bis zu 1.000 € Volumen). Bitte hinterlege mindestens ${CAMPAIGN_FLAT_FEE_EUR} €.`,
+          },
+          { status: 400 },
+        );
       }
       try {
         const reservation = await reserveCampaignBudget(sql, {
@@ -188,8 +206,11 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
           platformFeeBps: reservation.platformFeeBps,
         });
       } catch (resErr) {
-        const msg = resErr instanceof Error ? resErr.message : 'Bitte reserviere zuerst das Kampagnen-Budget.';
-        return NextResponse.json({ success: false, code: 'insufficient_wallet_balance', error: msg }, { status: 402 });
+        const pgCode = (resErr as { code?: string })?.code;
+        if (pgCode !== '42P01') {
+          const msg = resErr instanceof Error ? resErr.message : 'Bitte reserviere zuerst das Kampagnen-Budget.';
+          return NextResponse.json({ success: false, code: 'insufficient_wallet_balance', error: msg }, { status: 402 });
+        }
       }
     }
   }

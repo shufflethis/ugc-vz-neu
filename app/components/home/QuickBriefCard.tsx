@@ -10,6 +10,7 @@ import {
   type QuickBriefPlatform,
 } from '@/app/lib/quick-brief';
 import {
+  CAMPAIGN_FLAT_FEE_EUR,
   calculateCampaignBudgetBreakdown,
   calculateFixedVideoBudgetBreakdown,
   calculateMinimumBudgetForCreatorPayoutCents,
@@ -59,11 +60,11 @@ export default function QuickBriefCard() {
   );
   const feePercent = Math.round(calc.feeRate * 100);
 
-  // Einheitliche Formel aus platform-pricing.ts (15 % im Budget enthalten, volle 1.000er-Schritte, keine Unterdeckung).
+  // Einheitliche Formel aus platform-pricing.ts (149 EUR Flat-Fee bis 1.000 EUR, darueber 15 %, volle 1.000er-Schritte).
   const headlineViews = calc.estimatedViews;
   const oneOffBudgetFor = (count: number) =>
     Math.max(
-      50,
+      CAMPAIGN_FLAT_FEE_EUR,
       Math.ceil(calculateMinimumBudgetForCreatorPayoutCents(Math.round(parsedVideoPrice * 100) * count, calc.feeRateBps) / 100),
     );
   const tkpCreatorUsedCents = calc.ratePer1000Cents > 0 ? Math.floor(calc.estimatedViews / 1000) * calc.ratePer1000Cents : 0;
@@ -87,8 +88,10 @@ export default function QuickBriefCard() {
     const rawBudget = Number(budgetCapInput.replace(',', '.'));
     const rawPrice = Number(pricePerThousandInput.replace(',', '.'));
     const rawVideo = Number(budgetPerVideoInput.replace(',', '.'));
-    if (!Number.isFinite(rawBudget) || rawBudget < 50) {
-      setError('Bitte gib eine Budget-Obergrenze ab 50 € an.');
+    if (!Number.isFinite(rawBudget) || rawBudget < CAMPAIGN_FLAT_FEE_EUR) {
+      setError(
+        `Bitte gib eine Budget-Obergrenze ab ${CAMPAIGN_FLAT_FEE_EUR} € netto an (inkl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %).`,
+      );
       return;
     }
     if (model === 'tkp' && (!Number.isFinite(rawPrice) || rawPrice < 0.5)) {
@@ -103,7 +106,9 @@ export default function QuickBriefCard() {
       const submitFixed = calculateFixedVideoBudgetBreakdown(rawBudget, rawVideo);
       if (submitFixed.underfunded) {
         setError(
-          `Budget reicht nicht für 1 Video à ${Math.round(rawVideo).toLocaleString('de-DE')} €. Mindestbudget inkl. ${feePercent} % Servicegebühr: ${formatEuroFromCents(submitFixed.minBudgetForOneVideoCents)} (empfohlen: ${submitFixed.minBudgetForOneVideoEur.toLocaleString('de-DE')} €).`,
+          `Budget reicht nicht für 1 Video à ${Math.round(rawVideo).toLocaleString('de-DE')} €. Mindestbudget inkl. ${
+            submitFixed.flatFeeApplied ? `${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee` : `${feePercent} % Servicegebühr`
+          }: ${formatEuroFromCents(submitFixed.minBudgetForOneVideoCents)} (empfohlen: ${submitFixed.minBudgetForOneVideoEur.toLocaleString('de-DE')} €).`,
         );
         return;
       }
@@ -355,7 +360,7 @@ export default function QuickBriefCard() {
                       id="qb-budget"
                       name="budget_cap_eur"
                       type="number"
-                      min={50}
+                      min={CAMPAIGN_FLAT_FEE_EUR}
                       step={50}
                       autoComplete="off"
                       required
@@ -368,13 +373,13 @@ export default function QuickBriefCard() {
                       }}
                       className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-[#DCE2EA] bg-white px-3 text-sm font-semibold tabular-nums text-[#202124] outline-none focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15"
                       {...({
-                        toolparamdescription: 'Verbindliche maximale Budget-Obergrenze in Euro (ab 50 EUR).',
+                        toolparamdescription: 'Verbindliche maximale Budget-Obergrenze in Euro (ab 149 EUR).',
                       } as Record<string, string>)}
                     />
                   </div>
                 </div>
                 <p id="qb-budget-hint" className="sr-only">
-                  Im Kampagnen-Budget sind 15 Prozent Servicegebühr enthalten, Creator zahlen 0 Prozent.
+                  Im Kampagnen-Budget ist die Netzwerk-Fee (149 Euro Flat bis 1.000 Euro, darüber 15 Prozent) enthalten, Creator zahlen 0 Prozent.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {model === 'fixed' ? (
@@ -454,7 +459,11 @@ export default function QuickBriefCard() {
                       <strong className="font-semibold text-[#202124]">
                         {formatEuroFromCents(fixedCalc.creatorPoolCents)}
                       </strong>{' '}
-                      in den Creator-Pool. Mindestbudget inkl. {feePercent} % Servicegebühr:{' '}
+                      in den Creator-Pool. Mindestbudget inkl.{' '}
+                      {fixedCalc.flatFeeApplied
+                        ? `${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee`
+                        : `${feePercent} % Servicegebühr`}
+                      :{' '}
                       <strong className="font-semibold text-[#202124]">
                         {formatEuroFromCents(fixedCalc.minBudgetForOneVideoCents)}
                       </strong>{' '}
@@ -496,11 +505,14 @@ export default function QuickBriefCard() {
                           <strong className="font-semibold text-[#202124]">
                             {formatEuroFromCents(calc.feeCents, { hideZeroDecimals: true })}
                           </strong>{' '}
-                          Servicegebühr ({feePercent} %{calc.promoActive ? ' Aktionsrate' : ''}, 0 % für Creator
+                          {calc.flatFeeApplied
+                            ? `Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €, darüber 15 %`
+                            : `Servicegebühr (${feePercent} %${calc.promoActive ? ' Aktionsrate' : ''}`}
+                          , 0 % für Creator
                           {affiliateBonus ? ', plus 10 % Affiliate-Kickback' : ''}).
                           {tkpUnallocatedCreatorRestCents > 0
-                            ? ` Nicht abgerufenes Restguthaben bleibt als Guthaben erhalten.`
-                            : ' Nicht genutztes Budget fließt nach Kampagnenende zurück in dein Guthaben.'}
+                            ? ` Nicht abgerufenes Creator-Budget gibt es zu 100 % zurück (${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee nach Aktivierung nicht erstattbar).`
+                            : ` Nicht genutztes Creator-Budget gibt es zu 100 % zurück (${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee nach Aktivierung nicht erstattbar).`}
                         </>
                       ) : (
                         <>
@@ -513,16 +525,19 @@ export default function QuickBriefCard() {
                           <strong className="font-semibold text-[#202124]">
                             {formatEuroFromCents(fixedCalc.allocatedFeeCents)}
                           </strong>{' '}
-                          Servicegebühr ({feePercent} % im Budget enthalten, 0 % für Creator
+                          {fixedCalc.flatFeeApplied
+                            ? `Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €, darüber 15 %`
+                            : `Servicegebühr (${feePercent} % im Budget enthalten`}
+                          , 0 % für Creator
                           {affiliateBonus ? ', plus 10 % Affiliate-Kickback' : ''}).
                           {fixedCalc.unallocatedRestCents > 0 && (
                             <>
                               {' '}
-                              Restguthaben{' '}
+                              Ungenutztes Creator-Restbudget{' '}
                               <strong className="font-semibold text-[#202124]">
                                 {formatEuroFromCents(fixedCalc.unallocatedRestCents)}
                               </strong>{' '}
-                              bleibt als Guthaben erhalten.
+                              gibt es zu 100 % zurück.
                             </>
                           )}
                         </>

@@ -4,6 +4,7 @@ import { BRAND_SESSION_COOKIE, isTrustedSameOrigin, verifyBrandSession } from '@
 import { cleanText, getBrandAccount, getBrandCampaignDetail } from '@/app/lib/brand-workspace';
 import { dispatchPendingCampaignInvitations } from '@/app/lib/campaign-invitations';
 import {
+  CAMPAIGN_FLAT_FEE_EUR,
   calculateMinimumBudgetForCreatorPayoutCents,
   formatEuroFromCents,
   STANDARD_BRAND_FEE_BPS,
@@ -94,16 +95,19 @@ export async function POST(
   }
 
   const feeBps = camp.platform_fee_bps != null ? Number(camp.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
-  const requestedBudgetEur =
+  const isFlatDefaultModel = camp.compensation_model === 'affiliate' || camp.compensation_model === 'barter';
+  const rawRequestedBudgetEur =
     body.budgetCapEur != null && Number.isFinite(Number(body.budgetCapEur)) && Number(body.budgetCapEur) > 0
       ? Math.round(Number(body.budgetCapEur))
       : camp.total_budget_eur != null && Number(camp.total_budget_eur) > 0
         ? Math.round(Number(camp.total_budget_eur))
         : 0;
+  const requestedBudgetEur =
+    rawRequestedBudgetEur > 0 ? rawRequestedBudgetEur : isFlatDefaultModel ? CAMPAIGN_FLAT_FEE_EUR : 0;
 
   if (requestedBudgetEur <= 0) {
     return NextResponse.json(
-      { success: false, error: 'Bitte hinterlege zuerst eine Budget-Obergrenze größer 0 €.' },
+      { success: false, error: `Bitte hinterlege zuerst eine Budget-Obergrenze (mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto).` },
       { status: 400 },
     );
   }
@@ -124,11 +128,22 @@ export async function POST(
         {
           success: false,
           code: 'budget_underfunded',
-          error: `Budget reicht nicht für 1 Video à ${Number(camp.budget_per_video_eur)} €. Mindestbudget inkl. Servicegebühr: ${formatEuroFromCents(minCents)}.`,
+          error: `Budget reicht nicht für 1 Video à ${Number(camp.budget_per_video_eur)} € zzgl. 149 € Netzwerk-Fee. Mindestbudget: ${formatEuroFromCents(minCents)}.`,
         },
         { status: 400 },
       );
     }
+  }
+
+  if (feeBps > 0 && requestedBudgetEur < CAMPAIGN_FLAT_FEE_EUR) {
+    return NextResponse.json(
+      {
+        success: false,
+        code: 'budget_below_flat_fee',
+        error: `Die einmalige Netzwerk-Fee pro Kampagne beträgt ${CAMPAIGN_FLAT_FEE_EUR} € netto (inkl. bis zu 1.000 € Volumen). Bitte hinterlege mindestens ${CAMPAIGN_FLAT_FEE_EUR} €.`,
+      },
+      { status: 400 },
+    );
   }
 
   try {

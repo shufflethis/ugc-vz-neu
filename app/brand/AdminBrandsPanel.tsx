@@ -443,7 +443,21 @@ export default function AdminBrandsPanel() {
 
       {/* KPI Cards */}
       {data && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="rounded-card border border-emerald-200 bg-emerald-50/60 p-5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-900">
+              Netzwerk-Fee (netto)
+            </p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-800">
+              {fmtEur(data.summary.totalEarnedNetworkFeeCents || 0)}
+            </p>
+            <p className="mt-1 text-xs tabular-nums text-emerald-900/80">
+              verdient (149 € Flat + 15 %)
+              {(data.summary.totalActiveFeeHeadroomCents || 0) > 0
+                ? ` · +${fmtEur(data.summary.totalActiveFeeHeadroomCents)} offen`
+                : ''}
+            </p>
+          </div>
           <div className="rounded-card border border-[#DCE2EA] bg-white p-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-[#5C6470]">Marken-Konten</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-[#202124]">
@@ -1371,13 +1385,26 @@ function AdminCampaignCard({ camp }: { camp: AdminCampaignOverviewItem }) {
             <p className="mt-0.5 text-xs font-bold tabular-nums text-[#202124]">
               {camp.totalBudgetEur ? `${camp.totalBudgetEur.toLocaleString('de-DE')} € netto` : '–'}
             </p>
-            <p className="mt-0.5 truncate text-[11px] tabular-nums text-[#5C6470]">
-              {camp.reservation
-                ? `${fmtEur(camp.reservation.reservedCents)} reserviert`
-                : camp.status === 'draft'
-                  ? 'Noch nicht reserviert'
-                  : 'Aktiv'}
-            </p>
+            {camp.reservation ? (
+              <>
+                <p className="mt-0.5 truncate text-[11px] tabular-nums text-[#5C6470]">
+                  {fmtEur(camp.reservation.reservedCents)} reserviert
+                </p>
+                {camp.reservation.releasedFeeCents > 0 && (
+                  <p className="mt-0.5 truncate text-[11px] font-semibold tabular-nums text-emerald-700">
+                    Fee verdient: {fmtEur(camp.reservation.releasedFeeCents)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p
+                className={`mt-0.5 truncate text-[11px] font-semibold ${
+                  camp.status === 'active' ? 'text-amber-700' : 'text-[#5C6470]'
+                }`}
+              >
+                {camp.status === 'draft' ? 'Noch nicht reserviert' : 'Ohne Wallet-Reservierung'}
+              </p>
+            )}
           </div>
         </div>
 

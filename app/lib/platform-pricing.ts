@@ -15,6 +15,10 @@
 
 export const STANDARD_BRAND_FEE_RATE = 0.15;
 export const STANDARD_BRAND_FEE_BPS = 1500;
+export const CAMPAIGN_FLAT_FEE_EUR = 149;
+export const CAMPAIGN_FLAT_FEE_CENTS = 14_900;
+export const CAMPAIGN_FLAT_FEE_THRESHOLD_EUR = 1000;
+export const CAMPAIGN_FLAT_FEE_THRESHOLD_CENTS = 100_000;
 export const CREATOR_FEE_RATE = 0;
 export const CREATOR_FEE_BPS = 0;
 
@@ -45,11 +49,21 @@ export interface ActivePromoState {
   serverNowIso: string;
 }
 
+export interface CampaignFeeAndPoolSplit {
+  budgetCents: number;
+  flatFeeCents: number;
+  feeCents: number;
+  creatorPoolCents: number;
+  flatFeeApplied: boolean;
+}
+
 export interface CampaignBudgetBreakdown {
   budgetCents: number;
   ratePer1000Cents: number;
   feeRate: number;
   feeRateBps: number;
+  flatFeeCents: number;
+  flatFeeApplied: boolean;
   feeCents: number;
   creatorPoolCents: number;
   standardFeeCents: number;
@@ -93,6 +107,8 @@ export interface FixedVideoBudgetBreakdown {
   videoPriceCents: number;
   feeRate: number;
   feeRateBps: number;
+  flatFeeCents: number;
+  flatFeeApplied: boolean;
   creatorPoolCents: number;
   maxFeeCents: number;
   affordableVideos: number;
@@ -104,6 +120,48 @@ export interface FixedVideoBudgetBreakdown {
   allocatedTotalCents: number;
   unallocatedRestCents: number;
   promoActive: boolean;
+}
+
+/**
+ * Einheitliche Gebuehren- und Creator-Pool-Aufteilung fuer alle Kampagnenmodelle:
+ * - Standard (feeRateBps > 0): 149 EUR netto Netzwerk-Fee (Flat-Fee) bis 1.000 EUR Volumen,
+ *   darueber regulaer 15 % (fee = max(flatFeeCents, round(budget * feeBps / 10000))).
+ * - Sonderfall 0 % Gebuehr (z. B. interne Review-Kampagne): fee = 0, flatFee = 0.
+ * - Bei Budgets unterhalb der Flat-Fee deckt die Gebuehr maximal das Gesamtbudget (creatorPool = 0).
+ */
+export function calculateCampaignFeeAndPoolCents(
+  budgetCents: number,
+  feeRateBps: number = STANDARD_BRAND_FEE_BPS,
+  flatFeeCents?: number,
+): CampaignFeeAndPoolSplit {
+  const safeBudget = Number.isFinite(budgetCents) && budgetCents > 0 ? Math.round(budgetCents) : 0;
+  const safeBps = Number.isFinite(feeRateBps)
+    ? Math.max(0, Math.min(5000, Math.round(feeRateBps)))
+    : STANDARD_BRAND_FEE_BPS;
+  if (safeBudget === 0 || safeBps === 0) {
+    return {
+      budgetCents: safeBudget,
+      flatFeeCents: 0,
+      feeCents: 0,
+      creatorPoolCents: safeBudget,
+      flatFeeApplied: false,
+    };
+  }
+  const requestedFlat =
+    flatFeeCents !== undefined
+      ? Math.max(0, Math.round(flatFeeCents))
+      : CAMPAIGN_FLAT_FEE_CENTS;
+  const effectiveFlat = Math.min(safeBudget, requestedFlat);
+  const percentageFee = Math.round((safeBudget * safeBps) / 10_000);
+  const feeCents = Math.min(safeBudget, Math.max(effectiveFlat, percentageFee));
+  const creatorPoolCents = Math.max(0, safeBudget - feeCents);
+  return {
+    budgetCents: safeBudget,
+    flatFeeCents: effectiveFlat,
+    feeCents,
+    creatorPoolCents,
+    flatFeeApplied: effectiveFlat > 0 && effectiveFlat >= percentageFee,
+  };
 }
 
 /**
@@ -140,24 +198,29 @@ export function calculateIncludedFeeForCreatorPayoutCents(
 
 /**
  * Minimal notwendige Budget-Obergrenze in Cent, damit der Creator-Pool
- * (budget - round(budget * feeBps / 10000)) mindestens creatorPayoutCents deckt.
+ * (budget - max(flatFeeCents, round(budget * feeBps / 10000))) mindestens creatorPayoutCents deckt.
+ * Beispiel (15 % + 149 EUR Flat): 200 EUR Creator -> 349 EUR; 850 EUR Creator -> 1.000 EUR; 1.500 EUR Creator -> 1.765 EUR.
  */
 export function calculateMinimumBudgetForCreatorPayoutCents(
   creatorPayoutCents: number,
   feeRateBps: number = STANDARD_BRAND_FEE_BPS,
+  flatFeeCents?: number,
 ): number {
   const safeCreator = Number.isFinite(creatorPayoutCents) && creatorPayoutCents > 0 ? Math.round(creatorPayoutCents) : 0;
   const safeBps = Number.isFinite(feeRateBps) ? Math.max(0, Math.min(5000, Math.round(feeRateBps))) : STANDARD_BRAND_FEE_BPS;
-  if (safeCreator === 0 || safeBps === 0) return safeCreator;
+  if (safeBps === 0) return safeCreator;
+  const effectiveFlat =
+    flatFeeCents !== undefined ? Math.max(0, Math.round(flatFeeCents)) : CAMPAIGN_FLAT_FEE_CENTS;
+  if (safeCreator === 0) return effectiveFlat;
 
-  let candidate = Math.ceil((safeCreator * 10_000) / (10_000 - safeBps));
-  while (candidate > 0 && candidate - 1 - Math.round(((candidate - 1) * safeBps) / 10_000) >= safeCreator) {
-    candidate -= 1;
+  let pctCandidate = Math.ceil((safeCreator * 10_000) / (10_000 - safeBps));
+  while (pctCandidate > 0 && pctCandidate - 1 - Math.round(((pctCandidate - 1) * safeBps) / 10_000) >= safeCreator) {
+    pctCandidate -= 1;
   }
-  while (candidate - Math.round((candidate * safeBps) / 10_000) < safeCreator) {
-    candidate += 1;
+  while (pctCandidate - Math.round((pctCandidate * safeBps) / 10_000) < safeCreator) {
+    pctCandidate += 1;
   }
-  return candidate;
+  return Math.max(safeCreator + effectiveFlat, pctCandidate);
 }
 
 export function calculateCampaignBudgetBreakdown(
@@ -171,12 +234,14 @@ export function calculateCampaignBudgetBreakdown(
 
   const budgetCents = Math.round(safeBudgetEur * 100);
   const ratePer1000Cents = Math.round(safeRateEur * 100);
+  const effectiveFlat = promo.active ? 0 : CAMPAIGN_FLAT_FEE_CENTS;
 
-  const feeCents = Math.round(budgetCents * promo.rate);
-  const creatorPoolCents = budgetCents - feeCents;
-
-  const standardFeeCents = Math.round(budgetCents * STANDARD_BRAND_FEE_RATE);
-  const standardCreatorPoolCents = budgetCents - standardFeeCents;
+  const currentSplit = calculateCampaignFeeAndPoolCents(budgetCents, promo.rateBps, effectiveFlat);
+  const standardSplit = calculateCampaignFeeAndPoolCents(budgetCents, STANDARD_BRAND_FEE_BPS, CAMPAIGN_FLAT_FEE_CENTS);
+  const feeCents = currentSplit.feeCents;
+  const creatorPoolCents = currentSplit.creatorPoolCents;
+  const standardFeeCents = standardSplit.feeCents;
+  const standardCreatorPoolCents = standardSplit.creatorPoolCents;
   const promoBonusForCreatorsCents = promo.active ? Math.max(0, creatorPoolCents - standardCreatorPoolCents) : 0;
 
   const estimatedViews =
@@ -189,6 +254,8 @@ export function calculateCampaignBudgetBreakdown(
     ratePer1000Cents,
     feeRate: promo.rate,
     feeRateBps: promo.rateBps,
+    flatFeeCents: currentSplit.flatFeeCents,
+    flatFeeApplied: currentSplit.flatFeeApplied,
     feeCents,
     creatorPoolCents,
     standardFeeCents,
@@ -212,14 +279,23 @@ export function calculateFixedVideoBudgetBreakdown(
 
   const budgetCents = Math.round(safeBudgetEur * 100);
   const videoPriceCents = Math.round(safeVideoPriceEur * 100);
-  const maxFeeCents = Math.round(budgetCents * promo.rate);
-  const creatorPoolCents = budgetCents - maxFeeCents;
+  const effectiveFlat = promo.active ? 0 : CAMPAIGN_FLAT_FEE_CENTS;
+  const split = calculateCampaignFeeAndPoolCents(budgetCents, promo.rateBps, effectiveFlat);
+  const maxFeeCents = split.feeCents;
+  const creatorPoolCents = split.creatorPoolCents;
 
   const affordableVideos = videoPriceCents > 0 ? Math.floor(creatorPoolCents / videoPriceCents) : 0;
-  const minBudgetForOneVideoCents = calculateMinimumBudgetForCreatorPayoutCents(videoPriceCents, promo.rateBps);
+  const minBudgetForOneVideoCents = calculateMinimumBudgetForCreatorPayoutCents(
+    videoPriceCents,
+    promo.rateBps,
+    effectiveFlat,
+  );
   const allocatedCreatorCents = affordableVideos * videoPriceCents;
-  const allocatedBreakdown = calculateIncludedFeeForCreatorPayoutCents(allocatedCreatorCents, promo.rateBps);
-  const allocatedFeeCents = Math.min(allocatedBreakdown.feeCents, Math.max(0, budgetCents - allocatedCreatorCents));
+  const allocatedPctFee = calculateIncludedFeeForCreatorPayoutCents(allocatedCreatorCents, promo.rateBps).feeCents;
+  const allocatedFeeCents = Math.min(
+    Math.max(split.flatFeeCents, allocatedPctFee),
+    Math.max(0, budgetCents - allocatedCreatorCents),
+  );
   const allocatedTotalCents = allocatedCreatorCents + allocatedFeeCents;
   const unallocatedRestCents = Math.max(0, budgetCents - allocatedTotalCents);
 
@@ -228,6 +304,8 @@ export function calculateFixedVideoBudgetBreakdown(
     videoPriceCents,
     feeRate: promo.rate,
     feeRateBps: promo.rateBps,
+    flatFeeCents: split.flatFeeCents,
+    flatFeeApplied: split.flatFeeApplied,
     creatorPoolCents,
     maxFeeCents,
     affordableVideos,
