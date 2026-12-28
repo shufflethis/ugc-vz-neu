@@ -41,10 +41,13 @@ import {
   normalizeBrandVatId,
   saveBrandBillingProfile,
   settleTopupIdempotently,
+  splitBudgetCapCents,
   type BrandBillingProfile,
 } from '../app/lib/payments-ledger';
-import { splitBudgetCapCents } from '../app/lib/payments-ledger';
-import { STANDARD_BRAND_FEE_BPS } from '../app/lib/platform-pricing';
+import {
+  calculateMinimumBudgetForCreatorPayoutCents,
+  STANDARD_BRAND_FEE_BPS,
+} from '../app/lib/platform-pricing';
 
 function getArg(name: string): string {
   const prefix = `--${name}=`;
@@ -62,14 +65,90 @@ async function main() {
   }
 
   const apply = hasFlag('apply');
+  const listBrands = hasFlag('list-brands');
+  const renameBrandEmail = getArg('rename-brand-email').toLowerCase();
   const cancelInvoice = getArg('cancel-invoice');
   const fixInvoice = getArg('fix-invoice');
   const brandEmail = getArg('brand-email').toLowerCase();
   const netEurRaw = getArg('net-eur');
+  const creatorPoolEurRaw = getArg('creator-pool-eur');
   const ref = getArg('ref');
   const feeBpsRaw = getArg('fee-bps');
 
   const sql = getDatabase();
+
+  // Modus 0: Alle Brand-Konten inkl. Guthaben & offenen Zahlungen anzeigen
+  if (listBrands) {
+    const rows = (await sql.query(`
+      SELECT
+        b.email,
+        b.company_name,
+        b.contact_name,
+        COALESCE(w.available_cents, 0)::bigint AS available_cents,
+        COALESCE(w.reserved_cents, 0)::bigint AS reserved_cents,
+        COALESCE(
+          (
+            SELECT array_agg(t.invoice_number || ' (' || (t.amount_cents / 100)::text || ' EUR)' ORDER BY t.created_at DESC)
+            FROM wallet_topups t
+            WHERE t.brand_id = b.id AND t.status = 'pending'
+          ),
+          ARRAY[]::text[]
+        ) AS pending_topups
+      FROM brand_accounts b
+      LEFT JOIN brand_wallets w ON w.brand_id = b.id
+      ORDER BY b.created_at DESC
+      LIMIT 40
+    `)) as unknown as Array<Record<string, unknown>>;
+
+    console.log(
+      JSON.stringify(
+        rows.map((r) => ({
+          email: r.email,
+          companyName: r.company_name || '',
+          contactName: r.contact_name || '',
+          availableEur: Number(r.available_cents || 0) / 100,
+          reservedEur: Number(r.reserved_cents || 0) / 100,
+          pendingTopups: r.pending_topups || [],
+        })),
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  // Modus 0b: Firmennamen eines Brand-Kontos aendern (z. B. QA Test Brand GmbH umbenennen)
+  if (renameBrandEmail) {
+    const nextCompany = getArg('company');
+    if (!nextCompany) {
+      throw new Error('Bitte --company="Neuer Firmenname" angeben.');
+    }
+    const [brand] = (await sql.query(
+      `SELECT id, email, company_name FROM brand_accounts WHERE lower(email) = $1 LIMIT 1`,
+      [renameBrandEmail],
+    )) as unknown as Array<{ id: string; email: string; company_name: string | null }>;
+    if (!brand) {
+      throw new Error(`Kein Brand-Konto mit E-Mail ${renameBrandEmail} gefunden.`);
+    }
+    const preview = {
+      mode: apply ? 'APPLY' : 'DRY_RUN',
+      action: 'rename_brand_company',
+      email: brand.email,
+      beforeCompany: brand.company_name || '',
+      afterCompany: nextCompany,
+    };
+    if (!apply) {
+      console.log(JSON.stringify(preview, null, 2));
+      console.log('Hinweis: Fuege --apply hinzu, um den Firmennamen zu aendern.');
+      return;
+    }
+    await sql.query(
+      `UPDATE brand_accounts SET company_name = $2, updated_at = now() WHERE id = $1`,
+      [brand.id, nextCompany],
+    );
+    console.log(JSON.stringify({ ...preview, applied: true }, null, 2));
+    return;
+  }
 
   // Modus 1: Offene (pending) Aufladung abbrechen
   if (cancelInvoice) {
@@ -185,18 +264,29 @@ async function main() {
   }
 
   // Modus 3: Netto-Guthaben nach klassischer Rechnung idempotent einbuchen
-  if (!brandEmail || !netEurRaw || !ref) {
+  if (!brandEmail || (!netEurRaw && !creatorPoolEurRaw) || !ref) {
     throw new Error(
-      'Fehlende Parameter. Nutze entweder --cancel-invoice=RE-... oder --fix-invoice=RE-... oder --brand-email=... --net-eur=1765 --ref=invoice_nebelkind_2026_01 [--company=... --street=... --zip=... --city=... --country=DE] [--apply]',
+      'Fehlende Parameter. Nutze --list-brands, --cancel-invoice=RE-..., --fix-invoice=RE-..., --rename-brand-email=... oder --brand-email=... (--net-eur=1765 | --creator-pool-eur=1500) --ref=invoice_nebelkind_2026_01 [--company=... --street=... --zip=... --city=... --country=DE] [--apply]',
     );
   }
 
-  const netEur = Number(netEurRaw);
+  const feeBps = feeBpsRaw ? Number(feeBpsRaw) : STANDARD_BRAND_FEE_BPS;
+  let netEur: number;
+  if (creatorPoolEurRaw) {
+    const desiredPoolEur = Number(creatorPoolEurRaw);
+    if (!Number.isFinite(desiredPoolEur) || desiredPoolEur < 85 || desiredPoolEur > 42_500) {
+      throw new Error('--creator-pool-eur muss zwischen 85 und 42500 liegen.');
+    }
+    const minBudgetCents = calculateMinimumBudgetForCreatorPayoutCents(Math.round(desiredPoolEur * 100), feeBps);
+    netEur = Math.ceil(minBudgetCents / 100);
+  } else {
+    netEur = Number(netEurRaw);
+  }
+
   if (!Number.isFinite(netEur) || netEur < 100 || netEur > 50_000) {
     throw new Error('--net-eur muss zwischen 100 und 50000 liegen.');
   }
   const amountCents = Math.round(netEur * 100);
-  const feeBps = feeBpsRaw ? Number(feeBpsRaw) : STANDARD_BRAND_FEE_BPS;
 
   const [brand] = (await sql.query(
     `SELECT id, email, company_name, contact_name

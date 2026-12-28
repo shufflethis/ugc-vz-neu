@@ -44,6 +44,7 @@
     "db:audit": "node scripts/audit-neon.mjs",
     "db:delete-creator": "node scripts/delete-creator.mjs",
     "wallet:credit": "node --import tsx scripts/credit-brand-wallet.ts",
+    "wallet:agentur": "bash scripts/agentur-wallet.sh",
     "tiktok:setup-review-campaign": "node --import tsx scripts/setup-tiktok-review-campaign.mjs",
     "content:audit": "node scripts/audit-content.mjs",
     "content:export-wordpress": "node scripts/export-wordpress-content.mjs",
