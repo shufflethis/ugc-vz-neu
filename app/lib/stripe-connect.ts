@@ -271,6 +271,71 @@ export async function createCreatorOnboardingLink(
   return { accountId, onboardingUrl: link.url };
 }
 
+/**
+ * Synchronisiert den Stripe-Connect-KYC-Status eines Creators live von Stripe,
+ * damit die Rückkehr von Hosted Onboarding sofort wirkt (auch bei verzögertem Connect-Webhook).
+ */
+export async function syncCreatorStripeAccountStatus(
+  sql: SqlClient,
+  creatorId: string,
+  stripeConnectAccountId: string,
+): Promise<'pending' | 'verified' | 'restricted'> {
+  const stripe = getStripeClient();
+  const account = await stripe.accounts.retrieve(stripeConnectAccountId);
+  const verified = Boolean(account.payouts_enabled && account.details_submitted);
+  const status: 'pending' | 'verified' | 'restricted' = verified
+    ? 'verified'
+    : account.requirements?.disabled_reason
+      ? 'restricted'
+      : 'pending';
+  await sql.query(
+    `UPDATE creator_balances
+     SET stripe_onboarding_status = $1, updated_at = now()
+     WHERE creator_id = $2`,
+    [status, creatorId],
+  );
+  return status;
+}
+
+/**
+ * Löst eine echte Stripe-Rückerstattung (Teil- oder Voll-Refund) für eine frühere Checkout-Session
+ * oder PaymentIntent aus. Unterstützt Idempotency-Key gegen doppelte Erstattungen.
+ */
+export async function executeStripeTopupRefund(input: {
+  refundRequestId: string;
+  providerRef: string;
+  grossRefundCents: number;
+  reasonNote?: string;
+}): Promise<{ refundId: string; paymentIntentId: string }> {
+  const stripe = getStripeClient();
+  let paymentIntentId = input.providerRef;
+  if (paymentIntentId.startsWith('cs_')) {
+    const session = await stripe.checkout.sessions.retrieve(paymentIntentId);
+    paymentIntentId =
+      typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id || '';
+  }
+  if (!paymentIntentId || !paymentIntentId.startsWith('pi_')) {
+    throw new Error(
+      'Für diese Einzahlung liegt kein direkt erstattbarer Stripe-PaymentIntent vor. Bitte per manueller SEPA-Rücküberweisung erstatten.',
+    );
+  }
+  const refund = await stripe.refunds.create(
+    {
+      payment_intent: paymentIntentId,
+      amount: Math.max(1, Math.round(input.grossRefundCents)),
+      reason: 'requested_by_customer',
+      metadata: {
+        ugc_vz_refund_request_id: input.refundRequestId,
+        note: String(input.reasonNote || '').slice(0, 200),
+      },
+    },
+    { idempotencyKey: `ugc-vz-brand-refund-${input.refundRequestId}` },
+  );
+  return { refundId: refund.id, paymentIntentId };
+}
+
 export interface ConnectedPayoutTarget {
   amount: number;
   currency: string;

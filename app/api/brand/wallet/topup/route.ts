@@ -48,7 +48,12 @@ export async function POST(request: NextRequest) {
     amountCents?: number;
     method?: string;
     billing?: Partial<BrandBillingProfile>;
+    returnCampaignPublicId?: string;
   };
+  const returnCampaignPublicId =
+    typeof body.returnCampaignPublicId === 'string' && /^CMP-[A-F0-9]{8}$/i.test(body.returnCampaignPublicId.trim())
+      ? body.returnCampaignPublicId.trim().toUpperCase()
+      : null;
 
   const amountCents =
     typeof body.amountCents === 'number'
@@ -188,14 +193,20 @@ export async function POST(request: NextRequest) {
     }
 
     const origin = request.nextUrl.origin;
+    const successUrl = returnCampaignPublicId
+      ? `${origin}/brand/kampagnen/${encodeURIComponent(returnCampaignPublicId)}?topup=success`
+      : `${origin}/brand?topup=success`;
+    const cancelUrl = returnCampaignPublicId
+      ? `${origin}/brand?topup=cancelled&campaign=${encodeURIComponent(returnCampaignPublicId)}#wallet`
+      : `${origin}/brand?topup=cancelled`;
     const checkout = await createBrandCheckoutTopupSession({
       stripeCustomerId: customer.stripeCustomerId,
       brandId,
       amountCents,
       method,
       billing,
-      successUrl: `${origin}/brand?topup=success`,
-      cancelUrl: `${origin}/brand?topup=cancelled`,
+      successUrl,
+      cancelUrl,
     });
 
     const topup = await createPendingTopup(sql, {

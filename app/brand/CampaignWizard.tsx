@@ -283,7 +283,7 @@ export default function CampaignWizard({
       setCompensationModel('fixed');
       setTkpEur('');
       setBudgetPerVideoEur('200');
-      setTotalBudgetEur('235');
+      setTotalBudgetEur('236');
       setAffiliateEnabled(false);
       setDeliverables('1x 30s UGC-Einzelvideo (9:16) inkl. Rohdatei & 2 Hooks');
       setUsageRights('12 Monate Paid Ads (Meta & TikTok) + Organisch');
@@ -558,14 +558,20 @@ export default function CampaignWizard({
   const tkpNumeric = Number(String(tkpEur).replace(',', '.'));
   const totalBudgetNumeric = Number(totalBudgetEur);
   const perVideoNumeric = Number(budgetPerVideoEur);
+  const creatorPoolEur = totalBudgetNumeric > 0 ? Math.round(totalBudgetNumeric * 0.85 * 100) / 100 : 0;
   const estimatedCapViews =
-    (compensationModel === 'tkp' || compensationModel === 'hybrid') && tkpNumeric > 0 && totalBudgetNumeric > 0
-      ? Math.floor((totalBudgetNumeric / tkpNumeric) * 1000)
+    (compensationModel === 'tkp' || compensationModel === 'hybrid') && tkpNumeric > 0 && creatorPoolEur > 0
+      ? Math.floor((creatorPoolEur / tkpNumeric) * 1000)
       : null;
   const estimatedVideos =
-    compensationModel === 'fixed' && perVideoNumeric > 0 && totalBudgetNumeric > 0
-      ? Math.max(1, Math.floor((totalBudgetNumeric * 0.85) / perVideoNumeric))
+    (compensationModel === 'fixed' || compensationModel === 'hybrid') && perVideoNumeric > 0 && totalBudgetNumeric > 0
+      ? Math.floor((totalBudgetNumeric * 0.85 + 1e-6) / perVideoNumeric)
       : null;
+  const minBudgetForOneVideoEur =
+    (compensationModel === 'fixed' || compensationModel === 'hybrid') && perVideoNumeric > 0
+      ? Math.ceil(perVideoNumeric / 0.85)
+      : null;
+  const isPaidBudgetRequired = ['tkp', 'fixed', 'hybrid', 'retainer'].includes(compensationModel);
 
   const checklistLines = useMemo(
     () => checklistText.split('\n').map((l) => l.trim()).filter(Boolean),
@@ -620,8 +626,20 @@ export default function CampaignWizard({
       setCreateError('Bitte gib einen kurzen Kampagnentitel an.');
       return;
     }
-    if (step === 2 && compensationModel === 'tkp' && (!totalBudgetNumeric || totalBudgetNumeric <= 0)) {
-      setCreateError('Für jede View-Kampagne ist eine feste Budget-Obergrenze in Euro Pflicht.');
+    if (step === 2 && isPaidBudgetRequired && (!totalBudgetNumeric || totalBudgetNumeric <= 0)) {
+      setCreateError('Für bezahlte Kampagnen ist eine feste Budget-Obergrenze in Euro Pflicht.');
+      return;
+    }
+    if (
+      step === 2
+      && (compensationModel === 'fixed' || compensationModel === 'hybrid')
+      && perVideoNumeric > 0
+      && minBudgetForOneVideoEur !== null
+      && totalBudgetNumeric < minBudgetForOneVideoEur
+    ) {
+      setCreateError(
+        `Dein Budget (${totalBudgetNumeric} €) deckt noch kein 1 Video à ${perVideoNumeric} € (nach 15 % Servicegebühr). Mindestbudget: ${minBudgetForOneVideoEur} €.`,
+      );
       return;
     }
     setStep((s) => Math.min(WIZARD_STEPS.length - 1, s + 1));
@@ -640,8 +658,20 @@ export default function CampaignWizard({
       setStep(0);
       return;
     }
-    if (compensationModel === 'tkp' && (!totalBudgetNumeric || totalBudgetNumeric <= 0)) {
-      setCreateError('Für jede View-Kampagne ist eine feste Budget-Obergrenze in Euro Pflicht.');
+    if (isPaidBudgetRequired && (!totalBudgetNumeric || totalBudgetNumeric <= 0)) {
+      setCreateError('Für bezahlte Kampagnen ist eine feste Budget-Obergrenze in Euro Pflicht.');
+      setStep(2);
+      return;
+    }
+    if (
+      (compensationModel === 'fixed' || compensationModel === 'hybrid')
+      && perVideoNumeric > 0
+      && minBudgetForOneVideoEur !== null
+      && totalBudgetNumeric < minBudgetForOneVideoEur
+    ) {
+      setCreateError(
+        `Dein Budget (${totalBudgetNumeric} €) deckt noch kein 1 Video à ${perVideoNumeric} € (nach 15 % Servicegebühr). Mindestbudget: ${minBudgetForOneVideoEur} €.`,
+      );
       setStep(2);
       return;
     }
@@ -1141,13 +1171,13 @@ export default function CampaignWizard({
 
               <div>
                 <label htmlFor="wiz-total" className={labelClass}>
-                  {compensationModel === 'tkp' ? 'Budget-Obergrenze (€) *' : 'Budget-Obergrenze (€)'}
+                  {isPaidBudgetRequired ? 'Budget-Obergrenze (€) *' : 'Budget-Obergrenze (€)'}
                 </label>
                 <input
                   id="wiz-total"
                   type="number"
-                  min={compensationModel === 'tkp' ? 1 : 0}
-                  required={compensationModel === 'tkp'}
+                  min={isPaidBudgetRequired ? 1 : 0}
+                  required={isPaidBudgetRequired}
                   value={totalBudgetEur}
                   onChange={(e) => setTotalBudgetEur(e.target.value)}
                   className={fieldClass}
@@ -1246,34 +1276,59 @@ export default function CampaignWizard({
 
             {/* Live Budget-Rechnung */}
             {totalBudgetNumeric > 0 && (
-              <div className="grid gap-3 rounded-card border border-emerald-200 bg-emerald-50/70 p-4 text-xs sm:grid-cols-3">
-                <div>
-                  <span className="text-[#5C6470]">Deine Budget-Obergrenze</span>
-                  <p className="mt-0.5 font-mono text-base font-extrabold text-[#202124]">
-                    {totalBudgetNumeric.toLocaleString('de-DE')} €
-                  </p>
-                  <span className="text-xs text-[#5C6470]">Mehr zahlst du garantiert nie</span>
+              <div
+                className={`space-y-3 rounded-card border p-4 text-xs ${
+                  minBudgetForOneVideoEur !== null && totalBudgetNumeric < minBudgetForOneVideoEur
+                    ? 'border-[#F2072A]/40 bg-[#FFF5F6]'
+                    : 'border-emerald-200 bg-emerald-50/70'
+                }`}
+              >
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <span className="text-[#5C6470]">Deine Budget-Obergrenze</span>
+                    <p className="mt-0.5 font-mono text-base font-extrabold text-[#202124]">
+                      {totalBudgetNumeric.toLocaleString('de-DE')} €
+                    </p>
+                    <span className="text-xs text-[#5C6470]">Mehr zahlst du garantiert nie</span>
+                  </div>
+                  <div>
+                    <span className="text-[#5C6470]">Enthaltene Servicegebühr (15 %)</span>
+                    <p className="mt-0.5 font-mono text-base font-bold text-[#06458F]">
+                      {Math.round(totalBudgetNumeric * 0.15).toLocaleString('de-DE')} €
+                    </p>
+                    <span className="text-xs text-[#5C6470]">Creator zahlen 0 % Gebühr</span>
+                  </div>
+                  <div>
+                    <span className="text-[#5C6470]">
+                      {estimatedCapViews !== null
+                        ? 'Rechnerisches View-Limit'
+                        : estimatedVideos !== null
+                          ? 'Gedeckte Videos im Budget'
+                          : 'Creator-Auszahlungspool'}
+                    </span>
+                    <p
+                      className={`mt-0.5 font-mono text-base font-extrabold ${
+                        estimatedVideos === 0 ? 'text-[#C90522]' : 'text-emerald-800'
+                      }`}
+                    >
+                      {estimatedCapViews !== null
+                        ? `bis ${estimatedCapViews.toLocaleString('de-DE')} Views`
+                        : estimatedVideos !== null
+                          ? `${estimatedVideos} ${estimatedVideos === 1 ? 'Video' : 'Videos'} (${creatorPoolEur.toLocaleString('de-DE')} € Pool)`
+                          : `${creatorPoolEur.toLocaleString('de-DE')} €`}
+                    </p>
+                    <span className="text-xs text-[#5C6470]">
+                      {estimatedVideos === 0 && minBudgetForOneVideoEur
+                        ? `Mindestbudget für 1 Video: ${minBudgetForOneVideoEur} €`
+                        : 'Rechenwert nach 15 % Servicegebühr'}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[#5C6470]">Enthaltene Servicegebühr (15 %)</span>
-                  <p className="mt-0.5 font-mono text-base font-bold text-[#06458F]">
-                    {Math.round(totalBudgetNumeric * 0.15).toLocaleString('de-DE')} €
+                {minBudgetForOneVideoEur !== null && totalBudgetNumeric < minBudgetForOneVideoEur && (
+                  <p className="font-semibold text-[#C90522]">
+                    Dein Creator-Pool ({creatorPoolEur.toLocaleString('de-DE')} €) reicht noch nicht für 1 Video à {perVideoNumeric} €. Bitte erhöhe die Budget-Obergrenze auf mindestens {minBudgetForOneVideoEur} € (oder passe den Videopreis an).
                   </p>
-                  <span className="text-xs text-[#5C6470]">Creator zahlen 0 % Gebühr</span>
-                </div>
-                <div>
-                  <span className="text-[#5C6470]">
-                    {estimatedCapViews ? 'Rechnerisches View-Limit' : estimatedVideos ? 'Geschätzte Videos im Budget' : 'Creator-Auszahlungspool'}
-                  </span>
-                  <p className="mt-0.5 font-mono text-base font-extrabold text-emerald-800">
-                    {estimatedCapViews
-                      ? `bis ${estimatedCapViews.toLocaleString('de-DE')} Views`
-                      : estimatedVideos
-                        ? `ca. ${estimatedVideos} ${estimatedVideos === 1 ? 'Video' : 'Videos'}`
-                        : `${Math.round(totalBudgetNumeric * 0.85).toLocaleString('de-DE')} €`}
-                  </p>
-                  <span className="text-xs text-[#5C6470]">Rechenwert, keine Garantie</span>
-                </div>
+                )}
               </div>
             )}
 

@@ -98,12 +98,20 @@ export default function CreatorPayoutPanel() {
   // Auszahlung
   const [payoutSpeed, setPayoutSpeed] = useState<PayoutSpeed>('standard');
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (opts?: { syncStripe?: boolean }) => {
     try {
-      const res = await fetch('/api/creator/payouts', { cache: 'no-store' });
+      const url = opts?.syncStripe ? '/api/creator/payouts?sync_stripe=1' : '/api/creator/payouts';
+      const res = await fetch(url, { cache: 'no-store' });
       const json = (await res.json()) as PayoutDashboardData;
       if (res.ok && json.success) {
         setData(json);
+        if (opts?.syncStripe) {
+          if (json.balance.stripeOnboardingStatus === 'verified') {
+            setStatusMessage('Bankkonto & Verifizierung über Stripe Connect erfolgreich bestätigt! Du kannst ab sofort auszahlen.');
+          } else {
+            setStatusMessage('Stripe-Status aktualisiert. Falls noch Angaben offen sind, kannst du die Verifizierung unten fortsetzen.');
+          }
+        }
         if (json.taxProfile) {
           setLegalName(json.taxProfile.legalName);
           setCountry(json.taxProfile.country);
@@ -135,7 +143,19 @@ export default function CreatorPayoutPanel() {
   }, []);
 
   useEffect(() => {
-    void loadData();
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const stripeReturn = params?.get('stripe_onboarding');
+    const shouldSync = stripeReturn === 'return' || stripeReturn === 'refresh';
+    if (shouldSync && typeof window !== 'undefined') {
+      params?.delete('stripe_onboarding');
+      const nextSearch = params?.toString();
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`,
+      );
+    }
+    void loadData({ syncStripe: shouldSync });
   }, [loadData]);
 
   const handleCountryChange = (next: TaxCountry) => {

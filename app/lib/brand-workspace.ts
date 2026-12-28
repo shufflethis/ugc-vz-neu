@@ -483,10 +483,16 @@ export function validateCampaignBusinessRules(input: {
   if (!input.platforms.length) {
     return { ok: false, error: 'Bitte wähle mindestens eine Plattform aus.' };
   }
-  if (input.compensationModel === 'tkp' && (!input.totalBudgetEur || input.totalBudgetEur <= 0)) {
+  if (
+    ['tkp', 'fixed', 'hybrid', 'retainer'].includes(input.compensationModel)
+    && (!input.totalBudgetEur || input.totalBudgetEur <= 0)
+  ) {
     return {
       ok: false,
-      error: 'Für jede View-Kampagne ist eine feste Budget-Obergrenze in Euro Pflicht.',
+      error:
+        input.compensationModel === 'tkp'
+          ? 'Für jede View-Kampagne ist eine feste Budget-Obergrenze in Euro Pflicht.'
+          : 'Für bezahlte Kampagnen (Festpreis, Hybrid, Retainer) ist eine feste Budget-Obergrenze in Euro Pflicht.',
     };
   }
   return { ok: true };

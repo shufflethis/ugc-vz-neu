@@ -7,6 +7,11 @@ import {
   type CampaignVisibility,
   type CompensationModel,
 } from '@/app/lib/brand-workspace';
+import {
+  validateCreatorTaxProfileForPayout,
+  type CreatorTaxProfile,
+  type TaxCountry,
+} from '@/app/lib/payments-ledger';
 
 type DatabaseClient = ReturnType<typeof getDatabase>;
 
@@ -212,6 +217,49 @@ export interface AdminCampaignOverviewItem {
   } | null;
 }
 
+export interface AdminRefundRequestItem {
+  id: string;
+  brandId: string;
+  brandCompanyName: string;
+  brandEmail: string;
+  amountCents: number;
+  vatRateType: string;
+  vatCents: number;
+  grossRefundCents: number;
+  refundMethod: string;
+  iban: string;
+  accountHolder: string;
+  reason: string;
+  status: 'requested' | 'refunded' | 'rejected';
+  providerRefundRef: string;
+  stornoInvoiceNumber: string;
+  sourceTopupId: string | null;
+  sourceInvoiceNumber: string;
+  sourceMethod: string;
+  canStripeRefund: boolean;
+  adminNote: string;
+  processedByEmail: string;
+  createdAt: string;
+  processedAt: string | null;
+}
+
+export interface AdminCreatorBalanceItem {
+  creatorId: string;
+  publicId: string;
+  displayName: string;
+  email: string;
+  availableCents: number;
+  pendingCents: number;
+  paidOutCents: number;
+  stripeOnboardingStatus: string;
+  taxValid: boolean;
+  missingTaxFields: string[];
+  taxCountry: string;
+  smallBusiness: boolean;
+  legalName: string;
+  latestCreditNoteNumber: string;
+}
+
 export interface AdminBrandsOverviewPayload {
   summary: {
     brandCount: number;
@@ -222,10 +270,15 @@ export interface AdminBrandsOverviewPayload {
     totalReservedWalletCents: number;
     pendingTopupCount: number;
     pendingTopupTotalCents: number;
+    openRefundCount: number;
+    openRefundGrossCents: number;
+    creatorAvailableTotalCents: number;
     totalViews: number;
   };
   brands: AdminBrandOverviewItem[];
   campaigns: AdminCampaignOverviewItem[];
+  refundRequests: AdminRefundRequestItem[];
+  creatorBalances: AdminCreatorBalanceItem[];
 }
 
 export async function loadAllBrandsAdminOverview(
@@ -467,11 +520,164 @@ export async function loadAllBrandsAdminOverview(
     };
   });
 
+  // 4. Erstattungsanfragen (Marken-Wallets, Mig 038)
+  let refundRequests: AdminRefundRequestItem[] = [];
+  try {
+    const refundRows = (await sql.query(
+      `SELECT r.id, r.brand_id, r.amount_cents, r.vat_rate_type, r.vat_cents, r.gross_refund_cents,
+              r.refund_method, r.iban, r.account_holder, r.reason, r.status, r.provider_refund_ref,
+              r.storno_invoice_number, r.source_topup_id, r.admin_note, r.processed_by_email,
+              r.created_at, r.processed_at,
+              COALESCE(b.company_name, b.contact_name, '') AS brand_company_name,
+              COALESCE(b.email, '') AS brand_email,
+              COALESCE(t.invoice_number, '') AS source_invoice_number,
+              COALESCE(t.method, '') AS source_method,
+              COALESCE(t.provider_ref, '') AS source_provider_ref
+       FROM brand_refund_requests r
+       JOIN brand_accounts b ON b.id = r.brand_id
+       LEFT JOIN wallet_topups t ON t.id = r.source_topup_id
+       ORDER BY (CASE WHEN r.status = 'requested' THEN 0 ELSE 1 END), r.created_at DESC
+       LIMIT 60`,
+    )) as unknown as Array<Record<string, unknown>>;
+
+    refundRequests = refundRows.map((row) => {
+      const sourceRef = String(row.source_provider_ref || '').trim();
+      return {
+        id: String(row.id),
+        brandId: String(row.brand_id),
+        brandCompanyName: String(row.brand_company_name || ''),
+        brandEmail: String(row.brand_email || ''),
+        amountCents: Number(row.amount_cents || 0),
+        vatRateType: String(row.vat_rate_type || 'de_19'),
+        vatCents: Number(row.vat_cents || 0),
+        grossRefundCents: Number(row.gross_refund_cents || 0),
+        refundMethod: String(row.refund_method || 'stripe_or_sepa'),
+        iban: String(row.iban || ''),
+        accountHolder: String(row.account_holder || ''),
+        reason: String(row.reason || ''),
+        status: String(row.status) as 'requested' | 'refunded' | 'rejected',
+        providerRefundRef: String(row.provider_refund_ref || ''),
+        stornoInvoiceNumber: String(row.storno_invoice_number || ''),
+        sourceTopupId: row.source_topup_id ? String(row.source_topup_id) : null,
+        sourceInvoiceNumber: String(row.source_invoice_number || ''),
+        sourceMethod: String(row.source_method || ''),
+        canStripeRefund: /^(cs_|pi_|ch_)/.test(sourceRef),
+        adminNote: String(row.admin_note || ''),
+        processedByEmail: String(row.processed_by_email || ''),
+        createdAt: new Date(String(row.created_at)).toISOString(),
+        processedAt: row.processed_at ? new Date(String(row.processed_at)).toISOString() : null,
+      };
+    });
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42P01') throw err;
+  }
+
+  // 5. Creator-Guthaben & DAC7-/UStG-Auszahlungsbereitschaft (fuer manuellen SEPA-Fallback)
+  let creatorBalances: AdminCreatorBalanceItem[] = [];
+  const buildCreatorBalancesQuery = (includeEuSme: boolean) => `SELECT
+         cb.creator_id,
+         cb.available_cents,
+         cb.pending_cents,
+         cb.paid_out_cents,
+         cb.stripe_onboarding_status,
+         COALESCE(cp.public_id, '') AS public_id,
+         COALESCE(cp.display_name, '') AS display_name,
+         COALESCE(cpc.email, '') AS email,
+         tp.creator_id AS tax_profile_id,
+         tp.legal_name,
+         tp.country,
+         tp.small_business,
+         ${includeEuSme ? 'tp.eu_sme_exemption, tp.eu_sme_id,' : ''}
+         tp.tax_number,
+         tp.vat_id,
+         tp.tax_id,
+         to_char(tp.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+         tp.street,
+         tp.postal_code,
+         tp.city,
+         tp.self_billing_agreed_at,
+         COALESCE(cn.latest_number, '') AS latest_credit_note_number
+       FROM creator_balances cb
+       JOIN creator_profiles cp ON cp.id = cb.creator_id
+       LEFT JOIN creator_private_contacts cpc ON cpc.creator_id = cb.creator_id
+       LEFT JOIN creator_tax_profiles tp ON tp.creator_id = cb.creator_id
+       LEFT JOIN (
+         SELECT DISTINCT ON (creator_id) creator_id, number AS latest_number
+         FROM credit_notes
+         ORDER BY creator_id, issued_at DESC
+       ) cn ON cn.creator_id = cb.creator_id
+       WHERE cb.available_cents > 0 OR cb.pending_cents > 0 OR cb.paid_out_cents > 0
+       ORDER BY cb.available_cents DESC, cb.pending_cents DESC, cb.paid_out_cents DESC
+       LIMIT 100`;
+
+  try {
+    let balanceRows: Array<Record<string, unknown>> = [];
+    try {
+      balanceRows = (await sql.query(buildCreatorBalancesQuery(true))) as unknown as Array<Record<string, unknown>>;
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === '42703') {
+        balanceRows = (await sql.query(buildCreatorBalancesQuery(false))) as unknown as Array<Record<string, unknown>>;
+      } else {
+        throw err;
+      }
+    }
+
+    creatorBalances = balanceRows.map((row) => {
+      const hasTaxRow = Boolean(row.tax_profile_id);
+      const country = (String(row.country || 'DE') as TaxCountry);
+      const taxProfile: CreatorTaxProfile | null = hasTaxRow
+        ? {
+            creatorId: String(row.creator_id),
+            legalName: String(row.legal_name || ''),
+            country,
+            smallBusiness: Boolean(row.small_business),
+            euSmeExemption: country === 'AT' && Boolean(row.eu_sme_exemption),
+            euSmeId: country === 'AT' ? String(row.eu_sme_id || '') : '',
+            taxNumber: String(row.tax_number || ''),
+            vatId: String(row.vat_id || ''),
+            taxId: String(row.tax_id || ''),
+            dateOfBirth: row.date_of_birth ? String(row.date_of_birth) : null,
+            street: String(row.street || ''),
+            postalCode: String(row.postal_code || ''),
+            city: String(row.city || ''),
+            selfBillingAgreedAt: row.self_billing_agreed_at
+              ? new Date(String(row.self_billing_agreed_at)).toISOString()
+              : null,
+          }
+        : null;
+      const taxCheck = validateCreatorTaxProfileForPayout(taxProfile);
+      return {
+        creatorId: String(row.creator_id),
+        publicId: String(row.public_id || ''),
+        displayName: String(row.display_name || ''),
+        email: String(row.email || ''),
+        availableCents: Number(row.available_cents || 0),
+        pendingCents: Number(row.pending_cents || 0),
+        paidOutCents: Number(row.paid_out_cents || 0),
+        stripeOnboardingStatus: String(row.stripe_onboarding_status || 'not_started'),
+        taxValid: taxCheck.valid,
+        missingTaxFields: taxCheck.missingFields,
+        taxCountry: hasTaxRow ? country : '',
+        smallBusiness: Boolean(row.small_business),
+        legalName: String(row.legal_name || ''),
+        latestCreditNoteNumber: String(row.latest_credit_note_number || ''),
+      };
+    });
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code !== '42P01' && code !== '42703') throw err;
+  }
+
   const totalAvailableWalletCents = brands.reduce((sum, b) => sum + b.availableCents, 0);
   const totalReservedWalletCents = brands.reduce((sum, b) => sum + b.reservedCents, 0);
   const activeCampaignCount = campaigns.filter((c) => c.status === 'active').length;
   const draftCampaignCount = campaigns.filter((c) => c.status === 'draft').length;
   const totalViews = campaigns.reduce((sum, c) => sum + c.metrics.totalViews, 0);
+  const openRefunds = refundRequests.filter((r) => r.status === 'requested');
+  const openRefundCount = openRefunds.length;
+  const openRefundGrossCents = openRefunds.reduce((sum, r) => sum + r.grossRefundCents, 0);
+  const creatorAvailableTotalCents = creatorBalances.reduce((sum, c) => sum + c.availableCents, 0);
 
   return {
     summary: {
@@ -483,9 +689,14 @@ export async function loadAllBrandsAdminOverview(
       totalReservedWalletCents,
       pendingTopupCount,
       pendingTopupTotalCents,
+      openRefundCount,
+      openRefundGrossCents,
+      creatorAvailableTotalCents,
       totalViews,
     },
     brands,
     campaigns,
+    refundRequests,
+    creatorBalances,
   };
 }

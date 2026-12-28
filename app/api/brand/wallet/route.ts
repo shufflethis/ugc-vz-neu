@@ -1,16 +1,15 @@
-import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { BRAND_SESSION_COOKIE, verifyBrandSession } from '@/app/lib/brand-session';
 import { getBrandAccount } from '@/app/lib/brand-workspace';
-import { ensureBrandWallet } from '@/app/lib/payments-ledger';
+import { ensureBrandWallet, listBrandRefundRequests } from '@/app/lib/payments-ledger';
 import { isStripeConfigured, isVirtualIbanEnabled } from '@/app/lib/stripe-connect';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  const brandId = verifyBrandSession(cookies().get(BRAND_SESSION_COOKIE)?.value);
+export async function GET(request: NextRequest) {
+  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
   if (!brandId) {
     return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   }
@@ -66,7 +65,8 @@ export async function GET() {
 
     let topups: Record<string, unknown>[];
     let reservations: Record<string, unknown>[];
-    [topups, reservations] = await Promise.all([
+    let refundRequests: Awaited<ReturnType<typeof listBrandRefundRequests>>;
+    [topups, reservations, refundRequests] = await Promise.all([
       (async () => {
         try {
           return await sql.query(
@@ -103,6 +103,7 @@ export async function GET() {
          LIMIT 25`,
         [brandId],
       ),
+      listBrandRefundRequests(sql, brandId),
     ]);
 
     return NextResponse.json({
@@ -140,6 +141,7 @@ export async function GET() {
         releasedFeeCents: Number(r.released_fee_cents),
         status: String(r.status),
       })),
+      refundRequests,
     });
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;
@@ -163,6 +165,7 @@ export async function GET() {
         },
         topups: [],
         reservations: [],
+        refundRequests: [],
       });
     }
     return NextResponse.json({ success: false, error: 'Wallet konnte nicht geladen werden.' }, { status: 500 });

@@ -32,12 +32,20 @@ interface BankInfo {
 export default function TopupForm({
   wallet,
   onHighRiskBlocked,
+  initialAmountEur,
+  returnCampaignPublicId,
 }: {
   wallet: BrandWallet;
   onHighRiskBlocked: (message: string) => void;
+  initialAmountEur?: number | null;
+  returnCampaignPublicId?: string | null;
 }) {
   const saved = wallet.data?.wallet;
-  const [amountEur, setAmountEur] = useState(1000);
+  const clampedInitial =
+    initialAmountEur && Number.isFinite(initialAmountEur)
+      ? Math.max(MIN_EUR, Math.min(MAX_EUR, Math.round(initialAmountEur)))
+      : 1000;
+  const [amountEur, setAmountEur] = useState(clampedInitial);
   // Spec 8.9: SEPA-Lastschrift & Ueberweisung zuerst (0 % Aufschlag), Karte danach (+3 % Kartengebuehr)
   const [method, setMethod] = useState<PayInMethod>('sepa_debit');
   const [company, setCompany] = useState(saved?.billingCompany || '');
@@ -77,7 +85,12 @@ export default function TopupForm({
       const res = await fetch('/api/brand/wallet/topup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amountCents, method, billing: { company, country, vatId, street, postalCode, city } }),
+        body: JSON.stringify({
+          amountCents,
+          method,
+          billing: { company, country, vatId, street, postalCode, city },
+          ...(returnCampaignPublicId ? { returnCampaignPublicId } : {}),
+        }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {

@@ -3,7 +3,10 @@ import { cookies } from 'next/headers';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { CREATOR_SESSION_COOKIE, verifySession } from '@/app/lib/creator-session';
 import { getCreatorTaxProfile } from '@/app/lib/payments-ledger';
-import { generateCreditNotePdfWithZugferd } from '@/app/lib/credit-note-generator';
+import {
+  generateCreditNotePdfWithZugferd,
+  resolveCreatorCreditNoteDescription,
+} from '@/app/lib/credit-note-generator';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,10 +37,12 @@ export async function GET(
     }
     const taxProfile = await getCreatorTaxProfile(sql, creatorId);
     const creatorCountry = taxProfile?.country || 'DE';
+    const description = await resolveCreatorCreditNoteDescription(sql, creatorId, String(note.period));
     const generated = await generateCreditNotePdfWithZugferd({
       number: String(note.number),
       issuedAtIso: new Date(String(note.issued_at)).toISOString(),
       period: String(note.period),
+      description,
       creator: {
         legalName: taxProfile?.legalName || 'Creator',
         street: taxProfile?.street || '',

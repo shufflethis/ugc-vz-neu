@@ -215,7 +215,7 @@ export function buildZugferdCreditNoteXml(
     sellerTaxId = input.creator.vatId || input.creator.taxNumber;
     sellerTaxScheme = input.creator.vatId ? 'VA' : 'FC';
   }
-  const desc = input.description || `Creator-Vergütung geprüfte Kampagnen-Views (${input.period})`;
+  const desc = input.description || `Creator-Vergütung UGC-Kampagnen (${input.period})`;
   const euSmeNoteXml =
     tax.euSmeExemption && input.creator.euSmeId
       ? `\n    <ram:IncludedNote>\n      <ram:Content>KU-IdNr. (EU-Kleinunternehmerregelung): ${escapeXml(input.creator.euSmeId)}</ram:Content>\n    </ram:IncludedNote>`
@@ -415,7 +415,7 @@ export async function generateCreditNotePdfWithZugferd(
   page.drawText('Netto', { x: 455, y, size: 9, font: bold, color: ink });
   y -= 24;
 
-  const desc = input.description || `Creator-Vergütung geprüfte Kampagnen-Views (${input.period})`;
+  const desc = input.description || `Creator-Vergütung UGC-Kampagnen (${input.period})`;
   page.drawText(sanitizeWinAnsi(desc), { x: left + 8, y, size: 10, font, color: ink });
   page.drawText(formatEur(tax.netCents), { x: 455, y, size: 10, font, color: ink });
   y -= 18;
@@ -870,6 +870,214 @@ export async function generateCampaignCostSummaryPdf(
 }
 
 /**
+ * Ermittelt eine praezise Leistungsbeschreibung fuer Creator-Gutschriften je nach abgerechnetem Modell
+ * (Festpreis-Video vs. Kampagnen-Views vs. Affiliate vs. Mix).
+ */
+export async function resolveCreatorCreditNoteDescription(
+  sql: SqlClient,
+  creatorId: string,
+  period: string,
+): Promise<string> {
+  try {
+    let hasFixed = false;
+    let hasViews = false;
+    let hasAffiliate = false;
+
+    try {
+      const modeRows = (await sql.query(
+        `SELECT DISTINCT COALESCE(settlement_mode, 'views_tkp') AS mode
+         FROM submission_settlements
+         WHERE creator_id = $1 AND status = 'counted'`,
+        [creatorId],
+      )) as unknown as Array<{ mode?: string }>;
+      for (const r of modeRows) {
+        if (r.mode === 'fixed_video') hasFixed = true;
+        else hasViews = true;
+      }
+    } catch (modeErr: unknown) {
+      const code = (modeErr as { code?: string })?.code;
+      if (code === '42703') {
+        const anyRows = await sql.query(
+          `SELECT 1 FROM submission_settlements WHERE creator_id = $1 AND status = 'counted' LIMIT 1`,
+          [creatorId],
+        );
+        if (anyRows.length > 0) hasViews = true;
+      } else if (code !== '42P01') {
+        throw modeErr;
+      }
+    }
+
+    try {
+      const affRows = await sql.query(
+        `SELECT 1 FROM affiliate_conversions WHERE creator_id = $1 AND status = 'approved' LIMIT 1`,
+        [creatorId],
+      );
+      if (affRows.length > 0) hasAffiliate = true;
+    } catch (affErr: unknown) {
+      const code = (affErr as { code?: string })?.code;
+      if (code !== '42P01' && code !== '42703') throw affErr;
+    }
+
+    if (hasFixed && !hasViews && !hasAffiliate) {
+      return `Creator-Vergütung UGC-Videoproduktion / Festpreis (${period})`;
+    }
+    if (hasViews && !hasFixed && !hasAffiliate) {
+      return `Creator-Vergütung geprüfte Kampagnen-Views (${period})`;
+    }
+    if (hasAffiliate && !hasFixed && !hasViews) {
+      return `Creator-Vergütung Affiliate-Provision (${period})`;
+    }
+    return `Creator-Vergütung UGC-Kampagnen (${period})`;
+  } catch {
+    return `Creator-Vergütung UGC-Kampagnen (${period})`;
+  }
+}
+
+/**
+ * Erzeugt eine rechtssichere Rechnungskorrektur / Stornorechnung (ST-YYYY-NNNNNN) als PDF
+ * bei Rückerstattung ungenutzten Brand-Wallet-Guthabens (mit negativen Netto-, USt.- und Bruttobeträgen).
+ */
+export async function generateBrandStornoInvoicePdf(input: {
+  stornoNumber: string;
+  originalInvoiceNumber?: string;
+  issuedAtIso: string;
+  brandCompany: string;
+  brandEmail: string;
+  brandAddress?: string;
+  brandCountry?: string;
+  brandVatId?: string;
+  netRefundCents: number;
+  vatRateType?: BrandVatRateType;
+  vatCents: number;
+  grossRefundCents: number;
+  refundMethodLabel: string;
+  reason?: string;
+}): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle(`Rechnungskorrektur ${input.stornoNumber}`);
+  pdfDoc.setAuthor(PLATFORM_ISSUER.company);
+
+  const page = pdfDoc.addPage([595.28, 841.89]);
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const brandBlue = rgb(0.024, 0.271, 0.561);
+  const brandRed = rgb(0.949, 0.027, 0.165);
+  const ink = rgb(0.125, 0.129, 0.141);
+  const muted = rgb(0.361, 0.392, 0.439);
+  const line = rgb(0.863, 0.886, 0.918);
+
+  page.drawRectangle({ x: 0, y: 833, width: 490, height: 9, color: brandBlue });
+  page.drawRectangle({ x: 490, y: 833, width: 105.28, height: 9, color: brandRed });
+
+  let y = 795;
+  const left = 50;
+
+  page.drawText('ugc', { x: left, y: y + 18, size: 11, font: bold, color: brandBlue });
+  page.drawText('VZ', { x: left + 20, y: y + 18, size: 11, font: bold, color: brandRed });
+  page.drawText('  Das Creatorverzeichnis · ugc-vz.de', { x: left + 36, y: y + 18, size: 8.5, font, color: muted });
+
+  page.drawText('RECHNUNGSKORREKTUR', { x: left, y: y - 4, size: 19, font: bold, color: brandBlue });
+  page.drawText(`Nr. ${sanitizeWinAnsi(input.stornoNumber)}`, { x: 410, y, size: 12, font: bold, color: ink });
+  y -= 24;
+  page.drawText(`Datum: ${formatDateDe(input.issuedAtIso)}`, { x: 410, y, size: 9, font, color: muted });
+  page.drawText(
+    sanitizeWinAnsi(
+      input.originalInvoiceNumber
+        ? `Bezug auf Rechnung: ${input.originalInvoiceNumber}`
+        : `Erstattungsweg: ${input.refundMethodLabel}`,
+    ),
+    { x: left, y, size: 9.5, font, color: muted },
+  );
+
+  y -= 28;
+  page.drawLine({ start: { x: left, y }, end: { x: 545, y }, thickness: 1, color: line });
+  y -= 22;
+
+  page.drawText('Empfänger:', { x: left, y, size: 9, font: bold, color: muted });
+  page.drawText('Aussteller:', { x: 310, y, size: 9, font: bold, color: muted });
+  y -= 16;
+  page.drawText(sanitizeWinAnsi(input.brandCompany || input.brandEmail), { x: left, y, size: 11, font: bold, color: ink });
+  page.drawText(PLATFORM_ISSUER.company, { x: 310, y, size: 11, font: bold, color: ink });
+  y -= 15;
+  page.drawText(sanitizeWinAnsi(input.brandAddress || input.brandEmail), { x: left, y, size: 9.5, font, color: ink });
+  page.drawText(`${PLATFORM_ISSUER.street}, ${PLATFORM_ISSUER.postalCode} ${PLATFORM_ISSUER.city}`, {
+    x: 310,
+    y,
+    size: 9.5,
+    font,
+    color: ink,
+  });
+  y -= 14;
+  if (input.brandVatId) {
+    page.drawText(sanitizeWinAnsi(`USt-IdNr.: ${input.brandVatId}`), { x: left, y, size: 9, font, color: muted });
+  }
+  page.drawText(`USt-IdNr.: ${PLATFORM_ISSUER.vatId}`, { x: 310, y, size: 9, font, color: muted });
+
+  y -= 36;
+  page.drawRectangle({ x: left, y: y - 6, width: 495, height: 22, color: rgb(0.961, 0.969, 0.98) });
+  page.drawText('Position', { x: left + 8, y, size: 9, font: bold, color: ink });
+  page.drawText('Betrag', { x: 455, y, size: 9, font: bold, color: ink });
+  y -= 24;
+
+  const negEur = (cents: number) => `-${formatEur(Math.abs(cents))}`;
+  page.drawText('Erstattung ungenutztes Kampagnenguthaben UGC VZ (netto)', { x: left + 8, y, size: 10, font, color: ink });
+  page.drawText(negEur(input.netRefundCents), { x: 455, y, size: 10, font, color: ink });
+  y -= 18;
+  page.drawText(sanitizeWinAnsi(`Erstattungsweg: ${input.refundMethodLabel}`), { x: left + 8, y, size: 9, font, color: muted });
+  if (input.reason) {
+    y -= 16;
+    for (const rLine of wrapWinAnsiLines(`Grund: ${input.reason}`, 80)) {
+      page.drawText(rLine, { x: left + 8, y, size: 9, font, color: muted });
+      y -= 14;
+    }
+  }
+
+  y -= 22;
+  page.drawLine({ start: { x: 300, y }, end: { x: 545, y }, thickness: 1, color: line });
+  y -= 18;
+
+  const vatRateType: BrandVatRateType = input.vatRateType || (input.vatCents > 0 ? 'de_19' : 'legacy_0');
+  page.drawText('Netto-Korrektur:', { x: 300, y, size: 10, font, color: ink });
+  page.drawText(negEur(input.netRefundCents), { x: 455, y, size: 10, font, color: ink });
+  y -= 16;
+
+  const vatLabel =
+    vatRateType === 'de_19'
+      ? 'Umsatzsteuer (19 %):'
+      : vatRateType === 'eu_reverse_charge'
+        ? 'Umsatzsteuer (Reverse Charge):'
+        : vatRateType === 'non_eu_export'
+          ? 'Umsatzsteuer (0 %, Drittland):'
+          : 'Umsatzsteuer (0 %):';
+  page.drawText(vatLabel, { x: 300, y, size: 10, font, color: ink });
+  page.drawText(input.vatCents > 0 ? negEur(input.vatCents) : '0,00 EUR', { x: 455, y, size: 10, font, color: ink });
+  y -= 18;
+
+  page.drawText('Erstattungsbetrag (brutto):', { x: 300, y, size: 11, font: bold, color: brandBlue });
+  page.drawText(negEur(input.grossRefundCents), { x: 455, y, size: 11, font: bold, color: brandBlue });
+
+  y -= 34;
+  const legalNote =
+    vatRateType === 'de_19'
+      ? 'Minderung der Bemessungsgrundlage gemäß § 17 Abs. 1 UStG (enthält 19 % USt.).'
+      : vatRateType === 'eu_reverse_charge'
+        ? 'Korrektur zu Reverse-Charge-Abrechnung (§ 3a Abs. 2 UStG / Art. 196 MwStSystRL).'
+        : 'Korrektur zu nicht steuerbarer B2B-Leistung im Drittland (§ 3a Abs. 2 UStG).';
+  for (const noteLine of wrapWinAnsiLines(legalNote, 88)) {
+    page.drawText(noteLine, { x: left, y, size: 9, font: bold, color: ink });
+    y -= 14;
+  }
+
+  page.drawLine({ start: { x: left, y: 72 }, end: { x: 545, y: 72 }, thickness: 0.75, color: line });
+  page.drawText(
+    `${PLATFORM_ISSUER.company} · ${PLATFORM_ISSUER.street}, ${PLATFORM_ISSUER.postalCode} ${PLATFORM_ISSUER.city} · USt-IdNr. ${PLATFORM_ISSUER.vatId} · ${PLATFORM_ISSUER.email}`,
+    { x: left, y: 54, size: 8, font, color: muted },
+  );
+
+  return pdfDoc.save();
+}
+
+/**
  * Erstellt und speichert eine fortlaufende Gutschrift (GS-YYYY-NNNNNN) idempotent für einen bezahlten Creator-Payout.
  */
 export async function issueCreditNoteForPayout(
@@ -880,6 +1088,7 @@ export async function issueCreditNoteForPayout(
     amountCents: number;
     taxProfile: CreatorTaxProfile;
     period?: string;
+    description?: string;
   },
 ): Promise<{
   id: string;
@@ -898,6 +1107,9 @@ export async function issueCreditNoteForPayout(
   const period =
     input.period ||
     `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const description =
+    input.description?.trim()
+    || (await resolveCreatorCreditNoteDescription(sql, input.creatorId, period));
 
   if (existing.length > 0) {
     const row = existing[0];
@@ -905,6 +1117,7 @@ export async function issueCreditNoteForPayout(
       number: String(row.number),
       issuedAtIso: new Date(String(row.issued_at)).toISOString(),
       period: String(row.period),
+      description,
       creator: {
         legalName: input.taxProfile.legalName,
         street: input.taxProfile.street,
@@ -940,6 +1153,7 @@ export async function issueCreditNoteForPayout(
     number,
     issuedAtIso,
     period,
+    description,
     creator: {
       legalName: input.taxProfile.legalName,
       street: input.taxProfile.street,

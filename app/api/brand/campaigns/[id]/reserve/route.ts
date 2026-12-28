@@ -110,8 +110,12 @@ export async function POST(
 
   const budgetCapCents = requestedBudgetEur * 100;
 
-  // Bei Fixpreis-Kampagnen Unterdeckung blockieren (Creator-Pool muss mind. 1 Video decken)
-  if (camp.compensation_model === 'fixed' && camp.budget_per_video_eur && Number(camp.budget_per_video_eur) > 0) {
+  // Bei Fixpreis- und Hybrid-Kampagnen Unterdeckung blockieren (Creator-Pool muss mind. 1 Video decken)
+  if (
+    (camp.compensation_model === 'fixed' || camp.compensation_model === 'hybrid')
+    && camp.budget_per_video_eur
+    && Number(camp.budget_per_video_eur) > 0
+  ) {
     const videoCents = Math.round(Number(camp.budget_per_video_eur) * 100);
     const { creatorPoolCapCents } = splitBudgetCapCents(budgetCapCents, feeBps);
     if (creatorPoolCapCents < videoCents) {

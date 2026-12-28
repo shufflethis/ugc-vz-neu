@@ -19,7 +19,9 @@ import {
   ensureCreatorBalance,
   settleFixedVideoSubmission,
   settleTopupIdempotently,
+  upsertCreatorTaxProfile,
 } from '../app/lib/payments-ledger';
+import { resolveCreatorCreditNoteDescription } from '../app/lib/credit-note-generator';
 import {
   calculateCampaignBudgetBreakdown,
   calculateCountedTkpCents,
@@ -37,11 +39,17 @@ import { POST as postSettleCampaign } from '../app/api/brand/campaigns/[id]/sett
 import { POST as postInviteCreators } from '../app/api/brand/campaigns/[id]/invite/route';
 import { PATCH as patchApplication } from '../app/api/brand/campaigns/[id]/applications/[appId]/route';
 import { PATCH as patchSubmission } from '../app/api/brand/campaigns/[id]/submissions/[subId]/route';
+import { POST as postCampaignMessage } from '../app/api/brand/campaigns/[id]/messages/route';
 import { POST as postCreatorSubmit } from '../app/api/creator/campaigns/[id]/submit/route';
+import { GET as getBrandWallet } from '../app/api/brand/wallet/route';
 import { POST as postCancelTopup } from '../app/api/brand/wallet/topup/[id]/cancel/route';
+import { POST as postBrandRefundRequest } from '../app/api/brand/wallet/refund-request/route';
+import { GET as getBrandRefundPdf } from '../app/api/brand/refunds/[id]/pdf/route';
 import { GET as getAdminOverview } from '../app/api/brand/admin/overview/route';
 import { POST as postAdminCreditWallet } from '../app/api/brand/admin/credit-wallet/route';
 import { POST as postAdminCancelTopup } from '../app/api/brand/admin/cancel-topup/route';
+import { POST as postAdminProcessRefund } from '../app/api/brand/admin/process-refund/route';
+import { POST as postAdminCreatorPayout } from '../app/api/brand/admin/creator-payout/route';
 import { GET as getAuthSession } from '../app/api/auth/session/route';
 import { logSearchWithFunnel } from '../app/lib/search-log';
 import { recordBrandPaymentFunnelStage } from '../app/lib/funnel-tracking';
@@ -493,6 +501,21 @@ async function main() {
     assert.equal(fixedApproveJson.settlement.fundingSource, 'reservation');
     assert.equal(fixedApproveJson.settlement.grantedCreatorCents, 20_000);
 
+    const fixedSub2Res = await postCreatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${fixedCampPublicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contentUrl: 'https://www.tiktok.com/@mira/video/fixed-200-wallet',
+          title: 'Ad Creative 2 (Wallet Fallback)',
+          authenticityConfirmed: true,
+        }),
+      }),
+      { params: { id: fixedCampPublicId } },
+    );
+    assert.equal(fixedSub2Res.status, 201);
+    const fixedSub2Id = String((await fixedSub2Res.json()).submission.id);
+
     // Restguthaben (0,71 EUR) beim Schliessen der 236-EUR-Reservierung pruefen
     const fixedCloseRes = await postSettleCampaign(
       new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${fixedCampPublicId}/settle`, {
@@ -510,19 +533,6 @@ async function main() {
     assert.equal(expected200.feeCents, 3_529);
     assert.equal(expected200.totalBudgetCents, 23_529);
 
-    const fixedSub2Res = await postCreatorSubmit(
-      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${fixedCampPublicId}/submit`, {
-        method: 'POST',
-        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          contentUrl: 'https://www.tiktok.com/@mira/video/fixed-200-wallet',
-          title: 'Ad Creative 2 (Wallet Fallback)',
-          authenticityConfirmed: true,
-        }),
-      }),
-      { params: { id: fixedCampPublicId } },
-    );
-    const fixedSub2Id = String((await fixedSub2Res.json()).submission.id);
     const walletBeforeFallback = (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents;
     const fallbackSettle = await settleFixedVideoSubmission(client, {
       brandId: draftCamp.brand_id,
@@ -996,8 +1006,432 @@ async function main() {
     );
     delete process.env.BRAND_SUPERADMIN_EMAILS;
 
+    // 12. Geschlossene Zahlungs-, Draft-Bypass-, Erstattungs- & Auszahlungsluecken (Welle 1 + Welle 2)
+    // 12a. Bezahlte Kampagnenmodelle ohne Gesamtbudget werden beim Anlegen geblockt
+    const missingBudgetFixedRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: outsiderCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Fixpreis ohne Budget Test',
+          brandDisplayName: 'Other Brand',
+          compensationModel: 'fixed',
+          budgetPerVideoEur: 200,
+          totalBudgetEur: null,
+          platforms: ['instagram'],
+          deliverables: '1 Reel',
+          description: 'Muss wegen fehlendem Gesamtbudget abgelehnt werden.',
+        }),
+      }),
+    );
+    assert.equal(
+      missingBudgetFixedRes.status,
+      400,
+      'Fixpreis-Kampagne ohne positives Gesamtbudget muss mit HTTP 400 abgelehnt werden',
+    );
+
+    // 12b. Draft-Bypass-Guards: Entwurf erlaubt Vormerken (shortlisted), blockiert aber Freigabe, Chat & Einreichung
+    const draftFixed = await createBrandCampaign(client, outsiderBrand, {
+      title: 'Kaschmir Draft Guard Test',
+      brandDisplayName: 'Other Brand',
+      compensationModel: 'fixed',
+      totalBudgetEur: 500,
+      budgetPerVideoEur: 200,
+      platforms: ['instagram'],
+      deliverables: '1 Reel',
+      description: 'Entwurf darf vor Budget-Aktivierung keine verbindliche Auswahl oder Clips zulassen.',
+      initialStatus: 'draft',
+    });
+    const draftInviteRes = await postInviteCreators(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftFixed.publicId}/invite`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: outsiderCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ creatorIds: [creator2.id] }),
+      }),
+      { params: { id: draftFixed.publicId } },
+    );
+    assert.equal(draftInviteRes.status, 400, 'Einladen im unbezahlten Entwurf muss geblockt werden');
+    assert.equal((await draftInviteRes.json()).code, 'campaign_draft_unfunded');
+
+    // Vorgewaehlter Creator (wie beim Direkt-Start aus dem Verzeichnis vor Aktivierung)
+    const {
+      rows: [draftApp],
+    } = await db.query<{ id: string }>(
+      `INSERT INTO brand_campaign_applications (campaign_id, creator_id, source, status)
+       VALUES ($1, $2, 'invited', 'invited')
+       RETURNING id`,
+      [draftFixed.id, creator2.id],
+    );
+    assert.ok(draftApp?.id);
+
+    const shortlistInDraftRes = await patchApplication(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftFixed.publicId}/applications/${draftApp.id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: outsiderCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'shortlisted' }),
+      }),
+      { params: { id: draftFixed.publicId, appId: draftApp.id } },
+    );
+    assert.equal(shortlistInDraftRes.status, 200, 'Vormerken (shortlisted) im Entwurf bleibt erlaubt');
+
+    const selectInDraftRes = await patchApplication(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftFixed.publicId}/applications/${draftApp.id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: outsiderCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'selected' }),
+      }),
+      { params: { id: draftFixed.publicId, appId: draftApp.id } },
+    );
+    assert.equal(selectInDraftRes.status, 400, 'Verbindliches Auswaehlen im Entwurf muss geblockt werden');
+    assert.equal((await selectInDraftRes.json()).code, 'campaign_not_active');
+
+    const msgInDraftRes = await postCampaignMessage(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftFixed.publicId}/messages`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: outsiderCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ applicationId: draftApp.id, body: 'Bitte dreh schon mal ohne Budget!' }),
+      }),
+      { params: { id: draftFixed.publicId } },
+    );
+    assert.equal(msgInDraftRes.status, 400, 'Portal-Nachrichten im Entwurf muessen geblockt werden');
+    assert.equal((await msgInDraftRes.json()).code, 'campaign_not_active');
+
+    const creator2Cookie = `${CREATOR_SESSION_COOKIE}=${signSession(creator2.id)}`;
+    await db.query(`UPDATE brand_campaign_applications SET status = 'selected' WHERE id = $1`, [draftApp.id]);
+    const submitInDraftRes = await postCreatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${draftFixed.publicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator2Cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          platform: 'instagram',
+          contentUrl: 'https://www.instagram.com/reel/DRAFTBLOCK123/',
+          authenticityConfirmed: true,
+        }),
+      }),
+      { params: { id: draftFixed.publicId } },
+    );
+    assert.equal(submitInDraftRes.status, 403, 'Creator darf bei Entwurf-Kampagne keinen Clip einreichen');
+
+    // 12c. Fail-Closed Fixpreis-Freigabe: Ohne gedecktes Budget -> HTTP 402 & Submission bleibt 'submitted'
+    await db.query(`UPDATE brand_campaigns SET status = 'active' WHERE id = $1`, [draftFixed.id]);
+    const creator2SubmitRes = await postCreatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${draftFixed.publicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator2Cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          platform: 'instagram',
+          contentUrl: 'https://www.instagram.com/reel/FIXEDFAILCLOSED1/',
+          authenticityConfirmed: true,
+        }),
+      }),
+      { params: { id: draftFixed.publicId } },
+    );
+    assert.equal(creator2SubmitRes.status, 201);
+    const {
+      rows: [fixedSub],
+    } = await db.query<{ id: string }>(
+      `SELECT id FROM brand_campaign_submissions WHERE campaign_id = $1 AND creator_id = $2 LIMIT 1`,
+      [draftFixed.id, creator2.id],
+    );
+    assert.ok(fixedSub?.id);
+
+    const unpaidApproveRes = await patchSubmission(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftFixed.publicId}/submissions/${fixedSub.id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: outsiderCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'approved', spendEur: 150, releasePayout: true }),
+      }),
+      { params: { id: draftFixed.publicId, subId: fixedSub.id } },
+    );
+    assert.equal(
+      unpaidApproveRes.status,
+      402,
+      'Fixpreis-Abnahme ohne gedecktes Marken-Wallet muss fail-closed mit HTTP 402 blockieren',
+    );
+    const unpaidApproveJson = await unpaidApproveRes.json();
+    assert.equal(unpaidApproveJson.code, 'insufficient_wallet_balance');
+    const {
+      rows: [subStillSubmitted],
+    } = await db.query<{ status: string }>(`SELECT status FROM brand_campaign_submissions WHERE id = $1`, [
+      fixedSub.id,
+    ]);
+    assert.equal(
+      subStillSubmitted.status,
+      'submitted',
+      'Nach 402-Abbruch darf der Clip in der DB NICHT auf approved stehen',
+    );
+
+    // Nach Aufladung des Marken-Wallets funktioniert die Fixpreis-Abnahme atomar und schreibt Creator 150 EUR gut
+    await settleTopupIdempotently(client, {
+      providerRef: 'local_outsider_fixed_fund_01',
+      brandId: outsiderBrand.id,
+      amountCents: 30_000,
+      method: 'bank_transfer',
+    });
+    const paidApproveRes = await patchSubmission(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftFixed.publicId}/submissions/${fixedSub.id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: outsiderCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'approved', spendEur: 150, releasePayout: true }),
+      }),
+      { params: { id: draftFixed.publicId, subId: fixedSub.id } },
+    );
+    assert.equal(paidApproveRes.status, 200);
+    const creator2BalAfterFixed = await ensureCreatorBalance(client, creator2.id);
+    assert.equal(creator2BalAfterFixed.availableCents, 15_000, 'Creator2 muss exakt 150,00 EUR (0 % Gebuehr) erhalten');
+
+    // 12d. Dynamische Gutschrift-Leistungsbeschreibung (Festpreis statt Views!)
+    const fixedDesc = await resolveCreatorCreditNoteDescription(client, creator2.id, '2026-12');
+    assert.match(fixedDesc, /Festpreis/i, 'Reiner Fixpreis-Creator muss Festpreis-Beschreibung erhalten');
+    assert.ok(!/Views/i.test(fixedDesc), 'Reiner Fixpreis-Creator darf keine Views-Beschreibung erhalten');
+
+    // 12e. Zero-Downtime-Check vor Migration 038: Wallet laedt ohne Fehler & Refund-Request bucht NICHTS ab
+    const walletPre038Res = await getBrandWallet(
+      new NextRequest('https://ugc-vz.de/api/brand/wallet', { headers: { cookie: brandCookie } }),
+    );
+    assert.equal(walletPre038Res.status, 200);
+    const walletPre038Json = await walletPre038Res.json();
+    assert.deepEqual(walletPre038Json.refundRequests, []);
+    const availBeforePre038 = (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents;
+    const refundPre038Res = await postBrandRefundRequest(
+      new NextRequest('https://ugc-vz.de/api/brand/wallet/refund-request', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ amountEur: 50, iban: 'DE89370400440532013000', accountHolder: 'Nebelkind GmbH' }),
+      }),
+    );
+    assert.equal(refundPre038Res.status, 503);
+    assert.equal(
+      (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents,
+      availBeforePre038,
+      'Fehlende Migration 038 darf das Wallet-Guthaben nicht abziehen',
+    );
+
+    // 12f. Migration 038 einspielen -> Brand Refund Request (Reject -> Restore + Approve -> Storno-PDF + IDOR)
+    const migration038Sql = await readFile('db/migrations/038_refunds_and_manual_payouts.sql', 'utf8');
+    await db.exec(migration038Sql);
+
+    const availStart = (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents;
+    const refundReq1Res = await postBrandRefundRequest(
+      new NextRequest('https://ugc-vz.de/api/brand/wallet/refund-request', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          amountEur: 100,
+          iban: 'DE89370400440532013000',
+          accountHolder: 'Nebelkind GmbH',
+          reason: 'Test-Storno 1 (wird abgelehnt)',
+        }),
+      }),
+    );
+    assert.equal(refundReq1Res.status, 201);
+    const refundReq1Json = await refundReq1Res.json();
+    assert.equal(refundReq1Json.refundRequest.amountCents, 10_000);
+    assert.equal(refundReq1Json.refundRequest.vatCents, 1_900);
+    assert.equal(refundReq1Json.refundRequest.grossRefundCents, 11_900);
+    assert.equal(
+      (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents,
+      availStart - 10_000,
+      'Erstattungsanfrage muss Nettobetrag sofort atomar vom verfuegbaren Wallet abziehen',
+    );
+
+    // Admin lehnt Anfrage 1 ab -> Guthaben kommt vollstaendig ins Wallet zurueck
+    const rejectRefundRes = await postAdminProcessRefund(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/process-refund', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          refundRequestId: refundReq1Json.refundRequest.id,
+          action: 'reject',
+          adminNote: 'Bitte erst offene Kampagne pruefen',
+        }),
+      }),
+    );
+    assert.equal(rejectRefundRes.status, 200);
+    assert.equal(
+      (await ensureBrandWallet(client, draftCamp.brand_id)).availableCents,
+      availStart,
+      'Abgelehnte Erstattung muss volles Netto-Guthaben zurueck ins Wallet buchen',
+    );
+
+    // Anfrage 2 -> Normale Marke darf nicht genehmigen (403); Super-Admin genehmigt -> ST-... + PDF + IDOR
+    const refundReq2Res = await postBrandRefundRequest(
+      new NextRequest('https://ugc-vz.de/api/brand/wallet/refund-request', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          amountEur: 100,
+          iban: 'DE89370400440532013000',
+          accountHolder: 'Nebelkind GmbH',
+          reason: 'Restbudget erstatten',
+        }),
+      }),
+    );
+    assert.equal(refundReq2Res.status, 201);
+    const refundReq2Id = (await refundReq2Res.json()).refundRequest.id;
+
+    const forbiddenRefundApprove = await postAdminProcessRefund(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/process-refund', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          refundRequestId: refundReq2Id,
+          action: 'approve',
+          refundMethod: 'sepa_manual',
+          manualReference: 'FAKE-REF',
+        }),
+      }),
+    );
+    assert.equal(forbiddenRefundApprove.status, 403);
+
+    const approveRefundRes = await postAdminProcessRefund(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/process-refund', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: floCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          refundRequestId: refundReq2Id,
+          action: 'approve',
+          refundMethod: 'sepa_manual',
+          manualReference: 'SEPA-REF-TEST-01',
+          adminNote: 'Per SEPA erstattet',
+        }),
+      }),
+    );
+    assert.equal(approveRefundRes.status, 200);
+    const approveRefundJson = await approveRefundRes.json();
+    assert.match(approveRefundJson.refundRequest.stornoInvoiceNumber, /^ST-\d{4}-\d{6}$/);
+
+    const stornoOwnerRes = await getBrandRefundPdf(
+      new NextRequest(`https://ugc-vz.de/api/brand/refunds/${refundReq2Id}/pdf`, {
+        headers: { cookie: brandCookie },
+      }),
+      { params: { id: refundReq2Id } },
+    );
+    assert.equal(stornoOwnerRes.status, 200);
+    assert.equal(stornoOwnerRes.headers.get('content-type'), 'application/pdf');
+    assert.equal(Buffer.from(await stornoOwnerRes.arrayBuffer()).subarray(0, 5).toString('ascii'), '%PDF-');
+
+    const stornoAdminRes = await getBrandRefundPdf(
+      new NextRequest(`https://ugc-vz.de/api/brand/refunds/${refundReq2Id}/pdf`, {
+        headers: { cookie: gordenCookie },
+      }),
+      { params: { id: refundReq2Id } },
+    );
+    assert.equal(stornoAdminRes.status, 200);
+
+    const stornoOutsiderRes = await getBrandRefundPdf(
+      new NextRequest(`https://ugc-vz.de/api/brand/refunds/${refundReq2Id}/pdf`, {
+        headers: { cookie: outsiderCookie },
+      }),
+      { params: { id: refundReq2Id } },
+    );
+    assert.equal(stornoOutsiderRes.status, 404, 'Fremde Marke darf keine fremde Stornorechnung laden');
+
+    // 12g. Admin manuelle SEPA-Creator-Auszahlung (DAC7-Pflicht -> Auszahlung + GS-... Gutschrift)
+    const forbiddenManualPayout = await postAdminCreatorPayout(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/creator-payout', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: brandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          creatorId: creator2.id,
+          amountEur: 150,
+          bankReference: 'FORBIDDEN-SEPA-1',
+        }),
+      }),
+    );
+    assert.equal(forbiddenManualPayout.status, 403);
+
+    const blockedNoTaxPayout = await postAdminCreatorPayout(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/creator-payout', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          creatorId: creator2.id,
+          amountEur: 150,
+          bankReference: 'SEPA-CREATOR-NO-TAX',
+        }),
+      }),
+    );
+    assert.equal(
+      blockedNoTaxPayout.status,
+      400,
+      'Manuelle SEPA-Auszahlung ohne DAC7- und § 14 Abs. 2 UStG-Steuerprofil muss blockiert werden',
+    );
+
+    await upsertCreatorTaxProfile(client, {
+      creatorId: creator2.id,
+      legalName: 'Jonas Mustermann',
+      country: 'DE',
+      smallBusiness: true,
+      taxNumber: '12/345/67890',
+      vatId: '',
+      taxId: '12345678901',
+      dateOfBirth: '1995-04-12',
+      street: 'Alsterweg 5',
+      postalCode: '20095',
+      city: 'Hamburg',
+      agreeSelfBilling: true,
+    });
+
+    const okManualPayout = await postAdminCreatorPayout(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/creator-payout', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          creatorId: creator2.id,
+          amountEur: 150,
+          bankReference: 'SEPA-CREATOR-TEST-01',
+        }),
+      }),
+    );
+    assert.equal(okManualPayout.status, 200);
+    const okManualPayoutJson = await okManualPayout.json();
+    assert.match(okManualPayoutJson.creditNote.number, /^GS-\d{4}-\d{6}$/);
+    assert.equal(okManualPayoutJson.creditNote.netCents, 15_000);
+    assert.equal(okManualPayoutJson.creditNote.vatCents, 0, 'Kleinunternehmer erhaelt 0 % USt.');
+    assert.equal(okManualPayoutJson.creditNote.grossCents, 15_000);
+
+    const creator2BalAfterPayout = await ensureCreatorBalance(client, creator2.id);
+    assert.equal(creator2BalAfterPayout.availableCents, 0);
+    assert.equal(creator2BalAfterPayout.paidOutCents, 15_000);
+    const {
+      rows: [payoutRow],
+    } = await db.query<{ payout_channel: string; manual_reference: string; status: string }>(
+      `SELECT payout_channel, manual_reference, status FROM creator_payouts WHERE id = $1`,
+      [okManualPayoutJson.payoutId],
+    );
+    assert.equal(payoutRow.payout_channel, 'manual_sepa');
+    assert.equal(payoutRow.manual_reference, 'SEPA-CREATOR-TEST-01');
+    assert.equal(payoutRow.status, 'paid');
+
+    // Admin-Overview liefert nun sowohl refundRequests als auch creatorBalances inkl. Gutschriftnummer
+    const finalOverviewJson = await (
+      await getAdminOverview(
+        new NextRequest('https://ugc-vz.de/api/brand/admin/overview', {
+          headers: { cookie: gordenCookie },
+        }),
+      )
+    ).json();
+    assert.equal(finalOverviewJson.success, true);
+    assert.ok(
+      finalOverviewJson.refundRequests.some(
+        (r: { id: string; stornoInvoiceNumber: string }) =>
+          r.id === refundReq2Id && /^ST-\d{4}-\d{6}$/.test(r.stornoInvoiceNumber),
+      ),
+      'Admin-Overview muss verarbeitete Stornorechnung enthalten',
+    );
+    assert.ok(
+      finalOverviewJson.creatorBalances.some(
+        (c: { creatorId: string; latestCreditNoteNumber: string; paidOutCents: number }) =>
+          c.creatorId === creator2.id &&
+          c.paidOutCents === 15_000 &&
+          c.latestCreditNoteNumber === okManualPayoutJson.creditNote.number,
+      ),
+      'Admin-Overview muss Creator-Guthaben & Gutschriftnummer anzeigen',
+    );
+
     console.log(
-      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF + Brand Logo & Invite Transparency',
+      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF + Brand Logo & Invite Transparency + Draft/Budget/Fail-Closed/Refund/Manual-SEPA-Payout Guards',
     );
   } finally {
     await db.close();

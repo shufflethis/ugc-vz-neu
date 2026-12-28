@@ -2031,3 +2031,408 @@ export async function listCampaignAffiliateConversions(
     createdAt: new Date(r.created_at).toISOString(),
   }));
 }
+
+/* ============================================================================
+ * BRAND WALLET REFUNDS (Mig 038) & ADMIN MANUAL SEPA CREATOR PAYOUTS
+ * ============================================================================ */
+
+export interface BrandRefundRequestView {
+  id: string;
+  brandId: string;
+  amountCents: number;
+  vatRateType: BrandVatRateType;
+  vatCents: number;
+  grossRefundCents: number;
+  refundMethod: string;
+  iban: string;
+  accountHolder: string;
+  reason: string;
+  status: 'requested' | 'refunded' | 'rejected';
+  providerRefundRef: string;
+  stornoInvoiceNumber: string;
+  sourceTopupId: string | null;
+  sourceInvoiceNumber?: string;
+  adminNote: string;
+  processedByEmail: string;
+  createdAt: string;
+  processedAt: string | null;
+}
+
+/**
+ * Erstellt eine atomare Erstattungsanfrage fuer ungenutztes Brand-Wallet-Guthaben:
+ * - Prüft zuerst Existenz der Tabelle (kein Wallet-Abzug bei fehlender Mig 038).
+ * - Bucht amountCents atomar von brand_wallets.available_cents ab (Schutz vor Doppelverwendung).
+ * - Berechnet proportionale USt. gemaess letztem bezahlten Top-up bzw. Brand-Steuerprofil.
+ */
+export async function requestBrandWalletRefund(
+  sql: SqlClient,
+  input: {
+    brandId: string;
+    amountCents: number;
+    iban?: string;
+    accountHolder?: string;
+    reason?: string;
+  },
+): Promise<BrandRefundRequestView> {
+  const safeAmountCents = Math.round(input.amountCents);
+  if (!Number.isInteger(safeAmountCents) || safeAmountCents < 100) {
+    throw new Error('Der Erstattungsbetrag muss mindestens 1,00 € betragen.');
+  }
+
+  // Sicherstellen, dass Migration 038 eingespielt ist, BEVOR available_cents abgebucht wird
+  await sql.query(`SELECT 1 FROM brand_refund_requests LIMIT 0`);
+
+  const wallet = await ensureBrandWallet(sql, input.brandId);
+
+  let sourceTopupId: string | null = null;
+  let sourceInvoiceNumber = '';
+  let vatRateType: BrandVatRateType = calculateBrandTopupBreakdown(safeAmountCents, 'bank_transfer', {
+    country: wallet.billingCountry,
+    vatId: wallet.billingVatId,
+  }).vatRateType;
+
+  try {
+    const [lastTopup] = await sql.query(
+      `SELECT id, invoice_number, vat_rate_type, method, provider_ref
+       FROM wallet_topups
+       WHERE brand_id = $1 AND status = 'succeeded'
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [input.brandId],
+    );
+    if (lastTopup?.id) {
+      sourceTopupId = String(lastTopup.id);
+      sourceInvoiceNumber = String(lastTopup.invoice_number || '');
+      if (
+        lastTopup.vat_rate_type
+        && ['de_19', 'eu_reverse_charge', 'non_eu_export', 'legacy_0'].includes(String(lastTopup.vat_rate_type))
+      ) {
+        vatRateType = String(lastTopup.vat_rate_type) as BrandVatRateType;
+      }
+    }
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+  }
+
+  const vatCents = vatRateType === 'de_19' ? Math.round(safeAmountCents * 0.19) : 0;
+  const grossRefundCents = safeAmountCents + vatCents;
+  const cleanIban = String(input.iban || '').replace(/\s+/g, '').toUpperCase().slice(0, 40);
+  const cleanHolder = String(input.accountHolder || wallet.billingCompany || '').trim().slice(0, 140);
+  const cleanReason = String(input.reason || '').trim().slice(0, 400);
+
+  // Atomarer Abzug aus brand_wallets.available_cents
+  const debited = await sql.query(
+    `UPDATE brand_wallets
+     SET available_cents = available_cents - $1, updated_at = now()
+     WHERE brand_id = $2 AND available_cents >= $1
+     RETURNING available_cents`,
+    [safeAmountCents, input.brandId],
+  );
+  if (debited.length === 0) {
+    throw new Error('Dein verfügbares (nicht reserviertes) Wallet-Guthaben reicht für diesen Erstattungsbetrag nicht aus.');
+  }
+
+  const [created] = await sql.query(
+    `INSERT INTO brand_refund_requests (
+       brand_id, amount_cents, vat_rate_type, vat_cents, gross_refund_cents,
+       refund_method, iban, account_holder, reason, status, source_topup_id
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'requested', $10)
+     RETURNING id, brand_id, amount_cents, vat_rate_type, vat_cents, gross_refund_cents,
+               refund_method, iban, account_holder, reason, status, provider_refund_ref,
+               storno_invoice_number, source_topup_id, admin_note, processed_by_email,
+               created_at, processed_at`,
+    [
+      input.brandId,
+      safeAmountCents,
+      vatRateType,
+      vatCents,
+      grossRefundCents,
+      cleanIban ? 'sepa_manual' : 'stripe_or_sepa',
+      cleanIban,
+      cleanHolder,
+      cleanReason,
+      sourceTopupId,
+    ],
+  );
+
+  return {
+    id: String(created.id),
+    brandId: String(created.brand_id),
+    amountCents: Number(created.amount_cents),
+    vatRateType: String(created.vat_rate_type) as BrandVatRateType,
+    vatCents: Number(created.vat_cents),
+    grossRefundCents: Number(created.gross_refund_cents),
+    refundMethod: String(created.refund_method),
+    iban: String(created.iban || ''),
+    accountHolder: String(created.account_holder || ''),
+    reason: String(created.reason || ''),
+    status: String(created.status) as 'requested' | 'refunded' | 'rejected',
+    providerRefundRef: String(created.provider_refund_ref || ''),
+    stornoInvoiceNumber: String(created.storno_invoice_number || ''),
+    sourceTopupId: created.source_topup_id ? String(created.source_topup_id) : null,
+    sourceInvoiceNumber,
+    adminNote: String(created.admin_note || ''),
+    processedByEmail: String(created.processed_by_email || ''),
+    createdAt: new Date(String(created.created_at)).toISOString(),
+    processedAt: created.processed_at ? new Date(String(created.processed_at)).toISOString() : null,
+  };
+}
+
+export async function listBrandRefundRequests(
+  sql: SqlClient,
+  brandId: string,
+): Promise<BrandRefundRequestView[]> {
+  try {
+    const rows = await sql.query(
+      `SELECT r.id, r.brand_id, r.amount_cents, r.vat_rate_type, r.vat_cents, r.gross_refund_cents,
+              r.refund_method, r.iban, r.account_holder, r.reason, r.status, r.provider_refund_ref,
+              r.storno_invoice_number, r.source_topup_id, r.admin_note, r.processed_by_email,
+              r.created_at, r.processed_at,
+              COALESCE(t.invoice_number, '') AS source_invoice_number
+       FROM brand_refund_requests r
+       LEFT JOIN wallet_topups t ON t.id = r.source_topup_id
+       WHERE r.brand_id = $1
+       ORDER BY r.created_at DESC
+       LIMIT 25`,
+      [brandId],
+    );
+    return rows.map((r: any) => ({
+      id: String(r.id),
+      brandId: String(r.brand_id),
+      amountCents: Number(r.amount_cents || 0),
+      vatRateType: String(r.vat_rate_type || 'de_19') as BrandVatRateType,
+      vatCents: Number(r.vat_cents || 0),
+      grossRefundCents: Number(r.gross_refund_cents || 0),
+      refundMethod: String(r.refund_method || 'stripe_or_sepa'),
+      iban: String(r.iban || ''),
+      accountHolder: String(r.account_holder || ''),
+      reason: String(r.reason || ''),
+      status: String(r.status) as 'requested' | 'refunded' | 'rejected',
+      providerRefundRef: String(r.provider_refund_ref || ''),
+      stornoInvoiceNumber: String(r.storno_invoice_number || ''),
+      sourceTopupId: r.source_topup_id ? String(r.source_topup_id) : null,
+      sourceInvoiceNumber: String(r.source_invoice_number || ''),
+      adminNote: String(r.admin_note || ''),
+      processedByEmail: String(r.processed_by_email || ''),
+      createdAt: new Date(String(r.created_at)).toISOString(),
+      processedAt: r.processed_at ? new Date(String(r.processed_at)).toISOString() : null,
+    }));
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code === '42P01') return [];
+    throw err;
+  }
+}
+
+/**
+ * Finalisiert eine offene Brand-Erstattungsanfrage (Approve mit Stornonummer ST-... ODER Reject mit Rückbuchung ins Wallet).
+ */
+export async function finalizeBrandWalletRefund(
+  sql: SqlClient,
+  input: {
+    refundRequestId: string;
+    action: 'approve' | 'reject';
+    refundMethod?: 'stripe_refund' | 'sepa_manual';
+    providerRefundRef?: string;
+    adminNote?: string;
+    processedByEmail: string;
+  },
+): Promise<{
+  transitionedNow: boolean;
+  request: BrandRefundRequestView;
+}> {
+  if (input.action === 'reject') {
+    const updated = await sql.query(
+      `UPDATE brand_refund_requests
+       SET status = 'rejected',
+           admin_note = $2,
+           processed_by_email = $3,
+           processed_at = now()
+       WHERE id = $1 AND status = 'requested'
+       RETURNING id, brand_id, amount_cents, vat_rate_type, vat_cents, gross_refund_cents,
+                 refund_method, iban, account_holder, reason, status, provider_refund_ref,
+                 storno_invoice_number, source_topup_id, admin_note, processed_by_email,
+                 created_at, processed_at`,
+      [input.refundRequestId, String(input.adminNote || '').slice(0, 400), input.processedByEmail],
+    );
+    if (updated.length === 0) {
+      throw new Error('Offene Erstattungsanfrage nicht gefunden oder bereits bearbeitet.');
+    }
+    const row = updated[0];
+    await sql.query(
+      `UPDATE brand_wallets
+       SET available_cents = available_cents + $1, updated_at = now()
+       WHERE brand_id = $2`,
+      [Number(row.amount_cents), String(row.brand_id)],
+    );
+    return {
+      transitionedNow: true,
+      request: {
+        id: String(row.id),
+        brandId: String(row.brand_id),
+        amountCents: Number(row.amount_cents),
+        vatRateType: String(row.vat_rate_type) as BrandVatRateType,
+        vatCents: Number(row.vat_cents),
+        grossRefundCents: Number(row.gross_refund_cents),
+        refundMethod: String(row.refund_method),
+        iban: String(row.iban || ''),
+        accountHolder: String(row.account_holder || ''),
+        reason: String(row.reason || ''),
+        status: 'rejected',
+        providerRefundRef: String(row.provider_refund_ref || ''),
+        stornoInvoiceNumber: String(row.storno_invoice_number || ''),
+        sourceTopupId: row.source_topup_id ? String(row.source_topup_id) : null,
+        adminNote: String(row.admin_note || ''),
+        processedByEmail: String(row.processed_by_email || ''),
+        createdAt: new Date(String(row.created_at)).toISOString(),
+        processedAt: row.processed_at ? new Date(String(row.processed_at)).toISOString() : null,
+      },
+    };
+  }
+
+  const year = new Date().getFullYear();
+  const suffix = Math.floor(100000 + Math.random() * 900000);
+  const stornoNumber = `ST-${year}-${suffix}`;
+  const updated = await sql.query(
+    `UPDATE brand_refund_requests
+     SET status = 'refunded',
+         refund_method = COALESCE($2, refund_method),
+         provider_refund_ref = $3,
+         storno_invoice_number = $4,
+         admin_note = $5,
+         processed_by_email = $6,
+         processed_at = now()
+     WHERE id = $1 AND status = 'requested'
+     RETURNING id, brand_id, amount_cents, vat_rate_type, vat_cents, gross_refund_cents,
+               refund_method, iban, account_holder, reason, status, provider_refund_ref,
+               storno_invoice_number, source_topup_id, admin_note, processed_by_email,
+               created_at, processed_at`,
+    [
+      input.refundRequestId,
+      input.refundMethod || 'sepa_manual',
+      String(input.providerRefundRef || '').slice(0, 160),
+      stornoNumber,
+      String(input.adminNote || '').slice(0, 400),
+      input.processedByEmail,
+    ],
+  );
+  if (updated.length === 0) {
+    throw new Error('Offene Erstattungsanfrage nicht gefunden oder bereits bearbeitet.');
+  }
+  const row = updated[0];
+  return {
+    transitionedNow: true,
+    request: {
+      id: String(row.id),
+      brandId: String(row.brand_id),
+      amountCents: Number(row.amount_cents),
+      vatRateType: String(row.vat_rate_type) as BrandVatRateType,
+      vatCents: Number(row.vat_cents),
+      grossRefundCents: Number(row.gross_refund_cents),
+      refundMethod: String(row.refund_method),
+      iban: String(row.iban || ''),
+      accountHolder: String(row.account_holder || ''),
+      reason: String(row.reason || ''),
+      status: 'refunded',
+      providerRefundRef: String(row.provider_refund_ref || ''),
+      stornoInvoiceNumber: String(row.storno_invoice_number || ''),
+      sourceTopupId: row.source_topup_id ? String(row.source_topup_id) : null,
+      adminNote: String(row.admin_note || ''),
+      processedByEmail: String(row.processed_by_email || ''),
+      createdAt: new Date(String(row.created_at)).toISOString(),
+      processedAt: row.processed_at ? new Date(String(row.processed_at)).toISOString() : null,
+    },
+  };
+}
+
+/**
+ * Admin-Fallback fuer manuelle SEPA-Bankueberweisung an einen Creator (z. B. wenn Brand per Bankrechnung gezahlt hat
+ * oder Stripe Connect KYC noch hakt):
+ * - Erzwingt weiterhin vollstaendige DAC7- & § 14 Abs. 2 UStG Steuerdaten!
+ * - Bucht amountCents atomar von available_cents -> paid_out_cents und legt creator_payouts (status = 'paid') an.
+ */
+export async function recordManualAdminCreatorPayout(
+  sql: SqlClient,
+  input: {
+    creatorId: string;
+    amountCents: number;
+    bankReference: string;
+    processedByEmail: string;
+  },
+): Promise<{
+  payoutId: string;
+  preview: PayoutPreview;
+  taxProfile: CreatorTaxProfile;
+}> {
+  const safeAmountCents = Math.round(input.amountCents);
+  if (!Number.isInteger(safeAmountCents) || safeAmountCents < 100) {
+    throw new Error('Der Auszahlungsbetrag muss mindestens 1,00 € betragen.');
+  }
+  const cleanRef = String(input.bankReference || '').trim().slice(0, 120);
+  if (!cleanRef) {
+    throw new Error('Bitte gib eine eindeutige SEPA-Überweisungsreferenz an (z. B. SEPA-2026-001).');
+  }
+
+  const taxProfile = await getCreatorTaxProfile(sql, input.creatorId);
+  const taxValidation = validateCreatorTaxProfileForPayout(taxProfile);
+  if (!taxValidation.valid || !taxProfile) {
+    throw new Error(`Steuerprofil des Creators unvollständig (DAC7 / § 14 UStG): ${taxValidation.missingFields.join(', ')}.`);
+  }
+
+  const preview = calculateCreatorPayoutPreview(
+    safeAmountCents,
+    'standard',
+    taxProfile.country,
+    taxProfile.smallBusiness,
+  );
+
+  await ensureCreatorBalance(sql, input.creatorId);
+  const debited = await sql.query(
+    `UPDATE creator_balances
+     SET available_cents = available_cents - $1,
+         paid_out_cents = paid_out_cents + $1,
+         updated_at = now()
+     WHERE creator_id = $2 AND available_cents >= $1
+     RETURNING creator_id`,
+    [preview.amountCents, input.creatorId],
+  );
+  if (debited.length === 0) {
+    throw new Error('Verfügbares Creator-Guthaben reicht für diesen Auszahlungsbetrag nicht aus.');
+  }
+
+  let payout: Record<string, unknown>;
+  try {
+    [payout] = await sql.query(
+      `INSERT INTO creator_payouts (
+         creator_id, amount_cents, vat_cents, platform_fee_cents, instant_fee_cents,
+         net_payout_cents, payout_speed, status, provider_payout_ref,
+         payout_channel, manual_reference, processed_by_email, paid_at
+       ) VALUES ($1, $2, $3, 0, 0, $4, 'standard', 'paid', $5, 'manual_sepa', $5, $6, now())
+       RETURNING id`,
+      [
+        input.creatorId,
+        preview.amountCents,
+        preview.vatCents,
+        preview.netPayoutCents,
+        cleanRef,
+        input.processedByEmail,
+      ],
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== '42703') throw err;
+    [payout] = await sql.query(
+      `INSERT INTO creator_payouts (
+         creator_id, amount_cents, platform_fee_cents, instant_fee_cents,
+         net_payout_cents, payout_speed, status, provider_payout_ref, paid_at
+       ) VALUES ($1, $2, 0, 0, $3, 'standard', 'paid', $4, now())
+       RETURNING id`,
+      [input.creatorId, preview.amountCents, preview.netPayoutCents, cleanRef],
+    );
+  }
+
+  return {
+    payoutId: String(payout.id),
+    preview,
+    taxProfile,
+  };
+}
+

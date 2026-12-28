@@ -3,10 +3,12 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  Banknote,
   CheckCircle2,
   Download,
   ExternalLink,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Wallet,
@@ -17,6 +19,8 @@ import type {
   AdminBrandOverviewItem,
   AdminBrandsOverviewPayload,
   AdminCampaignOverviewItem,
+  AdminCreatorBalanceItem,
+  AdminRefundRequestItem,
 } from '@/app/lib/brand-superadmin';
 import type { CompensationModel } from '@/app/lib/brand-workspace';
 import { fmtEur } from './wallet/useBrandWallet';
@@ -104,6 +108,21 @@ export default function AdminBrandsPanel() {
   const [creditBusy, setCreditBusy] = useState(false);
   const [creditError, setCreditError] = useState('');
 
+  // Brand-Rueckerstattungen (Inline-Bearbeitung)
+  const [activeRefundId, setActiveRefundId] = useState<string | null>(null);
+  const [refundMethodChoice, setRefundMethodChoice] = useState<'stripe_refund' | 'sepa_manual'>('sepa_manual');
+  const [refundManualRef, setRefundManualRef] = useState('');
+  const [refundAdminNote, setRefundAdminNote] = useState('');
+  const [refundBusyId, setRefundBusyId] = useState<string | null>(null);
+  const [refundActionError, setRefundActionError] = useState('');
+
+  // Manuelle SEPA-Creator-Auszahlung (Fallback zu Stripe Connect)
+  const [activeCreatorPayoutId, setActiveCreatorPayoutId] = useState<string | null>(null);
+  const [creatorPayoutEur, setCreatorPayoutEur] = useState('');
+  const [creatorPayoutRef, setCreatorPayoutRef] = useState('');
+  const [creatorPayoutBusy, setCreatorPayoutBusy] = useState(false);
+  const [creatorPayoutError, setCreatorPayoutError] = useState('');
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -117,6 +136,8 @@ export default function AdminBrandsPanel() {
         summary: json.summary,
         brands: json.brands || [],
         campaigns: json.campaigns || [],
+        refundRequests: json.refundRequests || [],
+        creatorBalances: json.creatorBalances || [],
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Marken-Übersicht konnte nicht geladen werden.');
@@ -128,6 +149,103 @@ export default function AdminBrandsPanel() {
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  const openRefundAction = (req: AdminRefundRequestItem) => {
+    if (activeRefundId === req.id) {
+      setActiveRefundId(null);
+      setRefundActionError('');
+      return;
+    }
+    const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    setActiveRefundId(req.id);
+    setRefundMethodChoice(req.canStripeRefund ? 'stripe_refund' : 'sepa_manual');
+    setRefundManualRef(req.canStripeRefund ? '' : `SEPA-REFUND-${ymd}-${req.id.slice(0, 6).toUpperCase()}`);
+    setRefundAdminNote('');
+    setRefundActionError('');
+  };
+
+  const handleProcessRefund = async (req: AdminRefundRequestItem, action: 'approve' | 'reject') => {
+    setRefundBusyId(req.id);
+    setRefundActionError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/brand/admin/process-refund', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          refundRequestId: req.id,
+          action,
+          refundMethod: refundMethodChoice,
+          manualReference: refundManualRef.trim(),
+          adminNote: refundAdminNote.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Erstattungsanfrage konnte nicht bearbeitet werden.');
+      }
+      setActiveRefundId(null);
+      setNotice(
+        action === 'approve'
+          ? `Erstattung abgeschlossen (${fmtEur(req.grossRefundCents)} brutto) — Stornorechnung ${json.refundRequest?.stornoInvoiceNumber || ''} erstellt und Marke benachrichtigt.`
+          : `Erstattungsanfrage abgelehnt — ${fmtEur(req.amountCents)} netto wurden zurück ins Marken-Wallet gebucht.`,
+      );
+      await loadOverview();
+    } catch (err) {
+      setRefundActionError(err instanceof Error ? err.message : 'Bearbeitung fehlgeschlagen.');
+    } finally {
+      setRefundBusyId(null);
+    }
+  };
+
+  const openCreatorPayoutForm = (creator: AdminCreatorBalanceItem) => {
+    if (activeCreatorPayoutId === creator.creatorId) {
+      setActiveCreatorPayoutId(null);
+      setCreatorPayoutError('');
+      return;
+    }
+    const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const shortId = (creator.publicId || creator.creatorId.slice(0, 6)).replace(/[^a-zA-Z0-9]/g, '').slice(-6);
+    setActiveCreatorPayoutId(creator.creatorId);
+    setCreatorPayoutEur((creator.availableCents / 100).toFixed(2).replace('.', ','));
+    setCreatorPayoutRef(`SEPA-CREATOR-${ymd}-${shortId.toUpperCase()}`);
+    setCreatorPayoutError('');
+  };
+
+  const handleManualCreatorPayout = async (e: FormEvent, creator: AdminCreatorBalanceItem) => {
+    e.preventDefault();
+    setCreatorPayoutBusy(true);
+    setCreatorPayoutError('');
+    setNotice('');
+    try {
+      const amountEur = Number(creatorPayoutEur.replace(',', '.'));
+      if (!Number.isFinite(amountEur) || amountEur < 1) {
+        throw new Error('Bitte gib einen Betrag von mindestens 1,00 € an.');
+      }
+      const res = await fetch('/api/brand/admin/creator-payout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          creatorId: creator.creatorId,
+          amountEur,
+          bankReference: creatorPayoutRef.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Manuelle Creator-Auszahlung fehlgeschlagen.');
+      }
+      setActiveCreatorPayoutId(null);
+      setNotice(
+        `SEPA-Auszahlung für ${creator.displayName || creator.publicId} verbucht (${fmtEur(json.creditNote?.grossCents || 0)} brutto) — Gutschrift ${json.creditNote?.number || ''} erzeugt${json.emailSent ? ' und per E-Mail versendet' : ''}.`,
+      );
+      await loadOverview();
+    } catch (err) {
+      setCreatorPayoutError(err instanceof Error ? err.message : 'Auszahlung fehlgeschlagen.');
+    } finally {
+      setCreatorPayoutBusy(false);
+    }
+  };
 
   const openCreditForm = (brand: AdminBrandOverviewItem) => {
     if (creditTargetBrand?.id === brand.id) {
@@ -354,12 +472,29 @@ export default function AdminBrandsPanel() {
             </p>
           </div>
           <div className="rounded-card border border-[#DCE2EA] bg-white p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#5C6470]">Offene Aufladungen</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#5C6470]">Zahlungen &amp; Erstattungen</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-[#202124]">
-              {data.summary.pendingTopupCount.toLocaleString('de-DE')}
+              {data.summary.pendingTopupCount.toLocaleString('de-DE')}{' '}
+              <span className="text-sm font-medium text-[#5C6470]">Aufladungen</span>
             </p>
             <p className="mt-1 text-xs tabular-nums text-[#5C6470]">
-              {fmtEur(data.summary.pendingTopupTotalCents)} offen (pending)
+              {fmtEur(data.summary.pendingTopupTotalCents)} pending ·{' '}
+              {data.summary.openRefundCount > 0 ? (
+                <a href="#admin-refunds-heading" className="font-semibold text-[#C90522] underline">
+                  {data.summary.openRefundCount} Erstattung{data.summary.openRefundCount === 1 ? '' : 'en'} offen
+                </a>
+              ) : (
+                '0 Erstattungen offen'
+              )}
+              {data.summary.creatorAvailableTotalCents > 0 ? (
+                <>
+                  {' '}
+                  ·{' '}
+                  <a href="#admin-creator-payouts-heading" className="font-semibold text-[#06458F] underline">
+                    {fmtEur(data.summary.creatorAvailableTotalCents)} Creator-Guthaben
+                  </a>
+                </>
+              ) : null}
             </p>
           </div>
         </div>
@@ -778,6 +913,345 @@ export default function AdminBrandsPanel() {
                               : `2. Verbindlich ${fmtEur(creditPreview.creditNetCents)} einbuchen`}
                           </button>
                         )}
+                      </div>
+                    </form>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Section 3: Rückerstattungsanfragen (Marken) */}
+      <section aria-labelledby="admin-refunds-heading" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="admin-refunds-heading" className="text-lg font-bold text-[#202124]">
+            Rückerstattungsanfragen (Marken) ({data?.refundRequests.length ?? 0})
+          </h3>
+          {data && data.summary.openRefundCount > 0 && (
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+              {data.summary.openRefundCount} offen · {fmtEur(data.summary.openRefundGrossCents)} brutto
+            </span>
+          )}
+        </div>
+
+        {!data || data.refundRequests.length === 0 ? (
+          <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-5 text-sm text-[#5C6470]">
+            Keine Rückerstattungsanfragen vorhanden. Marken können ungenutztes Restguthaben direkt im Tab „Guthaben“ anfordern.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {data.refundRequests.map((req) => {
+              const isOpen = activeRefundId === req.id;
+              const isBusy = refundBusyId === req.id;
+              const badge =
+                req.status === 'requested'
+                  ? { label: 'Offen', cls: 'bg-amber-50 text-amber-800' }
+                  : req.status === 'refunded'
+                    ? { label: 'Erstattet', cls: 'bg-emerald-50 text-emerald-800' }
+                    : { label: 'Abgelehnt (zurück im Wallet)', cls: 'bg-[#F5F7FA] text-[#5C6470]' };
+
+              return (
+                <article
+                  key={req.id}
+                  className="rounded-card border border-[#DCE2EA] bg-white p-5 transition-colors hover:border-[#06458F]/40"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-base font-bold text-[#202124]">
+                          {req.brandCompanyName || req.brandEmail}
+                        </h4>
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                        {req.stornoInvoiceNumber && (
+                          <span className="rounded-full bg-[#EBF2FA] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#06458F]">
+                            {req.stornoInvoiceNumber}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-[#5C6470]">
+                        {req.brandEmail} · angefragt am {formatShortDate(req.createdAt)}
+                        {req.sourceInvoiceNumber ? ` · Ursprungsrechnung ${req.sourceInvoiceNumber}` : ''}
+                      </p>
+                      <p className="text-sm font-semibold tabular-nums text-[#202124]">
+                        {fmtEur(req.grossRefundCents)} brutto ({fmtEur(req.amountCents)} netto
+                        {req.vatCents > 0 ? ` + ${fmtEur(req.vatCents)} USt.` : ''})
+                      </p>
+                      {(req.iban || req.accountHolder || req.reason) && (
+                        <p className="text-xs text-[#5C6470]">
+                          {req.accountHolder ? `Kontoinhaber: ${req.accountHolder}` : ''}
+                          {req.iban ? `${req.accountHolder ? ' · ' : ''}IBAN: ${req.iban}` : ''}
+                          {req.reason ? `${req.iban || req.accountHolder ? ' · ' : ''}Grund: ${req.reason}` : ''}
+                        </p>
+                      )}
+                      {req.adminNote && (
+                        <p className="text-xs text-[#5C6470]">Hinweis: {req.adminNote}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {req.status === 'refunded' && (
+                        <a
+                          href={`/api/brand/refunds/${encodeURIComponent(req.id)}/pdf`}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-button border border-[#06458F] bg-white px-3.5 text-xs font-semibold text-[#06458F] hover:bg-[#EBF2FA]"
+                        >
+                          <Download size={14} aria-hidden="true" />
+                          Storno-PDF
+                        </a>
+                      )}
+                      {req.status === 'requested' && (
+                        <button
+                          type="button"
+                          onClick={() => openRefundAction(req)}
+                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-button px-3.5 text-xs font-semibold transition-colors ${
+                            isOpen
+                              ? 'border border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
+                              : 'bg-[#06458F] text-white hover:bg-[#053673]'
+                          }`}
+                        >
+                          <RotateCcw size={14} aria-hidden="true" />
+                          {isOpen ? 'Schließen' : 'Erstattung bearbeiten'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {isOpen && req.status === 'requested' && (
+                    <div className="mt-4 space-y-3 rounded-card border border-[#06458F]/25 bg-[#F5F7FA] p-4">
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <label className="text-xs font-semibold text-[#202124]">
+                          <span className="mb-1 block">Erstattungsweg</span>
+                          <select
+                            value={refundMethodChoice}
+                            onChange={(e) =>
+                              setRefundMethodChoice(e.target.value as 'stripe_refund' | 'sepa_manual')
+                            }
+                            className={fieldClass}
+                          >
+                            {req.canStripeRefund && (
+                              <option value="stripe_refund">Stripe-Refund (ursprüngliches Zahlungsmittel)</option>
+                            )}
+                            <option value="sepa_manual">Manuelle SEPA-Überweisung (Bank)</option>
+                          </select>
+                        </label>
+                        <label className="text-xs font-semibold text-[#202124]">
+                          <span className="mb-1 block">
+                            {refundMethodChoice === 'stripe_refund'
+                              ? 'Stripe-Referenz (wird automatisch erzeugt)'
+                              : 'SEPA-Überweisungsreferenz *'}
+                          </span>
+                          <input
+                            type="text"
+                            value={refundManualRef}
+                            disabled={refundMethodChoice === 'stripe_refund'}
+                            onChange={(e) => setRefundManualRef(e.target.value)}
+                            placeholder="SEPA-REFUND-2026-001"
+                            className={`${fieldClass} disabled:bg-[#EAEFF5] disabled:text-[#5C6470]`}
+                          />
+                        </label>
+                        <label className="text-xs font-semibold text-[#202124]">
+                          <span className="mb-1 block">Notiz an Marke (optional)</span>
+                          <input
+                            type="text"
+                            value={refundAdminNote}
+                            onChange={(e) => setRefundAdminNote(e.target.value)}
+                            placeholder="z. B. Überwiesen am …"
+                            className={fieldClass}
+                          />
+                        </label>
+                      </div>
+
+                      {refundActionError && (
+                        <p role="alert" className="text-xs font-semibold text-[#D10523]">
+                          {refundActionError}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleProcessRefund(req, 'approve')}
+                          className="inline-flex min-h-[40px] items-center rounded-button bg-[#06458F] px-4 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                        >
+                          {isBusy ? 'Verarbeite …' : 'Erstatten & Storno-PDF erzeugen'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleProcessRefund(req, 'reject')}
+                          className="inline-flex min-h-[40px] items-center rounded-button border border-[#F2072A]/40 bg-white px-4 text-xs font-semibold text-[#C90522] hover:bg-[#FDECEF] disabled:opacity-50"
+                        >
+                          Ablehnen (zurück ins Wallet)
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Section 4: Creator-Guthaben & manuelle SEPA-Auszahlung */}
+      <section aria-labelledby="admin-creator-payouts-heading" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="admin-creator-payouts-heading" className="text-lg font-bold text-[#202124]">
+              Creator-Guthaben &amp; manuelle SEPA-Auszahlung ({data?.creatorBalances.length ?? 0})
+            </h3>
+            <p className="text-xs text-[#5C6470]">
+              Fallback zu Stripe Connect: Manuelle SEPA-Auszahlung verbuchen und sofort rechtssichere Gutschrift (PDF + ZUGFeRD-XML) erzeugen. DAC7- &amp; § 14 Abs. 2 UStG-Steuerprofil bleibt Pflicht.
+            </p>
+          </div>
+        </div>
+
+        {!data || data.creatorBalances.length === 0 ? (
+          <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-5 text-sm text-[#5C6470]">
+            Aktuell sind noch keine offenen oder ausgezahlten Creator-Guthaben vorhanden.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {data.creatorBalances.map((creator) => {
+              const isOpen = activeCreatorPayoutId === creator.creatorId;
+              const canPay = creator.availableCents >= 100 && creator.taxValid;
+
+              return (
+                <article
+                  key={creator.creatorId}
+                  className="rounded-card border border-[#DCE2EA] bg-white p-5 transition-colors hover:border-[#06458F]/40"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-base font-bold text-[#202124]">
+                          {creator.displayName || creator.legalName || creator.publicId}
+                        </h4>
+                        <span className="rounded-full bg-[#F5F7FA] px-2.5 py-0.5 font-mono text-xs font-medium text-[#5C6470]">
+                          {creator.publicId}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            creator.taxValid
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {creator.taxValid
+                            ? `DAC7/Steuer bereit (${creator.taxCountry}${creator.smallBusiness ? ' · Kleinunt.' : ''})`
+                            : 'Steuerdaten unvollständig'}
+                        </span>
+                        <span className="rounded-full bg-[#F5F7FA] px-2.5 py-0.5 text-xs font-medium text-[#5C6470]">
+                          Stripe KYC: {creator.stripeOnboardingStatus}
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#5C6470]">
+                        {creator.email || 'Keine E-Mail hinterlegt'}
+                        {creator.latestCreditNoteNumber ? ` · Letzte Gutschrift: ${creator.latestCreditNoteNumber}` : ''}
+                      </p>
+                      {!creator.taxValid && creator.missingTaxFields.length > 0 && (
+                        <p className="text-xs text-amber-800">
+                          Fehlend in /konto: {creator.missingTaxFields.join(', ')}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 py-2 text-right">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C6470]">
+                          Verfügbar / Ausgezahlt
+                        </p>
+                        <p className="text-sm font-bold tabular-nums text-[#202124]">
+                          <span className="text-[#06458F]">{fmtEur(creator.availableCents)}</span>
+                          <span className="mx-1.5 text-[#5C6470]">/</span>
+                          <span>{fmtEur(creator.paidOutCents)}</span>
+                        </p>
+                      </div>
+                      {creator.availableCents >= 100 && (
+                        <button
+                          type="button"
+                          disabled={!canPay}
+                          title={
+                            canPay
+                              ? 'Manuelle SEPA-Auszahlung verbuchen'
+                              : 'Creator muss zuerst Steuerdaten & Gutschriftverfahren unter /konto speichern.'
+                          }
+                          onClick={() => openCreatorPayoutForm(creator)}
+                          className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-button px-3.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                            isOpen
+                              ? 'border border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
+                              : 'bg-[#06458F] text-white hover:bg-[#053673]'
+                          }`}
+                        >
+                          <Banknote size={14} aria-hidden="true" />
+                          {isOpen ? 'Schließen' : 'SEPA auszahlen'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {isOpen && canPay && (
+                    <form
+                      onSubmit={(e) => void handleManualCreatorPayout(e, creator)}
+                      className="mt-4 space-y-3 rounded-card border border-[#06458F]/25 bg-[#F5F7FA] p-4"
+                    >
+                      <p className="text-xs text-[#5C6470]">
+                        Verbucht den gewählten Nettobetrag als per SEPA überwiesen (0 % Creator-Gebühr), addiert ggf. 19 % USt. gemäß Steuerprofil und erzeugt sofort die Gutschrift <code className="font-mono">GS-…</code> (PDF + ZUGFeRD-XML inkl. E-Mail-Versand).
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="text-xs font-semibold text-[#202124]">
+                          <span className="mb-1 block">
+                            Netto-Auszahlungsbetrag in € (max. {fmtEur(creator.availableCents)}) *
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            required
+                            value={creatorPayoutEur}
+                            onChange={(e) => setCreatorPayoutEur(e.target.value)}
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="text-xs font-semibold text-[#202124]">
+                          <span className="mb-1 block">SEPA-Überweisungsreferenz *</span>
+                          <input
+                            type="text"
+                            required
+                            value={creatorPayoutRef}
+                            onChange={(e) => setCreatorPayoutRef(e.target.value)}
+                            placeholder="SEPA-CREATOR-2026-001"
+                            className={fieldClass}
+                          />
+                        </label>
+                      </div>
+
+                      {creatorPayoutError && (
+                        <p role="alert" className="text-xs font-semibold text-[#D10523]">
+                          {creatorPayoutError}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="submit"
+                          disabled={creatorPayoutBusy}
+                          className="inline-flex min-h-[40px] items-center rounded-button bg-[#06458F] px-4 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                        >
+                          {creatorPayoutBusy
+                            ? 'Verbuche & erzeuge Gutschrift …'
+                            : 'SEPA-Auszahlung verbuchen & Gutschrift erzeugen'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveCreatorPayoutId(null)}
+                          className="inline-flex min-h-[40px] items-center rounded-button border border-[#DCE2EA] bg-white px-3.5 text-xs font-semibold text-[#5C6470] hover:text-[#202124]"
+                        >
+                          Abbrechen
+                        </button>
                       </div>
                     </form>
                   )}

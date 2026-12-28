@@ -44,6 +44,34 @@ export async function PATCH(
   }
   const brandId = access.ownerBrandId;
 
+  const appId = cleanText(params.appId, 60);
+  const [preCheck] = (await sql.query(
+    `SELECT a.id, c.status AS campaign_status
+     FROM brand_campaign_applications a
+     JOIN brand_campaigns c ON c.id = a.campaign_id
+     WHERE c.brand_id = $1 AND c.public_id = $2 AND a.id = $3
+     LIMIT 1`,
+    [brandId, publicId, appId],
+  )) as unknown as Array<{ id: string; campaign_status: string }>;
+
+  if (!preCheck) {
+    return NextResponse.json({ success: false, error: 'Bewerbung nicht gefunden.' }, { status: 404 });
+  }
+  if (
+    String(preCheck.campaign_status) === 'draft'
+    && (nextStatus === 'selected' || nextStatus === 'approved')
+  ) {
+    return NextResponse.json(
+      {
+        success: false,
+        code: 'campaign_not_active',
+        error:
+          'Bitte reserviere zuerst das Kampagnen-Budget und aktiviere die Kampagne, bevor du Creator verbindlich auswählst.',
+      },
+      { status: 400 },
+    );
+  }
+
   const updated = (await sql.query(
     `UPDATE brand_campaign_applications a
      SET status = $1,
@@ -58,7 +86,7 @@ export async function PATCH(
      RETURNING a.id, a.creator_id, a.status, a.brand_note,
                c.title, c.brand_display_name, c.compensation_model,
                c.budget_per_video_eur, c.tkp_eur_cents`,
-    [nextStatus, brandNote, brandId, publicId, cleanText(params.appId, 60)],
+    [nextStatus, brandNote, brandId, publicId, appId],
   )) as unknown as Array<any>;
 
   if (!updated.length) {

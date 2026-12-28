@@ -187,7 +187,7 @@ export async function PATCH(
       ? true
       : Boolean(existing.checklist_passed);
 
-  // Pay-per-Video Escrow-Settlement bei Freigabe einer Fixpreis-/Hybrid-Einreichung
+  // Pay-per-Video Escrow-Settlement bei Freigabe einer Fixpreis-/Hybrid-/Retainer-Einreichung (strikt fail-closed!)
   let settlement: { settledNow: boolean; grantedCreatorCents: number; fundingSource: string } | null = null;
   let settlementWarning: string | null = null;
   if (
@@ -210,12 +210,23 @@ export async function PATCH(
         grantedCreatorCents: res.grantedCreatorCents,
         fundingSource: res.fundingSource,
       };
-    } catch (err) {
+    } catch (err: any) {
+      const pgCode = err?.code;
       const msg = err instanceof Error ? err.message : 'Budget-Freigabe ausstehend.';
-      if (body.releasePayout === true) {
-        return NextResponse.json({ success: false, error: msg }, { status: 400 });
+      // Nur wenn die Ledger-Tabellen (Mig 024/026) in einer Legacy-Umgebung noch nicht existieren, weich weiterlaufen
+      if ((pgCode === '42P01' || pgCode === '42703') && body.releasePayout !== true) {
+        settlementWarning = msg;
+      } else {
+        const isInsufficient = /Nicht genügend Guthaben|Wallet/i.test(msg);
+        return NextResponse.json(
+          {
+            success: false,
+            code: isInsufficient ? 'insufficient_wallet_balance' : 'settlement_failed',
+            error: msg,
+          },
+          { status: isInsufficient ? 402 : 400 },
+        );
       }
-      settlementWarning = msg;
     }
   }
 

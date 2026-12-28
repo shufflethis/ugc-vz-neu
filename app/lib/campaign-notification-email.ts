@@ -512,6 +512,164 @@ export function buildHighRiskComplianceBrandConfirmation(input: {
 }
 
 /**
+ * Benachrichtigung an die Brand, sobald SEPA / Überweisung / Karte im Wallet verbucht wurde
+ * (besonders wichtig nach mehrtägigem SEPA-Clearing, damit Entwurfs-Kampagnen direkt aktiviert werden).
+ */
+export function buildBrandWalletTopupCreditedNotification(input: {
+  brandContactName: string;
+  creditedCents: number;
+  methodLabel: string;
+  draftCampaigns?: Array<{ publicId: string; title: string }>;
+}) {
+  const firstName = input.brandContactName.trim().split(/\s+/)[0] || 'Team';
+  const amountStr = `${(input.creditedCents / 100).toLocaleString('de-DE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} €`;
+  const primaryDraft = input.draftCampaigns?.[0] || null;
+  const ctaUrl = primaryDraft
+    ? `${BASE_URL}/brand/kampagnen/${encodeURIComponent(primaryDraft.publicId)}`
+    : `${BASE_URL}/brand#wallet`;
+  const ctaLabel = primaryDraft
+    ? `Kampagne „${primaryDraft.title}“ jetzt aktivieren →`
+    : 'Zum Marken-Wallet →';
+  const e = htmlEscape;
+
+  const draftListHtml =
+    input.draftCampaigns && input.draftCampaigns.length > 0
+      ? `<div style="margin:18px 0;padding:14px 16px;border-radius:10px;background:#EBF2FA;border:1px solid #C8DCF4;font-size:14px;line-height:22px;color:#06458F;">
+          <strong>Bereit zur Aktivierung:</strong>
+          <ul style="margin:6px 0 0;padding-left:18px;color:#202124;">
+            ${input.draftCampaigns
+              .slice(0, 3)
+              .map(
+                (c) =>
+                  `<li><a href="${e(`${BASE_URL}/brand/kampagnen/${encodeURIComponent(c.publicId)}`)}" style="color:#06458F;font-weight:700;text-decoration:none;">${e(c.title)}</a> (${e(c.publicId)})</li>`,
+              )
+              .join('')}
+          </ul>
+        </div>`
+      : '';
+
+  const body = `<tr>
+    <td class="email-pad" style="padding:8px 42px 32px;">
+      <p style="margin:0;font-size:16px;line-height:26px;color:#202124;">Hallo ${e(firstName)},</p>
+      <p style="margin:14px 0 0;font-size:15px;line-height:25px;color:#5C6470;">
+        deine Einzahlung (${e(input.methodLabel)}) ist erfolgreich eingegangen. In deinem UGC VZ Marken-Wallet stehen jetzt <strong style="color:#157347;">${e(amountStr)} Netto-Guthaben</strong> zur Verfügung. Deine Rechnung als PDF findest du direkt im Wallet.
+      </p>
+      ${draftListHtml}
+      <table role="presentation" cellspacing="0" cellpadding="0" style="margin:22px 0;">
+        <tr>
+          <td style="border-radius:8px;background:#06458F;">
+            <a href="${e(ctaUrl)}" style="display:inline-block;padding:14px 24px;color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:700;">${e(ctaLabel)}</a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0;font-size:13px;line-height:21px;color:#5C6470;">
+        Nächster Schritt: Öffne deine Kampagne und klicke auf <strong>„Budget reservieren &amp; aktivieren“</strong>. Erst ab diesem Moment werden vorgemerkte Creator eingeladen und deine Ausschreibung geht live.
+      </p>
+    </td>
+  </tr>`;
+
+  return {
+    subject: `${amountStr} Guthaben gutgeschrieben — Kampagne jetzt aktivieren | UGC VZ`,
+    html: emailShell({
+      preheader: `Dein Guthaben über ${amountStr} ist da. Du kannst jetzt dein Kampagnenbudget reservieren.`,
+      eyebrow: 'Zahlung eingegangen',
+      title: `${amountStr} im Wallet verfügbar`,
+      headerTagline: 'Marken-Konto',
+      children: body,
+      footerNote: 'Automatische Zahlungsbestätigung · track by track GmbH · Berlin',
+    }),
+    text: `Hallo ${firstName},\n\ndeine Einzahlung (${input.methodLabel}) ist erfolgreich eingegangen.\nVerfügbares Netto-Guthaben: ${amountStr}.\n\n${primaryDraft ? `Kampagne jetzt aktivieren (${primaryDraft.title}):\n${ctaUrl}` : `Zum Marken-Wallet:\n${ctaUrl}`}\n\nUGC VZ · track by track GmbH · Berlin`,
+  };
+}
+
+/**
+ * Bestätigung an die Brand nach bearbeiteter Rückerstattung inkl. Verweis auf Stornorechnung.
+ */
+export function buildBrandRefundProcessedNotification(input: {
+  brandContactName: string;
+  netCents: number;
+  grossCents: number;
+  stornoInvoiceNumber: string;
+  refundMethodLabel: string;
+  rejected?: boolean;
+  adminNote?: string;
+}) {
+  const firstName = input.brandContactName.trim().split(/\s+/)[0] || 'Team';
+  const netStr = `${(input.netCents / 100).toLocaleString('de-DE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} €`;
+  const grossStr = `${(input.grossCents / 100).toLocaleString('de-DE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} €`;
+  const walletUrl = `${BASE_URL}/brand#wallet`;
+  const e = htmlEscape;
+
+  if (input.rejected) {
+    const body = `<tr>
+      <td class="email-pad" style="padding:8px 42px 32px;">
+        <p style="margin:0;font-size:16px;line-height:26px;color:#202124;">Hallo ${e(firstName)},</p>
+        <p style="margin:14px 0 0;font-size:15px;line-height:25px;color:#5C6470;">
+          deine Erstattungsanfrage über <strong style="color:#202124;">${e(netStr)}</strong> konnte nicht ausgeführt werden. Der Betrag wurde vollständig zurück in dein verfügbares Marken-Wallet gebucht.
+        </p>
+        ${input.adminNote ? `<p style="margin:14px 0 0;padding:12px 14px;border-radius:8px;background:#F5F7FA;font-size:14px;color:#202124;"><strong>Hinweis:</strong> ${e(input.adminNote)}</p>` : ''}
+        <p style="margin:18px 0 0;font-size:13px;color:#5C6470;">Bei Fragen erreichst du uns direkt unter hi@ugc-vz.de.</p>
+      </td>
+    </tr>`;
+    return {
+      subject: `Rückerstattungsanfrage (${netStr}) zurückgebucht | UGC VZ`,
+      html: emailShell({
+        preheader: `${netStr} wurden zurück in dein verfügbares UGC VZ Wallet gebucht.`,
+        eyebrow: 'Wallet-Hinweis',
+        title: 'Betrag zurück im Wallet',
+        headerTagline: 'Marken-Konto',
+        children: body,
+        footerNote: 'UGC VZ · track by track GmbH · Berlin',
+      }),
+      text: `Hallo ${firstName},\n\ndeine Erstattungsanfrage über ${netStr} wurde nicht ausgeführt und vollständig zurück in dein Wallet gebucht.${input.adminNote ? `\nHinweis: ${input.adminNote}` : ''}\n\n${walletUrl}`,
+    };
+  }
+
+  const body = `<tr>
+    <td class="email-pad" style="padding:8px 42px 32px;">
+      <p style="margin:0;font-size:16px;line-height:26px;color:#202124;">Hallo ${e(firstName)},</p>
+      <p style="margin:14px 0 0;font-size:15px;line-height:25px;color:#5C6470;">
+        deine Rückerstattung aus deinem UGC VZ Marken-Wallet wurde veranlasst:
+      </p>
+      <div style="margin:18px 0;padding:16px 18px;border-radius:10px;background:#F5F7FA;border:1px solid #DCE2EA;font-size:14px;line-height:23px;color:#202124;">
+        <div><strong>Erstattungsbetrag (brutto):</strong> ${e(grossStr)} (entspricht ${e(netStr)} Netto-Wallet-Guthaben)</div>
+        <div><strong>Weg:</strong> ${e(input.refundMethodLabel)}</div>
+        ${input.stornoInvoiceNumber ? `<div><strong>Korrekturbeleg / Stornorechnung:</strong> ${e(input.stornoInvoiceNumber)}</div>` : ''}
+      </div>
+      <table role="presentation" cellspacing="0" cellpadding="0" style="margin:22px 0;">
+        <tr>
+          <td style="border-radius:8px;background:#06458F;">
+            <a href="${e(walletUrl)}" style="display:inline-block;padding:14px 24px;color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:700;">Beleg im Wallet herunterladen &rarr;</a>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>`;
+
+  return {
+    subject: `Rückerstattung ${grossStr} veranlasst (${input.stornoInvoiceNumber || 'UGC VZ'})`,
+    html: emailShell({
+      preheader: `Rückerstattung über ${grossStr} wurde veranlasst. Korrekturbeleg steht im Wallet bereit.`,
+      eyebrow: 'Rückerstattung',
+      title: `${grossStr} erstattet`,
+      headerTagline: 'Marken-Konto',
+      children: body,
+      footerNote: 'UGC VZ · track by track GmbH · Berlin',
+    }),
+    text: `Hallo ${firstName},\n\ndeine Rückerstattung über ${grossStr} (${netStr} netto) per ${input.refundMethodLabel} wurde veranlasst.\nKorrekturbeleg: ${input.stornoInvoiceNumber}\n\nIm Wallet ansehen:\n${walletUrl}`,
+  };
+}
+
+/**
  * Best-effort Versand fuer Portal-Benachrichtigungen (blockiert niemals die API-Antwort).
  */
 export async function sendCampaignNotificationEmail(payload: CampaignNotificationPayload): Promise<boolean> {

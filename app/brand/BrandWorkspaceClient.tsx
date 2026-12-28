@@ -546,6 +546,8 @@ function BrandDashboard({
   const [wizardMounted, setWizardMounted] = useState(initialCampaigns.length === 0);
   const [showTopup, setShowTopup] = useState(false);
   const [topupResult, setTopupResult] = useState<'success' | 'cancelled' | null>(null);
+  const [prefillTopupEur, setPrefillTopupEur] = useState<number | null>(null);
+  const [returnCampaignPublicId, setReturnCampaignPublicId] = useState<string | null>(null);
   const [inviteCampaignPublicId, setInviteCampaignPublicId] = useState<string>(() => {
     const activeFirst = initialCampaigns.find((c) => c.status !== 'completed');
     return activeFirst?.publicId || '';
@@ -575,11 +577,22 @@ function BrandDashboard({
       if (match) setTab(match.id);
     };
     syncFromHash();
-    // Rueckkehr aus dem Stripe-Checkout
-    const result = new URLSearchParams(window.location.search).get('topup');
-    if (result === 'success' || result === 'cancelled') {
-      setTopupResult(result);
-      setShowTopup(result === 'cancelled');
+    // Rueckkehr aus dem Stripe-Checkout ODER Deep-Link mit vorausgefuelltem Betrag (?topup=500&campaign=CMP-...)
+    const params = new URLSearchParams(window.location.search);
+    const topupParam = params.get('topup');
+    const campaignParam = params.get('campaign');
+    if (campaignParam && /^CMP-[A-F0-9]{8}$/i.test(campaignParam.trim())) {
+      setReturnCampaignPublicId(campaignParam.trim().toUpperCase());
+    }
+    if (topupParam === 'success' || topupParam === 'cancelled') {
+      setTopupResult(topupParam);
+      setShowTopup(topupParam === 'cancelled');
+      setTab('wallet');
+      window.history.replaceState(null, '', `${window.location.pathname}#wallet`);
+    } else if (topupParam && /^\d+$/.test(topupParam.trim())) {
+      const parsedEur = Math.max(100, Math.min(50000, Math.round(Number(topupParam.trim()))));
+      setPrefillTopupEur(parsedEur);
+      setShowTopup(true);
       setTab('wallet');
       window.history.replaceState(null, '', `${window.location.pathname}#wallet`);
     }
@@ -751,6 +764,8 @@ function BrandDashboard({
             topupResult={topupResult}
             showTopup={showTopup}
             onToggleTopup={setShowTopup}
+            prefillAmountEur={prefillTopupEur}
+            returnCampaignPublicId={returnCampaignPublicId}
           />
         </div>
 

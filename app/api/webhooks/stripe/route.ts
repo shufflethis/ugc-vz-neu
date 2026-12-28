@@ -14,10 +14,69 @@ import { issueCreditNoteForPayout } from '@/app/lib/credit-note-generator';
 import { constructVerifiedStripeEvent } from '@/app/lib/stripe-connect';
 import { sendPlausibleServerEvent } from '@/app/lib/plausible-server';
 import { recordBrandPaymentFunnelStage } from '@/app/lib/funnel-tracking';
+import {
+  buildBrandWalletTopupCreditedNotification,
+  sendCampaignNotificationEmail,
+} from '@/app/lib/campaign-notification-email';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
+
+const METHOD_LABELS: Record<string, string> = {
+  sepa_debit: 'SEPA-Lastschrift',
+  bank_transfer: 'Banküberweisung',
+  card: 'Kredit-/Debitkarte',
+  apple_pay: 'Apple Pay',
+  google_pay: 'Google Pay',
+  paypal: 'PayPal',
+};
+
+async function notifyBrandWalletCredited(
+  sql: ReturnType<typeof getDatabase>,
+  brandId: string,
+  creditedCents: number,
+  method: string,
+): Promise<void> {
+  try {
+    const [brand] = (await sql.query(
+      `SELECT email, contact_name, company_name FROM brand_accounts WHERE id = $1 LIMIT 1`,
+      [brandId],
+    )) as unknown as Array<{ email?: string; contact_name?: string; company_name?: string }>;
+    if (!brand?.email) return;
+
+    const draftRows = (await sql.query(
+      `SELECT public_id, title
+       FROM brand_campaigns
+       WHERE brand_id = $1 AND status = 'draft'
+       ORDER BY created_at DESC
+       LIMIT 3`,
+      [brandId],
+    )) as unknown as Array<{ public_id: string; title: string }>;
+
+    const mail = buildBrandWalletTopupCreditedNotification({
+      brandContactName: String(brand.contact_name || brand.company_name || 'Team'),
+      creditedCents,
+      methodLabel: METHOD_LABELS[method] || method,
+      draftCampaigns: draftRows.map((r) => ({
+        publicId: String(r.public_id),
+        title: String(r.title),
+      })),
+    });
+
+    await sendCampaignNotificationEmail({
+      to: String(brand.email),
+      ...mail,
+      category: 'brand_wallet_topup_credited',
+      audience: 'brand',
+    });
+  } catch (err) {
+    console.warn(
+      'Brand wallet credited notification failed:',
+      err instanceof Error ? err.message : 'unknown error',
+    );
+  }
+}
 
 export async function POST(request: NextRequest) {
   if (!isDatabaseConfigured()) {
@@ -78,6 +137,7 @@ export async function POST(request: NextRequest) {
               props: { method },
               revenue: { currency: 'EUR', amount: settled.creditedCents / 100 },
             });
+            await notifyBrandWalletCredited(sql, brandId, settled.creditedCents, method);
           }
         }
         break;
@@ -123,6 +183,7 @@ export async function POST(request: NextRequest) {
               props: { method },
               revenue: { currency: 'EUR', amount: settled.creditedCents / 100 },
             });
+            await notifyBrandWalletCredited(sql, brandId, settled.creditedCents, method);
           }
         }
         break;
@@ -155,6 +216,7 @@ export async function POST(request: NextRequest) {
                 props: { method: 'bank_transfer' },
                 revenue: { currency: 'EUR', amount: settled.creditedCents / 100 },
               });
+              await notifyBrandWalletCredited(sql, String(wallet.brand_id), settled.creditedCents, 'bank_transfer');
             }
           }
         }

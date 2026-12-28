@@ -610,104 +610,216 @@ export default function CampaignDetailClient({
             ))}
           </dl>
 
-          {/* Budget-Reservierung & Abrechnungsstatus */}
-          {(campaign.status === 'draft' || reservation || requiresBudgetReservation) && (
-            <div
-              className={`mt-5 rounded-card border p-4 ${
-                campaign.status === 'draft'
-                  ? 'border-amber-200 bg-amber-50/70'
-                  : 'border-[#DCE2EA] bg-[#F5F7FA]'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="text-xs font-bold text-[#06458F]">
-                    {campaign.status === 'draft'
-                      ? 'Entwurf: Budget muss noch reserviert werden'
-                      : reservation?.status === 'closed'
-                        ? 'Budget-Reservierung abgeschlossen'
-                        : reservation
-                          ? 'Budget reserviert'
-                          : 'Budget noch nicht reserviert'}
-                  </p>
-                  {reservation ? (
-                    <dl className="flex flex-wrap gap-x-8 gap-y-3 pt-1">
-                      {[
-                        ['Budget-Limit', reservation.budgetCapCents],
-                        ['Für Creator', reservation.creatorPoolCapCents],
-                        ['Ausgezahlt', reservation.releasedCreatorCents],
-                        ['Gebühr', reservation.releasedFeeCents],
-                        ['Noch reserviert', reservation.reservedCents],
-                      ].map(([label, cents]) => (
-                        <div key={label}>
-                          <dt className="text-sm text-[#5C6470]">{label}</dt>
-                          <dd className="text-sm font-semibold tabular-nums text-[#202124]">{fmtEurCents(Number(cents))}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : (
-                    <p className="text-xs text-[#5C6470]">
-                      Einladungen an vorgemerkte Creator werden erst versendet, sobald das Budget
-                      {campaign.totalBudgetEur ? ` (${campaign.totalBudgetEur.toLocaleString('de-DE')} €)` : ''} aus deinem Guthaben reserviert ist.
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {!reservation && requiresBudgetReservation && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={busyId === 'reserve'}
-                        onClick={reserveBudgetAndActivate}
-                        className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
-                      >
-                        {busyId === 'reserve' ? 'Reserviere ...' : 'Budget reservieren & aktivieren'}
-                      </button>
-                      <Link
-                        href="/brand#wallet"
-                        className="inline-flex min-h-[44px] items-center rounded-button border border-[#DCE2EA] bg-white px-4 py-2 text-sm font-semibold text-[#202124] hover:border-[#06458F]"
-                      >
-                        Guthaben aufladen
-                      </Link>
-                    </>
-                  )}
-                  {!reservation && !requiresBudgetReservation && campaign.status === 'draft' && (
-                    <button
-                      type="button"
-                      disabled={busyId === 'campaign'}
-                      onClick={() => patchCampaign({ status: 'active' })}
-                      className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+          {/* 4-Schritte-Leitfaden: klarer naechster Schritt fuer jede Kampagne */}
+          {(() => {
+            const isFixedLike =
+              campaign.compensationModel === 'fixed'
+              || campaign.compensationModel === 'hybrid'
+              || campaign.compensationModel === 'retainer';
+            const step1Done = campaign.status !== 'draft' && (!requiresBudgetReservation || Boolean(reservation));
+            const step2Done = campaign.counts.selected > 0;
+            const step3Done = report.approvedSubmissions > 0;
+            const step4Done = campaign.status === 'completed' || reservation?.status === 'closed';
+            const neededCents = Math.max(
+              0,
+              (billingSummary?.budgetCapCents ?? (campaign.totalBudgetEur ? campaign.totalBudgetEur * 100 : 0))
+                - (billingSummary?.walletAvailableCents ?? 0),
+            );
+            const neededEur = neededCents > 0 ? Math.max(100, Math.ceil(neededCents / 100)) : campaign.totalBudgetEur || 500;
+            const walletTopupHref = `/brand?topup=${neededEur}&campaign=${encodeURIComponent(campaign.publicId)}#wallet`;
+
+            const steps = [
+              {
+                num: 1,
+                title: 'Guthaben & Aktivierung',
+                desc: step1Done
+                  ? 'Budget reserviert & live'
+                  : neededCents > 0
+                    ? `Noch ${fmtEurCents(neededCents)} netto im Wallet aufladen`
+                    : 'Jetzt Budget reservieren & starten',
+                done: step1Done,
+                active: !step1Done,
+              },
+              {
+                num: 2,
+                title: 'Creator auswählen',
+                desc: step2Done
+                  ? `${campaign.counts.selected} ausgewählt`
+                  : step1Done
+                    ? 'Passende Profile einladen oder bestätigen'
+                    : 'Freigeschaltet nach Schritt 1',
+                done: step2Done,
+                active: step1Done && !step2Done,
+              },
+              {
+                num: 3,
+                title: isFixedLike ? 'Video freigeben & auszahlen' : 'Clips prüfen & Views zählen',
+                desc: step3Done
+                  ? `${report.approvedSubmissions} Beitrag/Beiträge freigegeben`
+                  : isFixedLike
+                    ? 'Klick auf „Freigeben“ zahlt Honorar direkt aus'
+                    : 'Geprüfte Views werden bis zum Deckel gezählt',
+                done: step3Done,
+                active: step1Done && step2Done && !step3Done,
+              },
+              {
+                num: 4,
+                title: 'Abschluss & Rest zurück',
+                desc: step4Done
+                  ? 'Abgeschlossen & abgerechnet'
+                  : 'Ungenutztes Budget jederzeit zurückbuchen',
+                done: step4Done,
+                active: step1Done && step3Done && !step4Done,
+              },
+            ];
+
+            return (
+              <div className="mt-5 space-y-4">
+                <ol
+                  aria-label="Kampagnen-Ablauf"
+                  className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+                >
+                  {steps.map((s) => (
+                    <li
+                      key={s.num}
+                      className={`rounded-input border px-3.5 py-3 text-xs transition ${
+                        s.done
+                          ? 'border-emerald-200 bg-emerald-50/70'
+                          : s.active
+                            ? 'border-[#06458F] bg-[#EBF2FA]/70 ring-1 ring-[#06458F]/20'
+                            : 'border-[#DCE2EA] bg-[#F5F7FA]/70'
+                      }`}
                     >
-                      Kampagne aktivieren &amp; Einladungen senden
-                    </button>
-                  )}
-                  {reservation && reservation.status === 'active' && (
-                    <>
-                      {(campaign.compensationModel === 'tkp' || campaign.compensationModel === 'hybrid') &&
-                        report.approvedSubmissions > 0 && (
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                            s.done
+                              ? 'bg-emerald-600 text-white'
+                              : s.active
+                                ? 'bg-[#06458F] text-white'
+                                : 'bg-[#DCE2EA] text-[#5C6470]'
+                          }`}
+                        >
+                          {s.done ? '✓' : s.num}
+                        </span>
+                        <span className={`font-bold ${s.active ? 'text-[#06458F]' : 'text-[#202124]'}`}>
+                          {s.title}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 leading-5 text-[#5C6470]">{s.desc}</p>
+                    </li>
+                  ))}
+                </ol>
+
+                {/* Budget-Reservierung & Abrechnungsstatus */}
+                {(campaign.status === 'draft' || reservation || requiresBudgetReservation) && (
+                  <div
+                    className={`rounded-card border p-4 ${
+                      campaign.status === 'draft'
+                        ? 'border-amber-200 bg-amber-50/70'
+                        : 'border-[#DCE2EA] bg-[#F5F7FA]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold text-[#06458F]">
+                          {campaign.status === 'draft'
+                            ? 'Entwurf: Budget muss noch reserviert werden'
+                            : reservation?.status === 'closed'
+                              ? 'Budget-Reservierung abgeschlossen'
+                              : reservation
+                                ? 'Budget reserviert'
+                                : 'Budget noch nicht reserviert'}
+                        </p>
+                        {reservation ? (
+                          <dl className="flex flex-wrap gap-x-8 gap-y-3 pt-1">
+                            {[
+                              ['Budget-Limit', reservation.budgetCapCents],
+                              ['Für Creator', reservation.creatorPoolCapCents],
+                              ['Ausgezahlt', reservation.releasedCreatorCents],
+                              ['Gebühr', reservation.releasedFeeCents],
+                              ['Noch reserviert', reservation.reservedCents],
+                            ].map(([label, cents]) => (
+                              <div key={label}>
+                                <dt className="text-sm text-[#5C6470]">{label}</dt>
+                                <dd className="text-sm font-semibold tabular-nums text-[#202124]">{fmtEurCents(Number(cents))}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        ) : (
+                          <p className="text-xs leading-5 text-[#5C6470]">
+                            {applications.length > 0
+                              ? `Du hast ${applications.length} Creator vorgemerkt — sie wurden noch NICHT benachrichtigt. `
+                              : ''}
+                            Einladungen und Creator-Auswahl starten erst, sobald das Budget
+                            {campaign.totalBudgetEur ? ` (${campaign.totalBudgetEur.toLocaleString('de-DE')} € netto)` : ''} aus deinem Guthaben reserviert ist.
+                            {neededCents > 0
+                              ? ` Aktuell fehlen noch ${fmtEurCents(neededCents)} im Wallet.`
+                              : ' Dein Wallet reicht bereits aus — du kannst direkt starten!'}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!reservation && requiresBudgetReservation && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === 'reserve'}
+                              onClick={reserveBudgetAndActivate}
+                              className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                            >
+                              {busyId === 'reserve' ? 'Reserviere ...' : 'Budget reservieren & aktivieren'}
+                            </button>
+                            <Link
+                              href={walletTopupHref}
+                              className="inline-flex min-h-[44px] items-center rounded-button border border-[#06458F]/40 bg-white px-4 py-2 text-sm font-semibold text-[#06458F] hover:bg-[#EBF2FA]"
+                            >
+                              {neededCents > 0
+                                ? `${neededEur.toLocaleString('de-DE')} € im Wallet aufladen →`
+                                : 'Guthaben aufladen'}
+                            </Link>
+                          </>
+                        )}
+                        {!reservation && !requiresBudgetReservation && campaign.status === 'draft' && (
                           <button
                             type="button"
-                            disabled={busyId === 'settle' || busyId === 'close-settle'}
-                            onClick={() => settleCampaignViews(false)}
+                            disabled={busyId === 'campaign'}
+                            onClick={() => patchCampaign({ status: 'active' })}
                             className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
                           >
-                            {busyId === 'settle' ? 'Rechne ab ...' : 'Freigegebene Views abrechnen'}
+                            Kampagne aktivieren &amp; Einladungen senden
                           </button>
                         )}
-                      <button
-                        type="button"
-                        disabled={busyId === 'settle' || busyId === 'close-settle'}
-                        onClick={() => settleCampaignViews(true)}
-                        className="rounded-button border border-[#06458F]/35 bg-white min-h-[44px] px-4 py-2 text-sm font-semibold text-[#06458F] hover:bg-[#EBF2FA] disabled:opacity-50"
-                      >
-                        {busyId === 'close-settle' ? 'Schließe ab ...' : 'Abschließen & Rest zurückbuchen'}
-                      </button>
-                    </>
-                  )}
-                </div>
+                        {reservation && reservation.status === 'active' && (
+                          <>
+                            {(campaign.compensationModel === 'tkp' || campaign.compensationModel === 'hybrid') &&
+                              report.approvedSubmissions > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={busyId === 'settle' || busyId === 'close-settle'}
+                                  onClick={() => settleCampaignViews(false)}
+                                  className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                                >
+                                  {busyId === 'settle' ? 'Rechne ab ...' : 'Freigegebene Views abrechnen'}
+                                </button>
+                              )}
+                            <button
+                              type="button"
+                              disabled={busyId === 'settle' || busyId === 'close-settle'}
+                              onClick={() => settleCampaignViews(true)}
+                              className="rounded-button border border-[#06458F]/35 bg-white min-h-[44px] px-4 py-2 text-sm font-semibold text-[#06458F] hover:bg-[#EBF2FA] disabled:opacity-50"
+                            >
+                              {busyId === 'close-settle' ? 'Schließe ab ...' : 'Abschließen & Rest zurückbuchen'}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Kostenstruktur & Abrechnungsvorlage (Creator-Pool, 15 % Gebuehr, Netto, USt., Brutto + PDF & Rechnungen) */}
           {billingSummary && billingSummary.budgetCapCents > 0 && (() => {
@@ -1248,11 +1360,16 @@ export default function CampaignDetailClient({
                           {!isSelected && (
                             <button
                               type="button"
-                              disabled={busyId === app.id}
+                              disabled={busyId === app.id || campaign.status === 'draft'}
+                              title={
+                                campaign.status === 'draft'
+                                  ? 'Erst nach Budget-Reservierung und Aktivierung der Kampagne möglich'
+                                  : undefined
+                              }
                               onClick={() => updateApplication(app.id, 'selected')}
-                              className="min-h-[44px] flex-1 rounded-button px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:flex-none order-first bg-[#06458F] text-white hover:bg-[#053673] sm:order-none"
+                              className="min-h-[44px] flex-1 rounded-button px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none order-first bg-[#06458F] text-white hover:bg-[#053673] sm:order-none"
                             >
-                              Auswählen
+                              {campaign.status === 'draft' ? 'Auswählen (nach Aktivierung)' : 'Auswählen'}
                             </button>
                           )}
                           {app.status !== 'declined' && (
@@ -1267,11 +1384,18 @@ export default function CampaignDetailClient({
                           )}
                         </div>
                       </div>
-                      <BrandPortalMessageDrawer
-                        campaignPublicId={campaign.publicId}
-                        applicationId={app.id}
-                        creatorName={app.creatorName}
-                      />
+                      {campaign.status === 'draft' ? (
+                        <p className="mt-4 flex items-center gap-1.5 border-t border-[#DCE2EA] pt-3 text-xs text-[#5C6470]">
+                          <Lock size={12} aria-hidden="true" />
+                          Vorgemerkt: Einladung, Auswahl und Portal-Chat starten erst, sobald das Kampagnen-Budget oben reserviert wurde.
+                        </p>
+                      ) : (
+                        <BrandPortalMessageDrawer
+                          campaignPublicId={campaign.publicId}
+                          applicationId={app.id}
+                          creatorName={app.creatorName}
+                        />
+                      )}
                     </article>
                   );
                 })}
@@ -1299,17 +1423,21 @@ export default function CampaignDetailClient({
               </div>
             ) : (
               <div className="space-y-4">
-                {submissions.map((sub) => (
-                  <SubmissionTrackerRow
-                    key={sub.id}
-                    campaignPublicId={campaign.publicId}
-                    tkpEurCents={campaign.tkpEurCents}
-                    budgetPerVideoEur={campaign.budgetPerVideoEur}
-                    compensationModel={campaign.compensationModel}
-                    sub={sub}
-                    onUpdated={reload}
-                  />
-                ))}
+                {submissions.map((sub) => {
+                  const matchingApp = applications.find((a) => a.id === sub.applicationId);
+                  return (
+                    <SubmissionTrackerRow
+                      key={sub.id}
+                      campaignPublicId={campaign.publicId}
+                      tkpEurCents={campaign.tkpEurCents}
+                      budgetPerVideoEur={campaign.budgetPerVideoEur}
+                      proposedFeeEur={matchingApp?.proposedFeeEur ?? null}
+                      compensationModel={campaign.compensationModel}
+                      sub={sub}
+                      onUpdated={reload}
+                    />
+                  );
+                })}
               </div>
             )}
           </section>
@@ -1705,6 +1833,7 @@ function SubmissionTrackerRow({
   campaignPublicId,
   tkpEurCents,
   budgetPerVideoEur,
+  proposedFeeEur,
   compensationModel,
   sub,
   onUpdated,
@@ -1712,6 +1841,7 @@ function SubmissionTrackerRow({
   campaignPublicId: string;
   tkpEurCents: number | null;
   budgetPerVideoEur: number | null;
+  proposedFeeEur?: number | null;
   compensationModel: string;
   sub: CampaignSubmissionView;
   onUpdated: () => Promise<void>;
@@ -1720,9 +1850,11 @@ function SubmissionTrackerRow({
   const initialSpendEur =
     sub.spendEurCents > 0
       ? String(sub.spendEurCents / 100)
-      : isFixedModel && budgetPerVideoEur
-        ? String(budgetPerVideoEur)
-        : '0';
+      : isFixedModel && proposedFeeEur && proposedFeeEur > 0
+        ? String(proposedFeeEur)
+        : isFixedModel && budgetPerVideoEur
+          ? String(budgetPerVideoEur)
+          : '0';
 
   const [views, setViews] = useState(String(sub.views));
   const [likes, setLikes] = useState(String(sub.likes));
@@ -1733,6 +1865,7 @@ function SubmissionTrackerRow({
   const [checklistPassed, setChecklistPassed] = useState(Boolean(sub.checklistPassed));
   const [reviewNote, setReviewNote] = useState(sub.reviewNote || '');
   const [saving, setSaving] = useState(false);
+  const [payoutBlockError, setPayoutBlockError] = useState('');
 
   const liveViews = Number(views) || 0;
   const liveBlocks = Math.floor(liveViews / 1000);
@@ -1745,7 +1878,9 @@ function SubmissionTrackerRow({
 
   const save = async (nextStatus?: SubmissionStatus) => {
     setSaving(true);
+    setPayoutBlockError('');
     try {
+      const releasePayout = nextStatus === 'approved' && isFixedModel;
       const res = await fetch(
         `/api/brand/campaigns/${encodeURIComponent(campaignPublicId)}/submissions/${encodeURIComponent(sub.id)}`,
         {
@@ -1753,6 +1888,7 @@ function SubmissionTrackerRow({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ...(nextStatus ? { status: nextStatus } : {}),
+            ...(releasePayout ? { releasePayout: true } : {}),
             views: liveViews,
             likes: Number(likes) || 0,
             comments: Number(comments) || 0,
@@ -1764,7 +1900,12 @@ function SubmissionTrackerRow({
         },
       );
       const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Speichern fehlgeschlagen');
+      if (!res.ok || !data.success) {
+        if (res.status === 402 || data.code === 'insufficient_wallet_balance') {
+          setPayoutBlockError(data.error || 'Nicht genügend Guthaben im Marken-Wallet für diese Freigabe.');
+        }
+        throw new Error(data.error || 'Speichern fehlgeschlagen');
+      }
       if (autoTkp && data.submission?.spendEurCents !== undefined) {
         setSpendEur(String(data.submission.spendEurCents / 100));
       }
@@ -1787,8 +1928,24 @@ function SubmissionTrackerRow({
     }
   };
 
+  const missingTopupEur = Math.max(100, Math.ceil(((Number(spendEur) || budgetPerVideoEur || 200) / 0.85)));
+
   return (
     <article className="space-y-4 rounded-card border border-[#DCE2EA] bg-white p-5">
+      {payoutBlockError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-input border border-[#F2072A]/35 bg-[#FFF5F6] px-4 py-3 text-xs text-[#9E0B22]"
+        >
+          <p className="font-medium leading-5">{payoutBlockError}</p>
+          <Link
+            href={`/brand?topup=${missingTopupEur}&campaign=${encodeURIComponent(campaignPublicId)}#wallet`}
+            className="shrink-0 rounded-button bg-[#06458F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#053673]"
+          >
+            {missingTopupEur.toLocaleString('de-DE')} € im Wallet aufladen →
+          </Link>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">

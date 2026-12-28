@@ -1,5 +1,4 @@
-import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { CREATOR_SESSION_COOKIE, verifySession } from '@/app/lib/creator-session';
 import {
@@ -9,13 +8,13 @@ import {
   inferSuggestedTaxCountry,
   validateCreatorTaxProfileForPayout,
 } from '@/app/lib/payments-ledger';
-import { isStripeConfigured } from '@/app/lib/stripe-connect';
+import { isStripeConfigured, syncCreatorStripeAccountStatus } from '@/app/lib/stripe-connect';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  const creatorId = verifySession(cookies().get(CREATOR_SESSION_COOKIE)?.value);
+export async function GET(request: NextRequest) {
+  const creatorId = verifySession(request.cookies.get(CREATOR_SESSION_COOKIE)?.value);
   if (!creatorId) {
     return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   }
@@ -25,6 +24,7 @@ export async function GET() {
 
   try {
     const sql = getDatabase();
+    const forceStripeSync = request.nextUrl.searchParams.get('sync_stripe') === '1';
     const [balance, taxProfile, payouts, creditNotes, settlements, profileRows] = await Promise.all([
       ensureCreatorBalance(sql, creatorId),
       getCreatorTaxProfile(sql, creatorId),
@@ -62,6 +62,27 @@ export async function GET() {
       ),
     ]);
 
+    let effectiveBalance = balance;
+    if (
+      isStripeConfigured()
+      && balance.stripeConnectAccountId
+      && (forceStripeSync || balance.stripeOnboardingStatus !== 'verified')
+    ) {
+      try {
+        const syncedStatus = await syncCreatorStripeAccountStatus(
+          sql,
+          creatorId,
+          balance.stripeConnectAccountId,
+        );
+        effectiveBalance = { ...balance, stripeOnboardingStatus: syncedStatus };
+      } catch (syncErr) {
+        console.warn(
+          'Creator Stripe onboarding live sync skipped:',
+          syncErr instanceof Error ? syncErr.message : 'unknown error',
+        );
+      }
+    }
+
     const profileRow = profileRows[0];
     const suggestedCountry = taxProfile?.country || inferSuggestedTaxCountry(
       profileRow?.country_code ? String(profileRow.country_code) : null,
@@ -73,7 +94,7 @@ export async function GET() {
       stripeConfigured: isStripeConfigured(),
       minPayoutCents: DEFAULT_CREATOR_MIN_PAYOUT_CENTS,
       suggestedCountry,
-      balance,
+      balance: effectiveBalance,
       taxProfile,
       taxValidation: validateCreatorTaxProfileForPayout(taxProfile),
       payouts: payouts.map((p) => {

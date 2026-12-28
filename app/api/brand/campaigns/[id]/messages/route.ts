@@ -103,7 +103,7 @@ export async function POST(
   }
 
   const [ctx] = (await sql.query(
-    `SELECT a.id AS application_id, c.id AS campaign_id, c.public_id, c.title,
+    `SELECT a.id AS application_id, c.id AS campaign_id, c.public_id, c.title, c.status AS campaign_status,
             c.brand_display_name, b.contact_name,
             COALESCE(NULLIF(p.display_name, ''), 'Creator') AS creator_name,
             pc.email AS creator_email
@@ -119,6 +119,17 @@ export async function POST(
 
   if (!ctx) {
     return NextResponse.json({ success: false, error: 'Creator-Zuordnung nicht gefunden.' }, { status: 404 });
+  }
+  if (String(ctx.campaign_status) === 'draft') {
+    return NextResponse.json(
+      {
+        success: false,
+        code: 'campaign_not_active',
+        error:
+          'Bitte reserviere zuerst das Kampagnen-Budget und aktiviere die Kampagne, bevor du Creator über das Portal anschreibst.',
+      },
+      { status: 400 },
+    );
   }
 
   const senderName = String(ctx.brand_display_name || ctx.contact_name || 'Marke');

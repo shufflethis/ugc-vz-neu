@@ -48,7 +48,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   try {
     const [row] = (await sql.query(
       `SELECT a.id, a.campaign_id, a.status, a.proposed_fee_eur,
-              c.public_id, c.title AS campaign_title, c.compensation_model, c.tkp_eur_cents,
+              c.public_id, c.status AS campaign_status, c.title AS campaign_title, c.compensation_model, c.tkp_eur_cents,
               c.budget_per_video_eur, c.total_budget_eur,
               c.max_payout_per_creator_cents, c.counting_ends_at,
               b.email AS brand_email, b.contact_name AS brand_contact_name,
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (err?.code !== '42703') throw err;
     const [row] = (await sql.query(
       `SELECT a.id, a.campaign_id, a.status, a.proposed_fee_eur,
-              c.public_id, c.title AS campaign_title, c.compensation_model, c.tkp_eur_cents,
+              c.public_id, c.status AS campaign_status, c.title AS campaign_title, c.compensation_model, c.tkp_eur_cents,
               c.budget_per_video_eur, c.total_budget_eur,
               b.email AS brand_email, b.contact_name AS brand_contact_name,
               COALESCE(NULLIF(p.display_name, ''), 'Creator') AS creator_name
@@ -84,6 +84,12 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   if (!app || !['selected', 'delivered', 'approved'].includes(String(app.status))) {
     return NextResponse.json(
       { success: false, error: 'Content kann eingereicht werden, sobald dich die Brand für diese Kampagne ausgewählt hat.' },
+      { status: 403 },
+    );
+  }
+  if (String(app.campaign_status) !== 'active') {
+    return NextResponse.json(
+      { success: false, error: 'Content kann nur für aktive Kampagnen eingereicht werden.' },
       { status: 403 },
     );
   }

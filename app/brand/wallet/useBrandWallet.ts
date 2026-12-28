@@ -66,6 +66,23 @@ export interface WalletResponse {
     releasedFeeCents: number;
     status: string;
   }>;
+  refundRequests?: Array<{
+    id: string;
+    amountCents: number;
+    vatRateType: string;
+    vatCents: number;
+    grossRefundCents: number;
+    refundMethod: string;
+    iban: string;
+    accountHolder: string;
+    reason: string;
+    status: 'requested' | 'refunded' | 'rejected';
+    stornoInvoiceNumber: string;
+    sourceInvoiceNumber?: string;
+    adminNote: string;
+    createdAt: string;
+    processedAt: string | null;
+  }>;
 }
 
 export function fmtEur(cents: number): string {

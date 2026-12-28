@@ -11,8 +11,12 @@ import {
   toPositiveIntOrNull,
 } from '@/app/lib/brand-workspace';
 import { dispatchPendingCampaignInvitations } from '@/app/lib/campaign-invitations';
-import { STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
-import { reserveCampaignBudget } from '@/app/lib/payments-ledger';
+import {
+  calculateMinimumBudgetForCreatorPayoutCents,
+  formatEuroFromCents,
+  STANDARD_BRAND_FEE_BPS,
+} from '@/app/lib/platform-pricing';
+import { reserveCampaignBudget, splitBudgetCapCents } from '@/app/lib/payments-ledger';
 import { recordBudgetReservedFunnelStage } from '@/app/lib/funnel-tracking';
 import { resolveCampaignOwnerBrandId } from '@/app/lib/brand-superadmin';
 import { sanitizeBrandLogoUrl } from '@/app/lib/brand-logo';
@@ -68,7 +72,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   try {
     const [row] = (await sql.query(
       `SELECT id, title, description, visibility, status, deliverables, usage_rights, deadline,
-              compensation_model, platform_fee_bps,
+              compensation_model, platform_fee_bps, budget_per_video_eur,
               total_budget_eur, tkp_eur_cents, max_payout_per_creator_cents, counting_ends_at,
               requires_product_choice, product_choice_prompt, discount_code
        FROM brand_campaigns WHERE brand_id = $1 AND public_id = $2 LIMIT 1`,
@@ -80,7 +84,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     hasCapCutoffColumns = false;
     const [row] = (await sql.query(
       `SELECT id, title, description, visibility, status, deliverables, usage_rights, deadline,
-              compensation_model,
+              compensation_model, budget_per_video_eur,
               total_budget_eur, tkp_eur_cents, requires_product_choice, product_choice_prompt, discount_code
        FROM brand_campaigns WHERE brand_id = $1 AND public_id = $2 LIMIT 1`,
       [brandId, publicId],
@@ -135,16 +139,45 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         { status: 403 },
       );
     }
-    const requiresBudgetReservation =
-      Boolean(nextBudget && Number(nextBudget) > 0)
-      && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(String(existing.compensation_model || 'fixed'));
-    if (requiresBudgetReservation && nextBudget) {
+    const compModel = String(existing.compensation_model || 'fixed');
+    const isPaidModel = ['tkp', 'fixed', 'hybrid', 'retainer'].includes(compModel);
+    if (isPaidModel && (!nextBudget || Number(nextBudget) <= 0)) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'budget_required',
+          error: 'Bitte hinterlege zuerst eine Budget-Obergrenze größer 0 € und reserviere das Budget im Wallet.',
+        },
+        { status: 400 },
+      );
+    }
+    if (isPaidModel && nextBudget) {
+      const feeBps = existing.platform_fee_bps != null ? Number(existing.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
+      const budgetCapCents = Math.round(Number(nextBudget) * 100);
+      if (
+        (compModel === 'fixed' || compModel === 'hybrid')
+        && existing.budget_per_video_eur
+        && Number(existing.budget_per_video_eur) > 0
+      ) {
+        const videoCents = Math.round(Number(existing.budget_per_video_eur) * 100);
+        const { creatorPoolCapCents } = splitBudgetCapCents(budgetCapCents, feeBps);
+        if (creatorPoolCapCents < videoCents) {
+          const minCents = calculateMinimumBudgetForCreatorPayoutCents(videoCents, feeBps);
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'budget_underfunded',
+              error: `Budget reicht nicht für 1 Video à ${Number(existing.budget_per_video_eur)} €. Mindestbudget inkl. Servicegebühr: ${formatEuroFromCents(minCents)}.`,
+            },
+            { status: 400 },
+          );
+        }
+      }
       try {
-        const feeBps = existing.platform_fee_bps != null ? Number(existing.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
         const reservation = await reserveCampaignBudget(sql, {
           brandId,
           campaignId: String(existing.id),
-          budgetCapCents: Math.round(Number(nextBudget) * 100),
+          budgetCapCents,
           platformFeeBps: feeBps,
         });
         await recordBudgetReservedFunnelStage(sql, {

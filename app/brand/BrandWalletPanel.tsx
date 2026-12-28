@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { CheckCircle2, Download, ShieldAlert } from 'lucide-react';
+import { FormEvent, useState } from 'react';
+import { CheckCircle2, Download, RotateCcw, ShieldAlert } from 'lucide-react';
 import AnimatedEur from '@/app/components/motion/AnimatedEur';
 import BudgetBar from '@/app/components/motion/BudgetBar';
 import { Reveal } from '@/app/components/motion/Reveal';
@@ -17,6 +17,12 @@ const TOPUP_STATUS: Record<string, { text: string; tone: string }> = {
   pending: { text: 'Zahlung offen', tone: 'bg-amber-50 text-amber-800' },
   failed: { text: 'Abgebrochen', tone: 'bg-[#FDECEF] text-[#D10523]' },
   refunded: { text: 'Erstattet', tone: 'bg-[#F5F7FA] text-[#5C6470]' },
+};
+
+const REFUND_STATUS: Record<string, { text: string; tone: string }> = {
+  requested: { text: 'In Bearbeitung', tone: 'bg-amber-50 text-amber-800' },
+  refunded: { text: 'Erstattet', tone: 'bg-emerald-50 text-emerald-800' },
+  rejected: { text: 'Zurück im Wallet', tone: 'bg-[#F5F7FA] text-[#5C6470]' },
 };
 
 function topupDetails(t: WalletResponse['topups'][number]): string {
@@ -41,18 +47,67 @@ export default function BrandWalletPanel({
   topupResult,
   showTopup,
   onToggleTopup,
+  prefillAmountEur,
+  returnCampaignPublicId,
 }: {
   wallet: BrandWallet;
   /** Rueckkehr aus dem Stripe-Checkout (?topup=success | cancelled). */
   topupResult: 'success' | 'cancelled' | null;
   showTopup: boolean;
   onToggleTopup: (open: boolean) => void;
+  prefillAmountEur?: number | null;
+  returnCampaignPublicId?: string | null;
 }) {
   const [showHighRiskForm, setShowHighRiskForm] = useState(false);
+  const [showRefundForm, setShowRefundForm] = useState(false);
+  const [refundEur, setRefundEur] = useState('');
+  const [refundIban, setRefundIban] = useState('');
+  const [refundHolder, setRefundHolder] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [submittingRefund, setSubmittingRefund] = useState(false);
+  const [refundFeedback, setRefundFeedback] = useState('');
+  const [refundError, setRefundError] = useState('');
   const [blockedNotice, setBlockedNotice] = useState('');
   const [cancellingTopupId, setCancellingTopupId] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState('');
   const { data, status, reload } = wallet;
+
+  const handleRequestRefund = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmittingRefund(true);
+    setRefundError('');
+    setRefundFeedback('');
+    try {
+      const eurNum = Number(refundEur.replace(',', '.'));
+      if (!Number.isFinite(eurNum) || eurNum < 1) {
+        throw new Error('Bitte gib einen Erstattungsbetrag von mindestens 1 € an.');
+      }
+      const res = await fetch('/api/brand/wallet/refund-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amountEur: eurNum,
+          iban: refundIban.trim(),
+          accountHolder: refundHolder.trim(),
+          reason: refundReason.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Erstattungsanfrage konnte nicht gespeichert werden.');
+      }
+      setRefundFeedback(
+        `Erstattungsanfrage über ${fmtEur(json.refundRequest.grossRefundCents)} brutto (${fmtEur(json.refundRequest.amountCents)} netto) eingegangen. Wir erstatten in der Regel innerhalb von 2 Werktagen inkl. Stornorechnung.`,
+      );
+      setShowRefundForm(false);
+      setRefundReason('');
+      await reload();
+    } catch (err) {
+      setRefundError(err instanceof Error ? err.message : 'Erstattungsanfrage fehlgeschlagen.');
+    } finally {
+      setSubmittingRefund(false);
+    }
+  };
 
   const handleCancelPendingTopup = async (topupId: string) => {
     setCancellingTopupId(topupId);
@@ -127,6 +182,11 @@ export default function BrandWalletPanel({
           Der Stand konnte gerade nicht aktualisiert werden. Du siehst die zuletzt geladenen Werte.
         </p>
       )}
+      {refundFeedback && (
+        <p role="status" className="rounded-card border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm leading-6 text-emerald-900">
+          {refundFeedback}
+        </p>
+      )}
       {blockedNotice && (
         <p role="alert" className="rounded-card border border-amber-200 bg-amber-50 px-5 py-4 text-sm leading-6 text-amber-900">
           {blockedNotice}
@@ -143,21 +203,44 @@ export default function BrandWalletPanel({
               className="mt-1 block font-display text-4xl font-bold tracking-tight sm:text-5xl"
             />
           </div>
-          <button
-            type="button"
-            aria-expanded={isHighRiskBrand ? highRiskFormOpen : showTopup}
-            onClick={() => {
-              if (isHighRiskBrand) {
-                setShowHighRiskForm((v) => !v);
-              } else {
-                setShowHighRiskForm(false);
-                onToggleTopup(!showTopup);
-              }
-            }}
-            className="btn-press min-h-[48px] w-full rounded-button bg-white px-6 text-sm font-semibold text-[#06458F] hover:bg-[#EBF2FA] sm:w-auto"
-          >
-            {isHighRiskBrand ? 'Abrechnung klären' : showTopup ? 'Aufladen schließen' : 'Guthaben aufladen'}
-          </button>
+          <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
+            {!isHighRiskBrand && data.wallet.availableCents >= 100 && (
+              <button
+                type="button"
+                aria-expanded={showRefundForm}
+                onClick={() => {
+                  if (!showRefundForm) {
+                    onToggleTopup(false);
+                    setShowHighRiskForm(false);
+                    setRefundError('');
+                    setRefundEur((data.wallet.availableCents / 100).toFixed(2).replace('.', ','));
+                    setRefundHolder((prev) => prev || data.wallet.billingCompany || '');
+                  }
+                  setShowRefundForm((v) => !v);
+                }}
+                className="btn-press inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-button border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white hover:bg-white/20 sm:w-auto"
+              >
+                <RotateCcw size={15} aria-hidden="true" />
+                {showRefundForm ? 'Erstattung schließen' : 'Restguthaben erstatten'}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-expanded={isHighRiskBrand ? highRiskFormOpen : showTopup}
+              onClick={() => {
+                if (isHighRiskBrand) {
+                  setShowHighRiskForm((v) => !v);
+                } else {
+                  setShowHighRiskForm(false);
+                  setShowRefundForm(false);
+                  onToggleTopup(!showTopup);
+                }
+              }}
+              className="btn-press min-h-[48px] w-full rounded-button bg-white px-6 text-sm font-semibold text-[#06458F] hover:bg-[#EBF2FA] sm:w-auto"
+            >
+              {isHighRiskBrand ? 'Abrechnung klären' : showTopup ? 'Aufladen schließen' : 'Guthaben aufladen'}
+            </button>
+          </div>
         </div>
         <BalanceBar data={data} className="mt-7" />
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm sm:max-w-md">
@@ -206,13 +289,107 @@ export default function BrandWalletPanel({
 
       <Reveal open={!isHighRiskBrand && showTopup}>
         <TopupForm
+          key={prefillAmountEur ?? 'default'}
           wallet={wallet}
+          initialAmountEur={prefillAmountEur}
+          returnCampaignPublicId={returnCampaignPublicId}
           onHighRiskBlocked={(message) => {
             setBlockedNotice(message);
             onToggleTopup(false);
             setShowHighRiskForm(true);
           }}
         />
+      </Reveal>
+
+      <Reveal open={!isHighRiskBrand && showRefundForm}>
+        <form
+          onSubmit={(e) => void handleRequestRefund(e)}
+          className="space-y-4 rounded-card border border-[#DCE2EA] bg-white p-5 sm:p-6"
+        >
+          <div>
+            <h3 className="text-base font-bold text-[#202124]">Ungenutztes Restguthaben erstatten</h3>
+            <p className="mt-1 text-sm leading-6 text-[#5C6470]">
+              Nicht verbrauchtes Guthaben (netto) erstatten wir dir inklusive anteiliger USt. über dein ursprüngliches Zahlungsmittel (Stripe) oder per SEPA-Überweisung zurück. Danach steht hier sofort deine Stornorechnung als PDF bereit.
+            </p>
+          </div>
+          {refundError && (
+            <p role="alert" className="rounded-input border border-[#F2072A]/30 bg-[#FDECEF] px-4 py-3 text-sm text-[#9E0B22]">
+              {refundError}
+            </p>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="brand-refund-eur" className="block text-xs font-semibold uppercase tracking-wide text-[#5C6470]">
+                Netto-Betrag in € (max. {fmtEur(data.wallet.availableCents)}) *
+              </label>
+              <input
+                id="brand-refund-eur"
+                type="text"
+                inputMode="decimal"
+                required
+                value={refundEur}
+                onChange={(e) => setRefundEur(e.target.value)}
+                placeholder="z. B. 500,00"
+                className="mt-1.5 min-h-[44px] w-full rounded-input border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F] focus:ring-2 focus:ring-[#06458F]/15"
+              />
+            </div>
+            <div>
+              <label htmlFor="brand-refund-holder" className="block text-xs font-semibold uppercase tracking-wide text-[#5C6470]">
+                Kontoinhaber (optional)
+              </label>
+              <input
+                id="brand-refund-holder"
+                type="text"
+                value={refundHolder}
+                onChange={(e) => setRefundHolder(e.target.value)}
+                placeholder="Firma / Kontoinhaber"
+                className="mt-1.5 min-h-[44px] w-full rounded-input border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F] focus:ring-2 focus:ring-[#06458F]/15"
+              />
+            </div>
+            <div>
+              <label htmlFor="brand-refund-iban" className="block text-xs font-semibold uppercase tracking-wide text-[#5C6470]">
+                IBAN für SEPA-Rücküberweisung (optional)
+              </label>
+              <input
+                id="brand-refund-iban"
+                type="text"
+                value={refundIban}
+                onChange={(e) => setRefundIban(e.target.value)}
+                placeholder="DE89 3704 0044 … (falls nicht via Stripe)"
+                className="mt-1.5 min-h-[44px] w-full rounded-input border border-[#DCE2EA] bg-white px-3.5 font-mono text-sm text-[#202124] outline-none focus:border-[#06458F] focus:ring-2 focus:ring-[#06458F]/15"
+              />
+            </div>
+            <div>
+              <label htmlFor="brand-refund-reason" className="block text-xs font-semibold uppercase tracking-wide text-[#5C6470]">
+                Hinweis / Grund (optional)
+              </label>
+              <input
+                id="brand-refund-reason"
+                type="text"
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                placeholder="z. B. Kampagne beendet, Restbudget auszahlen"
+                className="mt-1.5 min-h-[44px] w-full rounded-input border border-[#DCE2EA] bg-white px-3.5 text-sm text-[#202124] outline-none focus:border-[#06458F] focus:ring-2 focus:ring-[#06458F]/15"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="submit"
+              disabled={submittingRefund}
+              className="btn-press min-h-[44px] rounded-button bg-[#06458F] px-5 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+            >
+              {submittingRefund ? 'Anfrage wird gespeichert …' : 'Erstattung anfragen'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRefundForm(false)}
+              className="min-h-[44px] rounded-button border border-[#DCE2EA] bg-white px-4 text-sm font-semibold text-[#5C6470] hover:border-[#06458F] hover:text-[#202124]"
+            >
+              Abbrechen
+            </button>
+          </div>
+        </form>
       </Reveal>
 
       <div className="grid gap-6 lg:grid-cols-12">
@@ -241,61 +418,104 @@ export default function BrandWalletPanel({
           )}
         </section>
 
-        <section aria-labelledby="wallet-invoices" className="lg:col-span-7">
-          <h3 id="wallet-invoices" className="text-lg font-bold text-[#202124]">Aufladungen und Rechnungen</h3>
-          {cancelError && (
-            <p role="alert" className="mt-3 rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-              {cancelError}
-            </p>
-          )}
-          {data.topups.length === 0 ? (
-            <p className="mt-2 text-sm leading-6 text-[#5C6470]">
-              Nach deiner ersten Aufladung findest du hier die Rechnung als PDF.
-            </p>
-          ) : (
-            <ul className="mt-3 divide-y divide-[#DCE2EA] rounded-card border border-[#DCE2EA] bg-white px-5">
-              {data.topups.map((t) => {
-                const badge = TOPUP_STATUS[t.status] || { text: t.status, tone: 'bg-[#F5F7FA] text-[#5C6470]' };
-                const details = topupDetails(t);
-                const isCancelling = cancellingTopupId === t.id;
-                return (
-                  <li key={t.id} className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1 py-4 text-sm">
-                    <p className="font-semibold tabular-nums text-[#202124]">
-                      {fmtEur(t.amountCents)} Guthaben
-                    </p>
-                    <span className={`justify-self-end rounded-full px-2.5 py-0.5 font-medium ${badge.tone}`}>{badge.text}</span>
-                    <p className="leading-6 text-[#5C6470]">
-                      {new Date(t.createdAt).toLocaleDateString('de-DE')}
-                      {t.invoiceNumber ? `, ${t.invoiceNumber}` : ''}
-                      <span className="block tabular-nums">
-                        {fmtEur(t.totalChargedCents)} gesamt{details ? `, davon ${details}` : ''}
+        <section aria-labelledby="wallet-invoices" className="space-y-6 lg:col-span-7">
+          <div>
+            <h3 id="wallet-invoices" className="text-lg font-bold text-[#202124]">Aufladungen und Rechnungen</h3>
+            {cancelError && (
+              <p role="alert" className="mt-3 rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+                {cancelError}
+              </p>
+            )}
+            {data.topups.length === 0 ? (
+              <p className="mt-2 text-sm leading-6 text-[#5C6470]">
+                Nach deiner ersten Aufladung findest du hier die Rechnung als PDF.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-[#DCE2EA] rounded-card border border-[#DCE2EA] bg-white px-5">
+                {data.topups.map((t) => {
+                  const badge = TOPUP_STATUS[t.status] || { text: t.status, tone: 'bg-[#F5F7FA] text-[#5C6470]' };
+                  const details = topupDetails(t);
+                  const isCancelling = cancellingTopupId === t.id;
+                  return (
+                    <li key={t.id} className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1 py-4 text-sm">
+                      <p className="font-semibold tabular-nums text-[#202124]">
+                        {fmtEur(t.amountCents)} Guthaben
+                      </p>
+                      <span className={`justify-self-end rounded-full px-2.5 py-0.5 font-medium ${badge.tone}`}>{badge.text}</span>
+                      <p className="leading-6 text-[#5C6470]">
+                        {new Date(t.createdAt).toLocaleDateString('de-DE')}
+                        {t.invoiceNumber ? `, ${t.invoiceNumber}` : ''}
+                        <span className="block tabular-nums">
+                          {fmtEur(t.totalChargedCents)} gesamt{details ? `, davon ${details}` : ''}
+                        </span>
+                      </p>
+                      {t.status === 'succeeded' && (
+                        <a
+                          href={`/api/brand/invoices/${t.id}/pdf`}
+                          aria-label={`Rechnung ${t.invoiceNumber || ''} als PDF`}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 justify-self-end font-semibold text-[#06458F] hover:underline"
+                        >
+                          <Download size={16} aria-hidden="true" />
+                          PDF
+                        </a>
+                      )}
+                      {t.status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={isCancelling}
+                          onClick={() => void handleCancelPendingTopup(t.id)}
+                          aria-label={`Offene Aufladung ${t.invoiceNumber || ''} abbrechen`}
+                          className="inline-flex min-h-[44px] items-center justify-self-end font-semibold text-[#C90522] hover:underline disabled:opacity-50"
+                        >
+                          {isCancelling ? 'Bricht ab …' : 'Abbrechen'}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {(data.refundRequests || []).length > 0 && (
+            <div>
+              <h3 id="wallet-refunds" className="text-lg font-bold text-[#202124]">
+                Rückerstattungen &amp; Stornorechnungen
+              </h3>
+              <ul className="mt-3 divide-y divide-[#DCE2EA] rounded-card border border-[#DCE2EA] bg-white px-5">
+                {(data.refundRequests || []).map((r) => {
+                  const badge = REFUND_STATUS[r.status] || { text: r.status, tone: 'bg-[#F5F7FA] text-[#5C6470]' };
+                  return (
+                    <li key={r.id} className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1 py-4 text-sm">
+                      <p className="font-semibold tabular-nums text-[#202124]">
+                        {fmtEur(r.grossRefundCents)} brutto ({fmtEur(r.amountCents)} netto)
+                      </p>
+                      <span className={`justify-self-end rounded-full px-2.5 py-0.5 font-medium ${badge.tone}`}>
+                        {badge.text}
                       </span>
-                    </p>
-                    {t.status === 'succeeded' && (
-                      <a
-                        href={`/api/brand/invoices/${t.id}/pdf`}
-                        aria-label={`Rechnung ${t.invoiceNumber || ''} als PDF`}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 justify-self-end font-semibold text-[#06458F] hover:underline"
-                      >
-                        <Download size={16} aria-hidden="true" />
-                        PDF
-                      </a>
-                    )}
-                    {t.status === 'pending' && (
-                      <button
-                        type="button"
-                        disabled={isCancelling}
-                        onClick={() => void handleCancelPendingTopup(t.id)}
-                        aria-label={`Offene Aufladung ${t.invoiceNumber || ''} abbrechen`}
-                        className="inline-flex min-h-[44px] items-center justify-self-end font-semibold text-[#C90522] hover:underline disabled:opacity-50"
-                      >
-                        {isCancelling ? 'Bricht ab …' : 'Abbrechen'}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                      <p className="leading-6 text-[#5C6470]">
+                        {new Date(r.createdAt).toLocaleDateString('de-DE')}
+                        {r.stornoInvoiceNumber ? `, ${r.stornoInvoiceNumber}` : ''}
+                        {r.vatCents > 0 ? ` · inkl. ${fmtEur(r.vatCents)} USt.` : ''}
+                        {r.adminNote ? (
+                          <span className="block text-xs text-[#5C6470]">{r.adminNote}</span>
+                        ) : null}
+                      </p>
+                      {r.status === 'refunded' && (
+                        <a
+                          href={`/api/brand/refunds/${r.id}/pdf`}
+                          aria-label={`Stornorechnung ${r.stornoInvoiceNumber || ''} als PDF`}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 justify-self-end font-semibold text-[#06458F] hover:underline"
+                        >
+                          <Download size={16} aria-hidden="true" />
+                          Storno-PDF
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
         </section>
       </div>
