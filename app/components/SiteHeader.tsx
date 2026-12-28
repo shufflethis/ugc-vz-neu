@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, Globe2, LogOut, Menu, UserCheck, X } from 'lucide-react';
+import { ChevronDown, Globe2, LogOut, Menu, ShieldCheck, UserCheck, X } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import {
   INTL_COPY,
@@ -39,9 +39,14 @@ export default function SiteHeader() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sessionState, setSessionState] = useState<{ creator: boolean; brand: boolean }>({
+  const [sessionState, setSessionState] = useState<{
+    creator: boolean;
+    brand: boolean;
+    brandAdmin: boolean;
+  }>({
     creator: false,
     brand: false,
+    brandAdmin: false,
   });
   const [loggingOut, setLoggingOut] = useState(false);
   const loginRef = useRef<HTMLDivElement>(null);
@@ -85,6 +90,7 @@ export default function SiteHeader() {
         setSessionState({
           creator: Boolean(data.creator),
           brand: Boolean(data.brand),
+          brandAdmin: Boolean(data.brandAdmin),
         });
       })
       .catch(() => {
@@ -94,6 +100,14 @@ export default function SiteHeader() {
       active = false;
     };
   }, [pathname]);
+
+  const handleAdminLinkClick = () => {
+    setMobileOpen(false);
+    if (pathname === '/brand' && typeof window !== 'undefined') {
+      window.location.hash = 'admin';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
+  };
 
   const handleLogout = async (role: 'creator' | 'brand') => {
     setLoggingOut(true);
@@ -237,6 +251,17 @@ export default function SiteHeader() {
             labelDark={intl ? intl.themeDark : 'Dunklen Modus aktivieren'}
             className="hidden md:inline-flex"
           />
+
+          {sessionState.brandAdmin && (
+            <Link
+              href="/brand#admin"
+              onClick={handleAdminLinkClick}
+              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#06458F]/35 bg-[#EBF2FA] px-3 text-xs font-semibold text-[#06458F] transition-colors hover:border-[#06458F] hover:bg-[#DCE9F8] sm:text-sm"
+            >
+              <ShieldCheck size={15} aria-hidden="true" />
+              <span>Admin</span>
+            </Link>
+          )}
 
           {isCreatorLoggedIn ? (
             <>
@@ -433,6 +458,18 @@ export default function SiteHeader() {
                   </div>
                 </div>
                 <div className="my-2 border-t border-[#DCE2EA]" />
+                {sessionState.brandAdmin && (
+                  <>
+                    <Link
+                      href="/brand#admin"
+                      onClick={handleAdminLinkClick}
+                      className="mb-1.5 flex min-h-[44px] items-center gap-2 rounded-[8px] border border-[#06458F]/30 bg-[#EBF2FA] px-3.5 text-sm font-semibold text-[#06458F] hover:bg-[#DCE9F8]"
+                    >
+                      <ShieldCheck size={15} aria-hidden="true" />
+                      <span>Alle Marken (Admin)</span>
+                    </Link>
+                  </>
+                )}
                 {isCreatorLoggedIn ? (
                   <>
                     <p className="px-3.5 pb-1 pt-1 text-xs font-semibold text-[#157347]">Angemeldet als Creator</p>

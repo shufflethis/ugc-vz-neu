@@ -42,6 +42,7 @@ import { POST as postCancelTopup } from '../app/api/brand/wallet/topup/[id]/canc
 import { GET as getAdminOverview } from '../app/api/brand/admin/overview/route';
 import { POST as postAdminCreditWallet } from '../app/api/brand/admin/credit-wallet/route';
 import { POST as postAdminCancelTopup } from '../app/api/brand/admin/cancel-topup/route';
+import { GET as getAuthSession } from '../app/api/auth/session/route';
 import { logSearchWithFunnel } from '../app/lib/search-log';
 import { recordBrandPaymentFunnelStage } from '../app/lib/funnel-tracking';
 
@@ -879,6 +880,23 @@ async function main() {
       { params: { id: draftCamp.public_id } },
     );
     assert.equal(outsiderPdfRes.status, 404, 'Fremde Marke darf keine Kostenaufstellung anderer Kampagnen laden');
+
+    // 11i. Globaler Header-Check (/api/auth/session): brandAdmin nur fuer verifizierte Team-Admins
+    const anonSession = await (await getAuthSession(new NextRequest('https://ugc-vz.de/api/auth/session'))).json();
+    assert.equal(anonSession.brandAdmin, false);
+    const normalSession = await (
+      await getAuthSession(new NextRequest('https://ugc-vz.de/api/auth/session', { headers: { cookie: brandCookie } }))
+    ).json();
+    assert.equal(normalSession.brand, true);
+    assert.equal(normalSession.brandAdmin, false);
+    const gordenSession = await (
+      await getAuthSession(new NextRequest('https://ugc-vz.de/api/auth/session', { headers: { cookie: gordenCookie } }))
+    ).json();
+    assert.equal(gordenSession.brandAdmin, true);
+    const floSession = await (
+      await getAuthSession(new NextRequest('https://ugc-vz.de/api/auth/session', { headers: { cookie: floCookie } }))
+    ).json();
+    assert.equal(floSession.brandAdmin, true);
 
     // 11g. Kill-Switch per Env-Variable BRAND_SUPERADMIN_EMAILS=none
     process.env.BRAND_SUPERADMIN_EMAILS = 'none';
