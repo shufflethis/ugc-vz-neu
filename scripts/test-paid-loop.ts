@@ -31,6 +31,7 @@ import { POST as postSearchEvent } from '../app/api/search/event/route';
 import { POST as postBrandVerify } from '../app/api/brand/login/verify/route';
 import { POST as postBrandCampaigns } from '../app/api/brand/campaigns/route';
 import { GET as getBrandCampaign } from '../app/api/brand/campaigns/[id]/route';
+import { GET as getCampaignCostSummaryPdf } from '../app/api/brand/campaigns/[id]/cost-summary.pdf/route';
 import { POST as postReserveBudget } from '../app/api/brand/campaigns/[id]/reserve/route';
 import { POST as postSettleCampaign } from '../app/api/brand/campaigns/[id]/settle/route';
 import { POST as postInviteCreators } from '../app/api/brand/campaigns/[id]/invite/route';
@@ -834,6 +835,51 @@ async function main() {
     assert.equal(adminCancelRes.status, 200);
     assert.equal((await adminCancelRes.json()).status, 'failed');
 
+    // 11h. Kostenstruktur (billingSummary) & PDF-Kostenaufstellung (inkl. Super-Admin & IDOR-Schutz)
+    const detailWithBillingRes = await getBrandCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftCamp.public_id}`, {
+        headers: { cookie: floCookie },
+      }),
+      { params: { id: draftCamp.public_id } },
+    );
+    assert.equal(detailWithBillingRes.status, 200);
+    const detailWithBillingJson = await detailWithBillingRes.json();
+    assert.equal(detailWithBillingJson.billingSummary?.budgetCapCents, 100_000);
+    assert.equal(detailWithBillingJson.billingSummary?.creatorPoolCapCents, 85_000);
+    assert.equal(detailWithBillingJson.billingSummary?.platformFeeCapCents, 15_000);
+    assert.equal(detailWithBillingJson.billingSummary?.vatCents, 19_000);
+    assert.equal(detailWithBillingJson.billingSummary?.grossTotalCents, 119_000);
+    assert.ok(
+      Array.isArray(detailWithBillingJson.billingSummary?.settledInvoices) &&
+        detailWithBillingJson.billingSummary.settledInvoices.length >= 1,
+      'Bezahlte Wallet-Rechnungen muessen direkt im Kampagnen-Detail verlinkt sein',
+    );
+
+    const pdfRes = await getCampaignCostSummaryPdf(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftCamp.public_id}/cost-summary.pdf`, {
+        headers: { cookie: floCookie },
+      }),
+      { params: { id: draftCamp.public_id } },
+    );
+    assert.equal(pdfRes.status, 200);
+    assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
+    const pdfBytes = Buffer.from(await pdfRes.arrayBuffer());
+    assert.equal(pdfBytes.subarray(0, 5).toString('ascii'), '%PDF-', 'Kostenaufstellung muss gueltiges PDF liefern');
+
+    const outsiderBrand = await upsertBrandAccount(client, {
+      email: 'outsider@other-brand.test',
+      contactName: 'Fremde Marke',
+      companyName: 'Other Brand GmbH',
+    });
+    const outsiderCookie = `${BRAND_SESSION_COOKIE}=${signBrandSession(outsiderBrand.id)}`;
+    const outsiderPdfRes = await getCampaignCostSummaryPdf(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${draftCamp.public_id}/cost-summary.pdf`, {
+        headers: { cookie: outsiderCookie },
+      }),
+      { params: { id: draftCamp.public_id } },
+    );
+    assert.equal(outsiderPdfRes.status, 404, 'Fremde Marke darf keine Kostenaufstellung anderer Kampagnen laden');
+
     // 11g. Kill-Switch per Env-Variable BRAND_SUPERADMIN_EMAILS=none
     process.env.BRAND_SUPERADMIN_EMAILS = 'none';
     assert.equal(
@@ -844,7 +890,7 @@ async function main() {
     delete process.env.BRAND_SUPERADMIN_EMAILS;
 
     console.log(
-      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin (RBAC, IDOR, Cross-Brand Access, Agency Wallet Credit & Cancel)',
+      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF',
     );
   } finally {
     await db.close();

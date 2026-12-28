@@ -98,7 +98,10 @@ export default function CampaignDetailClient({
   const [showCreatorSearch, setShowCreatorSearch] = useState(false);
   const [busyId, setBusyId] = useState('');
 
-  const { campaign, applications, submissions, report, reservation } = detail;
+  const { campaign, applications, submissions, report, reservation, billingSummary } = detail;
+  const [draftBudgetInput, setDraftBudgetInput] = useState<string>(
+    campaign.totalBudgetEur ? String(campaign.totalBudgetEur) : '',
+  );
   const hasAffiliate = Boolean(campaign.affiliateEnabled || campaign.compensationModel === 'affiliate');
   const affiliateRateLabel = formatAffiliateRate(campaign);
   const requiresBudgetReservation =
@@ -126,17 +129,25 @@ export default function CampaignDetailClient({
   const [saleNote, setSaleNote] = useState('');
   const [savingSale, setSavingSale] = useState(false);
 
+  const applyDetailResponse = (data: Record<string, any>) => {
+    setDetail({
+      campaign: data.campaign,
+      applications: data.applications,
+      submissions: data.submissions,
+      report: data.report,
+      reservation: data.reservation ?? null,
+      billingSummary: data.billingSummary ?? null,
+    });
+    if (data.campaign?.totalBudgetEur != null) {
+      setDraftBudgetInput(String(data.campaign.totalBudgetEur));
+    }
+  };
+
   const reload = async () => {
     const res = await fetch(`/api/brand/campaigns/${encodeURIComponent(campaign.publicId)}`);
     const data = await res.json();
     if (res.ok && data.success) {
-      setDetail({
-        campaign: data.campaign,
-        applications: data.applications,
-        submissions: data.submissions,
-        report: data.report,
-        reservation: data.reservation ?? null,
-      });
+      applyDetailResponse(data);
     }
   };
 
@@ -189,13 +200,7 @@ export default function CampaignDetailClient({
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Speichern fehlgeschlagen');
-      setDetail({
-        campaign: data.campaign,
-        applications: data.applications,
-        submissions: data.submissions,
-        report: data.report,
-        reservation: data.reservation ?? null,
-      });
+      applyDetailResponse(data);
       toast.success('Kampagnen-Einstellungen aktualisiert.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Fehler beim Speichern.');
@@ -217,13 +222,7 @@ export default function CampaignDetailClient({
         throw new Error(data.error || 'Budget-Reservierung fehlgeschlagen.');
       }
       if (data.campaign) {
-        setDetail({
-          campaign: data.campaign,
-          applications: data.applications,
-          submissions: data.submissions,
-          report: data.report,
-          reservation: data.reservation ?? null,
-        });
+        applyDetailResponse(data);
       } else {
         await reload();
       }
@@ -252,13 +251,7 @@ export default function CampaignDetailClient({
         throw new Error(data.error || 'Abrechnung fehlgeschlagen.');
       }
       if (data.campaign) {
-        setDetail({
-          campaign: data.campaign,
-          applications: data.applications,
-          submissions: data.submissions,
-          report: data.report,
-          reservation: data.reservation ?? null,
-        });
+        applyDetailResponse(data);
       } else {
         await reload();
       }
@@ -661,6 +654,168 @@ export default function CampaignDetailClient({
               </div>
             </div>
           )}
+
+          {/* Kostenstruktur & Abrechnungsvorlage (Creator-Pool, 15 % Gebuehr, Netto, USt., Brutto + PDF & Rechnungen) */}
+          {billingSummary && billingSummary.budgetCapCents > 0 && (() => {
+            const feePct = (billingSummary.platformFeeBps / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+            const poolPct = ((10_000 - billingSummary.platformFeeBps) / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+            const vatShortLabel =
+              billingSummary.vatRateType === 'de_19'
+                ? 'USt. (19 %)'
+                : billingSummary.vatRateType === 'eu_reverse_charge'
+                  ? 'USt. (0 % Reverse Charge)'
+                  : 'USt. (0 % Drittland)';
+            const copyAccountingSummary = () => {
+              const lines = [
+                `UGC VZ Kostenaufstellung — ${campaign.title} (${campaign.publicId})`,
+                `Auftraggeber: ${billingSummary.billingCompany || campaign.brandDisplayName}${billingSummary.billingEmail ? ` (${billingSummary.billingEmail})` : ''}`,
+                ...(billingSummary.billingAddress ? [`Rechnungsadresse: ${billingSummary.billingAddress}`] : []),
+                ...(billingSummary.billingVatId ? [`USt-IdNr.: ${billingSummary.billingVatId}`] : []),
+                '',
+                `Creator-Pool (${poolPct} %, max. Auszahlung): ${fmtEurCents(billingSummary.creatorPoolCapCents)}`,
+                `Servicegebühr UGC VZ (${feePct} %, enthalten): ${fmtEurCents(billingSummary.platformFeeCapCents)}`,
+                `Kampagnen-Budget (Netto / Wallet): ${fmtEurCents(billingSummary.budgetCapCents)}`,
+                `${vatShortLabel}: ${fmtEurCents(billingSummary.vatCents)}`,
+                `Gesamtbetrag (Brutto): ${fmtEurCents(billingSummary.grossTotalCents)}`,
+                '',
+                'Hinweis: Unverbindliche Kostenaufstellung / Abrechnungsvorlage (keine Rechnung). Steuerkonforme Rechnung (RE-...) wird bei Wallet-Aufladung erstellt.',
+              ];
+              void copyText(lines.join('\n'), 'Kostenaufstellung für Buchhaltung');
+            };
+            const handleDraftBudgetSave = (e: FormEvent) => {
+              e.preventDefault();
+              const nextEur = Math.round(Number(draftBudgetInput.replace(',', '.')));
+              if (!Number.isFinite(nextEur) || nextEur < 100 || nextEur > 1_000_000) {
+                toast.error('Bitte gib ein Netto-Budget zwischen 100 € und 1.000.000 € ein.');
+                return;
+              }
+              void patchCampaign({ totalBudgetEur: nextEur });
+            };
+
+            return (
+              <section
+                aria-labelledby="campaign-cost-structure-heading"
+                className="mt-5 rounded-card border border-[#DCE2EA] bg-white p-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#06458F]">
+                      Kostenstruktur &amp; Abrechnungsvorlage
+                    </p>
+                    <h2 id="campaign-cost-structure-heading" className="mt-0.5 text-base font-bold text-[#202124]">
+                      Budget-Aufteilung (Netto, Gebühr &amp; USt.) zum Weiterreichen
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#5C6470]">
+                      Wallet dieses Kontos: <strong className="tabular-nums text-[#202124]">{fmtEurCents(billingSummary.walletAvailableCents)}</strong> verfügbar
+                      {' · '}
+                      <strong className="tabular-nums text-[#202124]">{fmtEurCents(billingSummary.walletReservedCents)}</strong> reserviert
+                      {billingSummary.billingCountry ? ` · Steuerland ${billingSummary.billingCountry}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={`/api/brand/campaigns/${encodeURIComponent(campaign.publicId)}/cost-summary.pdf`}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-button bg-[#06458F] px-3.5 text-xs font-semibold text-white hover:bg-[#053673]"
+                    >
+                      <Download size={14} aria-hidden="true" />
+                      Kostenaufstellung (PDF)
+                    </a>
+                    <button
+                      type="button"
+                      onClick={copyAccountingSummary}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-button border border-[#DCE2EA] bg-white px-3.5 text-xs font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F]"
+                    >
+                      <Copy size={13} aria-hidden="true" />
+                      Für Buchhaltung kopieren
+                    </button>
+                  </div>
+                </div>
+
+                <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 py-2.5">
+                    <dt className="text-xs text-[#5C6470]">Creator-Pool ({poolPct} %)</dt>
+                    <dd className="mt-0.5 text-base font-bold tabular-nums text-[#202124]">
+                      {fmtEurCents(billingSummary.creatorPoolCapCents)}
+                    </dd>
+                  </div>
+                  <div className="rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 py-2.5">
+                    <dt className="text-xs text-[#5C6470]">Servicegebühr ({feePct} %)</dt>
+                    <dd className="mt-0.5 text-base font-bold tabular-nums text-[#202124]">
+                      {fmtEurCents(billingSummary.platformFeeCapCents)}
+                    </dd>
+                  </div>
+                  <div className="rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 py-2.5">
+                    <dt className="text-xs text-[#5C6470]">Budget Netto (Wallet)</dt>
+                    <dd className="mt-0.5 text-base font-bold tabular-nums text-[#202124]">
+                      {fmtEurCents(billingSummary.budgetCapCents)}
+                    </dd>
+                  </div>
+                  <div className="rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 py-2.5">
+                    <dt className="text-xs text-[#5C6470]">{vatShortLabel}</dt>
+                    <dd className="mt-0.5 text-base font-bold tabular-nums text-[#202124]">
+                      {fmtEurCents(billingSummary.vatCents)}
+                    </dd>
+                  </div>
+                  <div className="rounded-input border border-[#06458F]/30 bg-[#EBF2FA] px-3.5 py-2.5">
+                    <dt className="text-xs font-semibold text-[#06458F]">Gesamt (Brutto)</dt>
+                    <dd className="mt-0.5 text-base font-bold tabular-nums text-[#06458F]">
+                      {fmtEurCents(billingSummary.grossTotalCents)}
+                    </dd>
+                  </div>
+                </dl>
+
+                {campaign.status === 'draft' && !reservation && (
+                  <form
+                    onSubmit={handleDraftBudgetSave}
+                    className="mt-4 flex flex-wrap items-end gap-2.5 border-t border-[#EAEFF5] pt-3.5"
+                  >
+                    <label className="text-xs font-medium text-[#5C6470]">
+                      <span className="mb-1 block">Netto-Budget im Entwurf anpassen (€, inkl. {feePct} % Gebühr)</span>
+                      <input
+                        type="number"
+                        min={100}
+                        max={1000000}
+                        step={1}
+                        value={draftBudgetInput}
+                        onChange={(e) => setDraftBudgetInput(e.target.value)}
+                        className="min-h-[38px] w-40 rounded-input border border-[#DCE2EA] bg-white px-3 text-sm font-semibold tabular-nums text-[#202124] outline-none focus:border-[#06458F]"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={busyId === 'campaign'}
+                      className="min-h-[38px] rounded-button border border-[#06458F] bg-white px-3.5 text-xs font-semibold text-[#06458F] hover:bg-[#EBF2FA] disabled:opacity-50"
+                    >
+                      {busyId === 'campaign' ? 'Speichere …' : 'Budget aktualisieren'}
+                    </button>
+                    <span className="text-xs text-[#5C6470]">
+                      Tipp: Für 1.500 € vollen Creator-Pool bei 15 % Gebühr beträgt das Netto-Budget 1.765 € (2.100,35 € brutto).
+                    </span>
+                  </form>
+                )}
+
+                {billingSummary.settledInvoices.length > 0 ? (
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#EAEFF5] pt-3.5 text-xs text-[#5C6470]">
+                    <span className="font-semibold text-[#202124]">Bezahlte Wallet-Rechnungen (PDF):</span>
+                    {billingSummary.settledInvoices.map((inv) => (
+                      <a
+                        key={inv.id}
+                        href={`/api/brand/invoices/${encodeURIComponent(inv.id)}/pdf`}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-3 py-1 font-semibold tabular-nums text-[#06458F] hover:border-[#06458F] hover:bg-[#EBF2FA]"
+                      >
+                        <Download size={12} aria-hidden="true" />
+                        {inv.invoiceNumber} · {fmtEurCents(inv.amountCents)} netto ({fmtEurCents(inv.totalChargedCents)} brutto)
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-xs text-[#5C6470]">
+                    Die steuerkonforme Rechnung (<code className="font-mono">RE-…</code>) wird automatisch erzeugt, sobald das Guthaben für dieses Konto eingebucht bzw. aufgeladen wurde.
+                  </p>
+                )}
+              </section>
+            );
+          })()}
 
           {(campaign.description || campaign.briefingChecklist.length > 0 || campaign.requiredMention || campaign.requiredHashtags) && (
             <div className="mt-4 space-y-3 rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-4 text-sm leading-6 text-[#5C6470]">

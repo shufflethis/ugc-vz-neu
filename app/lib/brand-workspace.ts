@@ -2,7 +2,15 @@ import crypto from 'node:crypto';
 import type { getDatabase } from '@/app/lib/database';
 import { BRAND_LOGIN_TTL_MINUTES } from '@/app/lib/brand-login-email';
 import { humanizePriceText, safePortfolioUrl } from '@/app/lib/creator-public';
-import { calculateCountedTkpCents, getActivePromo } from '@/app/lib/platform-pricing';
+import { calculateCountedTkpCents, getActivePromo, STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import {
+  calculateBrandTopupBreakdown,
+  formatBrandBillingAddress,
+  normalizeBrandBillingCountry,
+  normalizeBrandVatId,
+  splitBudgetCapCents,
+  type BrandBillingProfile,
+} from '@/app/lib/payments-ledger';
 import {
   detectHighRiskKeywords,
   getHighRiskFeeBps,
@@ -194,12 +202,41 @@ export interface CampaignReservationView {
   status: 'active' | 'closed';
 }
 
+export interface CampaignSettledInvoiceLink {
+  id: string;
+  invoiceNumber: string;
+  amountCents: number;
+  vatCents: number;
+  totalChargedCents: number;
+  method: string;
+  createdAt: string;
+}
+
+export interface CampaignBillingSummaryView {
+  budgetCapCents: number;
+  platformFeeBps: number;
+  creatorPoolCapCents: number;
+  platformFeeCapCents: number;
+  vatRateType: 'de_19' | 'eu_reverse_charge' | 'non_eu_export' | 'legacy_0';
+  vatCents: number;
+  grossTotalCents: number;
+  billingCompany: string;
+  billingEmail: string;
+  billingAddress: string;
+  billingCountry: string;
+  billingVatId: string;
+  walletAvailableCents: number;
+  walletReservedCents: number;
+  settledInvoices: CampaignSettledInvoiceLink[];
+}
+
 export interface BrandCampaignDetail {
   campaign: CampaignSummary & { description: string };
   applications: CampaignApplicationView[];
   submissions: CampaignSubmissionView[];
   report: CampaignPerformanceReport;
   reservation?: CampaignReservationView | null;
+  billingSummary?: CampaignBillingSummaryView | null;
 }
 
 export interface CreatorCampaignItem {
@@ -1655,6 +1692,137 @@ export async function getBrandCampaignDetail(
     if (resErr?.code !== '42P01' && resErr?.code !== '42703') throw resErr;
   }
 
+  // Kostenstruktur & Abrechnungsvorlage (Creator-Pool, Servicegebuehr, USt., Brutto + bezahlte Rechnungen)
+  let billingSummary: CampaignBillingSummaryView | null = null;
+  try {
+    const [brandRow] = (await sql.query(
+      `SELECT email, company_name, contact_name FROM brand_accounts WHERE id = $1 LIMIT 1`,
+      [brandId],
+    )) as unknown as Array<{ email?: string; company_name?: string | null; contact_name?: string | null }>;
+
+    let walletRow: Record<string, unknown> | undefined;
+    try {
+      [walletRow] = (await sql.query(
+        `SELECT available_cents, reserved_cents,
+                billing_company, billing_country, billing_vat_id,
+                billing_street, billing_postal_code, billing_city
+         FROM brand_wallets
+         WHERE brand_id = $1
+         LIMIT 1`,
+        [brandId],
+      )) as unknown as Array<Record<string, unknown>>;
+    } catch (wErr: any) {
+      if (wErr?.code !== '42P01' && wErr?.code !== '42703') throw wErr;
+      try {
+        [walletRow] = (await sql.query(
+          `SELECT available_cents, reserved_cents
+           FROM brand_wallets
+           WHERE brand_id = $1
+           LIMIT 1`,
+          [brandId],
+        )) as unknown as Array<Record<string, unknown>>;
+      } catch (wErr2: any) {
+        if (wErr2?.code !== '42P01') throw wErr2;
+      }
+    }
+
+    let settledInvoices: CampaignSettledInvoiceLink[] = [];
+    try {
+      const invRows = (await sql.query(
+        `SELECT id, invoice_number, amount_cents, COALESCE(vat_cents, 0)::bigint AS vat_cents,
+                total_charged_cents, method, created_at
+         FROM wallet_topups
+         WHERE brand_id = $1 AND status = 'succeeded'
+         ORDER BY created_at DESC
+         LIMIT 5`,
+        [brandId],
+      )) as unknown as Array<Record<string, unknown>>;
+      settledInvoices = invRows.map((row) => ({
+        id: String(row.id),
+        invoiceNumber: String(row.invoice_number || `RE-${String(row.id).slice(0, 8)}`),
+        amountCents: Number(row.amount_cents || 0),
+        vatCents: Number(row.vat_cents || 0),
+        totalChargedCents: Number(row.total_charged_cents || 0),
+        method: String(row.method || ''),
+        createdAt: new Date(String(row.created_at)).toISOString(),
+      }));
+    } catch (invErr: any) {
+      if (invErr?.code !== '42P01' && invErr?.code !== '42703') throw invErr;
+      try {
+        const invRows = (await sql.query(
+          `SELECT id, invoice_number, amount_cents, total_charged_cents, method, created_at
+           FROM wallet_topups
+           WHERE brand_id = $1 AND status = 'succeeded'
+           ORDER BY created_at DESC
+           LIMIT 5`,
+          [brandId],
+        )) as unknown as Array<Record<string, unknown>>;
+        settledInvoices = invRows.map((row) => ({
+          id: String(row.id),
+          invoiceNumber: String(row.invoice_number || `RE-${String(row.id).slice(0, 8)}`),
+          amountCents: Number(row.amount_cents || 0),
+          vatCents: Math.max(0, Number(row.total_charged_cents || 0) - Number(row.amount_cents || 0)),
+          totalChargedCents: Number(row.total_charged_cents || 0),
+          method: String(row.method || ''),
+          createdAt: new Date(String(row.created_at)).toISOString(),
+        }));
+      } catch (invErr2: any) {
+        if (invErr2?.code !== '42P01') throw invErr2;
+      }
+    }
+
+    const budgetCapCents = reservation
+      ? reservation.budgetCapCents
+      : totalBudgetEur && totalBudgetEur > 0
+        ? Math.round(totalBudgetEur * 100)
+        : 0;
+    const platformFeeBps = reservation
+      ? reservation.platformFeeBps
+      : campRow.platform_fee_bps != null
+        ? Number(campRow.platform_fee_bps)
+        : STANDARD_BRAND_FEE_BPS;
+
+    const billingCountry = normalizeBrandBillingCountry(String(walletRow?.billing_country || 'DE'));
+    const billingProfile: BrandBillingProfile = {
+      company:
+        String(walletRow?.billing_company || '') ||
+        String(brandRow?.company_name || '') ||
+        String(campRow.brand_display_name || '') ||
+        String(brandRow?.contact_name || ''),
+      country: billingCountry,
+      vatId: normalizeBrandVatId(String(walletRow?.billing_vat_id || ''), billingCountry),
+      street: String(walletRow?.billing_street || ''),
+      postalCode: String(walletRow?.billing_postal_code || ''),
+      city: String(walletRow?.billing_city || ''),
+    };
+
+    const split = splitBudgetCapCents(budgetCapCents, platformFeeBps);
+    const topupCalc =
+      budgetCapCents > 0
+        ? calculateBrandTopupBreakdown(budgetCapCents, 'bank_transfer', billingProfile)
+        : { vatRateType: 'de_19' as const, vatCents: 0, totalChargedCents: 0 };
+
+    billingSummary = {
+      budgetCapCents,
+      platformFeeBps,
+      creatorPoolCapCents: split.creatorPoolCapCents,
+      platformFeeCapCents: split.platformFeeCapCents,
+      vatRateType: topupCalc.vatRateType,
+      vatCents: topupCalc.vatCents,
+      grossTotalCents: topupCalc.totalChargedCents,
+      billingCompany: billingProfile.company,
+      billingEmail: String(brandRow?.email || ''),
+      billingAddress: formatBrandBillingAddress(billingProfile),
+      billingCountry,
+      billingVatId: billingProfile.vatId,
+      walletAvailableCents: Number(walletRow?.available_cents || 0),
+      walletReservedCents: Number(walletRow?.reserved_cents || 0),
+      settledInvoices,
+    };
+  } catch {
+    billingSummary = null;
+  }
+
   return {
     campaign: {
       id: String(campRow.id),
@@ -1715,6 +1883,7 @@ export async function getBrandCampaignDetail(
     submissions,
     report,
     reservation,
+    billingSummary,
   };
 }
 

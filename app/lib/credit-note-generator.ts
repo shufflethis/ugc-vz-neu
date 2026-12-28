@@ -639,6 +639,236 @@ export async function generateBrandTopupInvoicePdf(input: {
   return pdfDoc.save();
 }
 
+export interface CampaignCostSummaryPdfInput {
+  campaignPublicId: string;
+  campaignTitle: string;
+  compensationModelLabel: string;
+  rateSummary?: string;
+  maxPayoutPerCreatorLabel?: string;
+  periodLabel?: string;
+  issuedAtIso: string;
+  brandCompany: string;
+  brandEmail: string;
+  brandAddress?: string;
+  brandCountry?: string;
+  brandVatId?: string;
+  budgetCapCents: number;
+  platformFeeBps: number;
+  creatorPoolCapCents: number;
+  platformFeeCapCents: number;
+  vatRateType: BrandVatRateType;
+  vatCents: number;
+  grossTotalCents: number;
+  reservationStatus?: 'active' | 'closed' | 'draft';
+  releasedCreatorCents?: number;
+  releasedFeeCents?: number;
+}
+
+/**
+ * Erzeugt eine kompakte, rechtssichere PDF-Kostenaufstellung / Abrechnungsvorlage
+ * fuer Buchhaltung, interne Freigabe oder Agentur-Weiterberechnung (ausdruecklich keine Rechnung).
+ */
+export async function generateCampaignCostSummaryPdf(
+  input: CampaignCostSummaryPdfInput,
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle(`Kostenaufstellung ${input.campaignPublicId}`);
+  pdfDoc.setAuthor(PLATFORM_ISSUER.company);
+  pdfDoc.setSubject(`UGC VZ Kostenaufstellung ${input.campaignPublicId}`);
+
+  const page = pdfDoc.addPage([595.28, 841.89]);
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const brandBlue = rgb(0.024, 0.271, 0.561); // #06458F
+  const brandRed = rgb(0.949, 0.027, 0.165); // #F2072A
+  const ink = rgb(0.125, 0.129, 0.141); // #202124
+  const muted = rgb(0.361, 0.392, 0.439); // #5C6470
+  const line = rgb(0.863, 0.886, 0.918); // #DCE2EA
+  const softBg = rgb(0.961, 0.969, 0.98); // #F5F7FA
+
+  // ugcVZ Brand CI Kopfstreifen
+  page.drawRectangle({ x: 0, y: 833, width: 490, height: 9, color: brandBlue });
+  page.drawRectangle({ x: 490, y: 833, width: 105.28, height: 9, color: brandRed });
+
+  let y = 795;
+  const left = 50;
+
+  page.drawText('ugc', { x: left, y: y + 18, size: 11, font: bold, color: brandBlue });
+  page.drawText('VZ', { x: left + 20, y: y + 18, size: 11, font: bold, color: brandRed });
+  page.drawText('  Das Creatorverzeichnis · ugc-vz.de', { x: left + 36, y: y + 18, size: 8.5, font, color: muted });
+
+  page.drawText('KOSTENAUFSTELLUNG', { x: left, y: y - 4, size: 20, font: bold, color: brandBlue });
+  page.drawText(sanitizeWinAnsi(input.campaignPublicId), { x: 410, y, size: 12, font: bold, color: ink });
+  y -= 22;
+  page.drawText('Abrechnungsvorlage / Budget-Kalkulation (keine Rechnung i. S. d. § 14 UStG)', {
+    x: left,
+    y,
+    size: 9,
+    font: bold,
+    color: muted,
+  });
+  page.drawText(`Stand: ${formatDateDe(input.issuedAtIso)}`, { x: 410, y, size: 9, font, color: muted });
+
+  y -= 24;
+  page.drawLine({ start: { x: left, y }, end: { x: 545, y }, thickness: 1, color: line });
+  y -= 22;
+
+  page.drawText('Marke / Auftraggeber:', { x: left, y, size: 9, font: bold, color: muted });
+  page.drawText('Plattform-Betreiber:', { x: 310, y, size: 9, font: bold, color: muted });
+  y -= 16;
+  page.drawText(sanitizeWinAnsi(input.brandCompany || input.brandEmail), { x: left, y, size: 11, font: bold, color: ink });
+  page.drawText(PLATFORM_ISSUER.company, { x: 310, y, size: 11, font: bold, color: ink });
+  y -= 15;
+  if (input.brandAddress) {
+    page.drawText(sanitizeWinAnsi(input.brandAddress), { x: left, y, size: 9.5, font, color: ink });
+  } else {
+    page.drawText(sanitizeWinAnsi(input.brandEmail), { x: left, y, size: 9.5, font, color: muted });
+  }
+  page.drawText(`${PLATFORM_ISSUER.street}, ${PLATFORM_ISSUER.postalCode} ${PLATFORM_ISSUER.city}`, {
+    x: 310,
+    y,
+    size: 9.5,
+    font,
+    color: ink,
+  });
+  y -= 14;
+  const recipientSubline = input.brandVatId
+    ? `USt-IdNr.: ${input.brandVatId}`
+    : input.brandAddress
+      ? input.brandEmail
+      : '';
+  if (recipientSubline) {
+    page.drawText(sanitizeWinAnsi(recipientSubline), { x: left, y, size: 9, font, color: muted });
+  }
+  page.drawText(`USt-IdNr.: ${PLATFORM_ISSUER.vatId}`, { x: 310, y, size: 9, font, color: muted });
+
+  // Kampagnendaten-Box
+  y -= 28;
+  const metaLines: string[] = [
+    `Kampagne: ${input.campaignTitle} (${input.campaignPublicId})`,
+    `Vergütungsmodell: ${input.compensationModelLabel}${input.rateSummary ? ` · ${input.rateSummary}` : ''}`,
+  ];
+  if (input.maxPayoutPerCreatorLabel) {
+    metaLines.push(`Höchstvergütung je Creator: ${input.maxPayoutPerCreatorLabel}`);
+  }
+  if (input.periodLabel) {
+    metaLines.push(`Zeitraum / Zählende: ${input.periodLabel}`);
+  }
+  const statusLabel =
+    input.reservationStatus === 'active'
+      ? 'Budget im Wallet reserviert (Kampagne aktiv)'
+      : input.reservationStatus === 'closed'
+        ? 'Kampagne abgeschlossen'
+        : 'Entwurf (Budget noch nicht reserviert)';
+  metaLines.push(`Budget-Status: ${statusLabel}`);
+
+  const boxHeight = metaLines.length * 15 + 16;
+  page.drawRectangle({ x: left, y: y - boxHeight + 10, width: 495, height: boxHeight, color: softBg });
+  for (const mLine of metaLines) {
+    page.drawText(sanitizeWinAnsi(mLine), { x: left + 10, y: y - 4, size: 9.5, font, color: ink });
+    y -= 15;
+  }
+
+  // Kostenstruktur-Tabelle
+  y -= 28;
+  page.drawRectangle({ x: left, y: y - 6, width: 495, height: 22, color: softBg });
+  page.drawText('Kostenposition', { x: left + 8, y, size: 9, font: bold, color: ink });
+  page.drawText('Netto', { x: 455, y, size: 9, font: bold, color: ink });
+  y -= 24;
+
+  const feePctLabel = (input.platformFeeBps / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+  const poolPctLabel = ((10_000 - input.platformFeeBps) / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+
+  page.drawText(sanitizeWinAnsi(`Creator-Vergütungspool (${poolPctLabel} %, max. Auszahlung an Creator)`), {
+    x: left + 8,
+    y,
+    size: 10,
+    font,
+    color: ink,
+  });
+  page.drawText(formatEur(input.creatorPoolCapCents), { x: 455, y, size: 10, font, color: ink });
+  y -= 18;
+
+  page.drawText(sanitizeWinAnsi(`Servicegebühr UGC VZ (${feePctLabel} %, im Kampagnen-Budget enthalten)`), {
+    x: left + 8,
+    y,
+    size: 10,
+    font,
+    color: ink,
+  });
+  page.drawText(formatEur(input.platformFeeCapCents), { x: 455, y, size: 10, font, color: ink });
+
+  y -= 26;
+  page.drawLine({ start: { x: 290, y }, end: { x: 545, y }, thickness: 1, color: line });
+  y -= 18;
+
+  page.drawText('Kampagnen-Budget (Netto / Wallet):', { x: 290, y, size: 10, font, color: ink });
+  page.drawText(formatEur(input.budgetCapCents), { x: 455, y, size: 10, font, color: ink });
+  y -= 16;
+
+  const vatLabel =
+    input.vatRateType === 'de_19'
+      ? 'Umsatzsteuer (19 %):'
+      : input.vatRateType === 'eu_reverse_charge'
+        ? 'Umsatzsteuer (Reverse Charge):'
+        : input.vatRateType === 'non_eu_export'
+          ? 'Umsatzsteuer (0 %, Drittland):'
+          : 'Umsatzsteuer (0 %):';
+  page.drawText(vatLabel, { x: 290, y, size: 10, font, color: ink });
+  page.drawText(formatEur(input.vatCents), { x: 455, y, size: 10, font, color: ink });
+  y -= 18;
+
+  page.drawText('Gesamtbetrag (Brutto):', { x: 290, y, size: 11, font: bold, color: brandBlue });
+  page.drawText(formatEur(input.grossTotalCents), { x: 455, y, size: 11, font: bold, color: brandBlue });
+
+  const releasedCreator = input.releasedCreatorCents ?? 0;
+  const releasedFee = input.releasedFeeCents ?? 0;
+  if (releasedCreator > 0 || releasedFee > 0) {
+    y -= 28;
+    page.drawText(
+      sanitizeWinAnsi(
+        `Aktuell abgerechnet: ${formatEur(releasedCreator)} Creator-Vergütung + ${formatEur(releasedFee)} Servicegebühr = ${formatEur(releasedCreator + releasedFee)} netto`,
+      ),
+      { x: left, y, size: 9, font: bold, color: ink },
+    );
+  }
+
+  const taxLegalNote =
+    input.vatRateType === 'de_19'
+      ? 'Kalkulation inkl. 19 % gesetzlicher Umsatzsteuer gemäß § 12 Abs. 1 UStG (Rechnungsempfänger DE).'
+      : input.vatRateType === 'eu_reverse_charge'
+        ? 'Kalkulation nach Reverse-Charge-Verfahren (0 % USt., § 3a Abs. 2 UStG / Art. 196 MwStSystRL).'
+        : input.vatRateType === 'non_eu_export'
+          ? 'Kalkulation als nicht steuerbare sonstige Leistung im Drittland (0 % USt., § 3a Abs. 2 UStG).'
+          : '';
+
+  y -= 34;
+  if (taxLegalNote) {
+    for (const noteLine of wrapWinAnsiLines(taxLegalNote, 90)) {
+      page.drawText(noteLine, { x: left, y, size: 9, font: bold, color: ink });
+      y -= 13;
+    }
+    y -= 4;
+  }
+
+  const infoLines = wrapWinAnsiLines(
+    'Hinweis: Diese Kostenaufstellung dient als Budget- und Abrechnungsvorlage (z. B. zur internen Freigabe oder Weiterberechnung durch Agenturen) und ersetzt keine Rechnung. Die steuerkonforme Rechnung (RE-...) wird automatisch bei Aufladung des Marken-Wallets unter ugc-vz.de/brand#wallet bereitgestellt. Abgerechnet werden nur tatsächlich geprüfte Leistungen; nicht verbrauchtes Guthaben bleibt im Wallet.',
+    92,
+  );
+  for (const infoLine of infoLines) {
+    page.drawText(infoLine, { x: left, y, size: 8.5, font, color: muted });
+    y -= 12;
+  }
+
+  page.drawLine({ start: { x: left, y: 72 }, end: { x: 545, y: 72 }, thickness: 0.75, color: line });
+  page.drawText(
+    `${PLATFORM_ISSUER.company} · ${PLATFORM_ISSUER.street}, ${PLATFORM_ISSUER.postalCode} ${PLATFORM_ISSUER.city} · USt-IdNr. ${PLATFORM_ISSUER.vatId}`,
+    { x: left, y: 54, size: 8, font, color: muted },
+  );
+
+  return pdfDoc.save();
+}
+
 /**
  * Erstellt und speichert eine fortlaufende Gutschrift (GS-YYYY-NNNNNN) idempotent für einen bezahlten Creator-Payout.
  */
