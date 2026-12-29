@@ -218,6 +218,52 @@ const spec = {
         },
       },
     },
+    '/api/v1/estimate': {
+      post: {
+        operationId: 'estimateCampaignCost',
+        summary: 'Kampagnenkosten & Gebuehren live berechnen',
+        description: description('estimate_campaign_cost'),
+        tags: ['meta'],
+        requestBody: {
+          required: false,
+          content: { 'application/json': { schema: cleanSchema(AGENT_SCHEMAS.estimate_campaign_cost) } },
+        },
+        responses: {
+          '200': {
+            description: 'Live-Budget-, Gebuehren-, Steuer- und Zahlungsarten-Kalkulation.',
+            content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } },
+          },
+          ...problemResponses(),
+        },
+      },
+    },
+    '/api/v1/docs': {
+      get: {
+        operationId: 'getPlatformDocs',
+        summary: 'Plattform-, Preis-, API- und Auth-Dokumentation abrufen',
+        description: description('get_platform_docs'),
+        tags: ['meta'],
+        parameters: [
+          {
+            name: 'topic',
+            in: 'query',
+            required: false,
+            description: 'Dokumentationsthema (Default: all).',
+            schema: { type: 'string', enum: ['all', 'pricing', 'overview', 'api', 'auth'] },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Dokumentation als JSON (Standard) oder Markdown bei Accept: text/markdown.',
+            content: {
+              'application/json': { schema: { type: 'object', additionalProperties: true } },
+              'text/markdown': { schema: { type: 'string' } },
+            },
+          },
+          ...problemResponses(),
+        },
+      },
+    },
     '/api/v1/vocab': {
       get: {
         operationId: 'getVocab',

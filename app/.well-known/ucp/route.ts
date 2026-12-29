@@ -93,6 +93,12 @@ const manifest = {
       'de.ugc-vz.vocab': [
         { version: UCP_VERSION, spec: specUrl, schema: `${baseUrl}/api/agent-schemas/get_vocab.json` },
       ],
+      'de.ugc-vz.cost_estimate': [
+        { version: UCP_VERSION, spec: specUrl, schema: `${baseUrl}/api/agent-schemas/estimate_campaign_cost.json` },
+      ],
+      'de.ugc-vz.platform_docs': [
+        { version: UCP_VERSION, spec: specUrl, schema: `${baseUrl}/api/agent-schemas/get_platform_docs.json` },
+      ],
     },
     // Pflichtfeld laut Spec, auch wenn leer -- wir vermitteln keine Zahlungen.
     payment_handlers: {},
@@ -107,31 +113,39 @@ const manifest = {
     url: baseUrl,
     logo: `${baseUrl}/ugc-vz-logo.webp`,
     description:
-      'Deutsche Creator-Kampagnen-Plattform (DACH) fuer echte UGC-Creator: View-Kampagnen mit fester Budget-Obergrenze (15 % Servicegebuehr im Marken-Budget enthalten, 0 % fuer Creator, kein Abo) sowie direkte Creator-Suche.',
+      'Deutsche Creator-Kampagnen-Plattform (DACH) fuer echte UGC-Creator: kein Abo, 0 % fuer Creator. Reine Festpreis-Videos ohne Affiliate: 0 EUR Plattformgebuehr (Direktvermittlung). Pay-per-View, Hybrid, Retainer, Affiliate & Barter: 149 EUR netto bis 1.000 EUR, darueber 15 % im Budget enthalten.',
   },
   commerce: {
     checkout: {
       supported: false,
-      reason: 'Kein autonomer Agenten-Checkout ueber UCP; Kampagnen-Budgets werden von Brands im Workspace (https://ugc-vz.de/brands/workspace) verwaltet, direkte Anfragen laufen per E-Mail-Outreach.',
+      reason: 'Kein autonomer Agenten-Checkout ueber UCP; Kampagnen-Budgets werden von Brands im Workspace (https://ugc-vz.de/brand) verwaltet, direkte Anfragen laufen per E-Mail-Outreach.',
     },
     services: [
       {
-        name: 'UGC VZ Creator-Kampagnen (Pay-per-View / TKP)',
+        name: 'UGC VZ Creator-Kampagnen (Views, Hybrid, Retainer, Affiliate & Barter)',
         price_range: {
-          for_brands: 'Kein Monatsabo; 15 % Servicegebuehr im Kampagnen-Budget enthalten (SEPA 0 %, Karte +3 %)',
+          for_brands: 'Kein Monatsabo; 149 EUR netto Netzwerk-Fee bis 1.000 EUR, darueber 15 % im Budget enthalten (SEPA 0 %, Karte +3 %; ungenutztes Creator-Budget 100 % zurueck)',
           for_creators: '0 % Gebuehr (100 % Auszahlung des Creator-Anteils)',
           currency: 'EUR',
         },
         fulfillment: 'Briefing & Budget-Limit im Marken-Konto (https://ugc-vz.de/preise)',
       },
       {
-        name: 'UGC-Creator-Suche & Direkt-Outreach',
+        name: 'Reine Festpreis-Videos ohne Affiliate & Direkt-Outreach',
         price_range: {
-          for_brands: 'Suche & Kontaktanfrage kostenfrei ohne Abo',
-          creator_fees: 'individuell, Richtwerte im Creator-Profil (rate_text)',
+          for_brands: '0 EUR Plattformgebuehr (Direktvermittlung, keine Vorkasse, kein Abo)',
+          creator_fees: 'individuell, Richtwerte im Creator-Profil (rate_text) oder ueber estimate_campaign_cost',
           currency: 'EUR',
         },
         fulfillment: 'outreach_request -> Kontaktdaten per E-Mail an die Brand',
+      },
+      {
+        name: 'Betreute UGC-Produktion mit famefact',
+        price_range: {
+          for_brands: 'ab 700 EUR netto pro Video (keine zusaetzliche Plattformgebuehr)',
+          currency: 'EUR',
+        },
+        fulfillment: 'Anfrage unter https://ugc-vz.de/preise#videopakete',
       },
     ],
   },

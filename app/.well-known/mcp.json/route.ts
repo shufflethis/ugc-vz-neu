@@ -4,6 +4,7 @@
 // MCP_TOOLS abgeleitet - kann nicht vom Server abweichen.
 import { NextResponse } from 'next/server';
 import { MCP_TOOLS } from '@/app/lib/agent-tools';
+import { MCP_DOC_RESOURCES } from '@/app/lib/agent-docs';
 import { AGENT_LAYER_VERSION } from '@/app/lib/agent-version';
 
 export const dynamic = 'force-static';
@@ -15,7 +16,8 @@ const manifest = {
   displayName: 'UGC VZ Creator-Plattform',
   description: [
     'Plattform für Creator-Kampagnen im DACH-Raum (DE, AT, CH) mit Portfolio- und Social-Nachweisen.',
-    'Marken starten View-Kampagnen mit fester Budget-Obergrenze (15 % Servicegebühr im Budget enthalten, 0 % für Creator) oder fragen passende Profile gezielt an.',
+    'Kein Abo, 0 % für Creator. Reine Festpreis-Videos ohne Affiliate: 0 € Plattformgebühr (Direktvermittlung); Pay-per-View, Hybrid, Retainer, Affiliate & Barter: 149 € netto bis 1.000 €, darüber 15 % im Budget enthalten.',
+    'Inkl. Live-Budgetrechner (estimate_campaign_cost) und eingebetteter Markdown-Doku (get_platform_docs & ugc-vz://docs/*).',
   ].join(' '),
   version: AGENT_LAYER_VERSION,
   endpoint: `${BASE}/api/mcp`,
@@ -26,6 +28,13 @@ const manifest = {
     name: tool.name,
     description: tool.description,
     schema: `${BASE}/api/agent-schemas/${tool.name}.json`,
+  })),
+  resources: MCP_DOC_RESOURCES.map((doc) => ({
+    uri: doc.uri,
+    name: doc.name,
+    title: doc.title,
+    description: doc.description,
+    mimeType: doc.mimeType,
   })),
   documentation: `${BASE}/developers`,
   // Ohne API-Key und ohne Registrierung greift "Zustimmung durch Nutzung" nur,

@@ -13,6 +13,8 @@ import {
   getOutreachStatus,
   getVocab,
 } from '@/app/lib/agent-gateway';
+import { estimateCampaignCost } from '@/app/lib/agent-pricing-estimator';
+import { getPlatformDocs } from '@/app/lib/agent-docs';
 import { CREATOR_LIST_WIDGET_URI } from '@/app/lib/mcp-widget';
 
 // Gleiches Format wie CREATOR_PUBLIC_ID_RE in app/lib/agent-gateway.ts.
@@ -203,6 +205,72 @@ const GET_VOCAB_DESCRIPTION = [
 
 const getVocabSchema = z.object({});
 
+const ESTIMATE_CAMPAIGN_COST_DESCRIPTION = [
+  'Calculates live UGC VZ campaign costs and platform fees directly from current pricing rules and',
+  '(when configured) live DACH creator benchmarks. Pure fixed-price video campaigns without affiliate',
+  'tracking have 0 EUR platform fee (direct brand-to-creator settlement, no upfront reservation).',
+  'Pay-per-view (TKP), hybrid, retainer, affiliate, barter, and fixed-price with affiliate use a',
+  '149 EUR net flat network fee up to 1,000 EUR campaign volume and 15% included above 1,000 EUR',
+  '(100% of unused creator budget refunded). Managed production with famefact starts at 700 EUR net',
+  'per video. Creators pay 0%. Also calculates VAT (DE 19%, EU reverse charge, non-EU 0%) and',
+  'payment surcharges (SEPA/bank 0%, card +3%). [DE]',
+  'Berechnet aktuelle UGC-VZ-Kampagnenkosten und Gebuehren live aus der echten Preislogik:',
+  'Reine Festpreis-Videos ohne Affiliate kosten 0 EUR Plattformgebuehr (Direktvermittlung ohne Vorkasse);',
+  'Views/TKP, Hybrid, Retainer, Affiliate, Barter und Festpreis mit Affiliate kosten 149 EUR netto bis',
+  '1.000 EUR Volumen, darueber 15 % im Budget enthalten (100 % ungenutztes Creator-Budget zurueck).',
+  'Betreute Produktion mit famefact ab 700 EUR netto/Video. Creator zahlen 0 %. Inkl. USt.- und',
+  'Zahlungsarten-Rechnung sowie Vergleich zu Speekly, Noovid und Influee.',
+].join(' ');
+
+const estimateCampaignCostSchema = z.object({
+  mode: z
+    .enum([
+      'fixed_video',
+      'pay_per_view',
+      'hybrid',
+      'retainer',
+      'affiliate',
+      'barter',
+      'managed_production',
+      'compare_all',
+    ])
+    .optional(),
+  video_count: z.number().int().min(1).max(50).optional(),
+  format: z
+    .enum(['social_clip', 'product_test', 'testimonial', 'tutorial', 'branded_story'])
+    .optional(),
+  usage_rights: z.enum(['organic', 'paid_3m', 'paid_12m', 'buyout_24m']).optional(),
+  experience: z.enum(['starter', 'experienced', 'pro']).optional(),
+  extra_hooks: z.number().int().min(0).max(5).optional(),
+  include_raw_files: z.boolean().optional(),
+  include_whitelisting: z.boolean().optional(),
+  niche: z.string().max(80).optional(),
+  budget_eur: z.number().min(1).max(1_000_000).optional(),
+  price_per_video_eur: z.number().min(1).max(50_000).optional(),
+  tkp_eur: z.number().min(0.5).max(500).optional(),
+  target_views: z.number().int().min(1000).max(100_000_000).optional(),
+  affiliate_enabled: z.boolean().optional(),
+  billing_country: z.string().min(2).max(5).optional(),
+  has_eu_vat_id: z.boolean().optional(),
+  payment_method: z.enum(['sepa', 'bank_transfer', 'card']).optional(),
+});
+
+const GET_PLATFORM_DOCS_DESCRIPTION = [
+  'Returns up-to-date UGC VZ documentation directly inside MCP as Markdown without leaving your client:',
+  'platform overview, current two-tier pricing & fee rules, API/MCP/REST/WebMCP/A2A/UCP developer docs,',
+  'and authentication/Web Bot Auth (RFC 9421) details. Optional topic: all (default), pricing, overview,',
+  'api, or auth. Also available as MCP resources under ugc-vz://docs/*. [DE]',
+  'Liefert aktuelle UGC-VZ-Dokumentation direkt als Markdown im MCP-Kontext: Plattform-Ueberblick,',
+  'zweistufiges Preismodell (0 EUR Fixpreis ohne Affiliate, 149 EUR / 15 % fuer Views & Affiliate,',
+  'Creator 0 %, famefact ab 700 EUR), Entwickler-Doku (MCP, REST /api/v1, OpenAPI, WebMCP, A2A, UCP)',
+  'und Auth-Regeln inkl. Web Bot Auth (RFC 9421). Optionaler Filter topic: all, pricing, overview,',
+  'api oder auth.',
+].join(' ');
+
+const getPlatformDocsSchema = z.object({
+  topic: z.enum(['all', 'pricing', 'overview', 'api', 'auth']).optional(),
+});
+
 export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'search_creators',
@@ -297,6 +365,52 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         return toolResult(result);
       } catch (error) {
         return toolError('get_vocab', error);
+      }
+    },
+  },
+  {
+    name: 'estimate_campaign_cost',
+    description: ESTIMATE_CAMPAIGN_COST_DESCRIPTION,
+    inputSchema: estimateCampaignCostSchema,
+    annotations: READ_ONLY_ANNOTATIONS,
+    handler: async (args) => {
+      try {
+        const result = await estimateCampaignCost({
+          mode: args.mode,
+          videoCount: args.video_count,
+          format: args.format,
+          usageRights: args.usage_rights,
+          experience: args.experience,
+          extraHooks: args.extra_hooks,
+          includeRawFiles: args.include_raw_files,
+          includeWhitelisting: args.include_whitelisting,
+          niche: args.niche,
+          budgetEur: args.budget_eur,
+          pricePerVideoEur: args.price_per_video_eur,
+          tkpEur: args.tkp_eur,
+          targetViews: args.target_views,
+          affiliateEnabled: args.affiliate_enabled,
+          billingCountry: args.billing_country,
+          hasEuVatId: args.has_eu_vat_id,
+          paymentMethod: args.payment_method,
+        });
+        return toolResult(result);
+      } catch (error) {
+        return toolError('estimate_campaign_cost', error);
+      }
+    },
+  },
+  {
+    name: 'get_platform_docs',
+    description: GET_PLATFORM_DOCS_DESCRIPTION,
+    inputSchema: getPlatformDocsSchema,
+    annotations: READ_ONLY_ANNOTATIONS,
+    handler: async (args) => {
+      try {
+        const result = getPlatformDocs(args.topic ?? 'all');
+        return toolResult(result);
+      } catch (error) {
+        return toolError('get_platform_docs', error);
       }
     },
   },

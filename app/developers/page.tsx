@@ -62,13 +62,19 @@ export default function DevelopersPage() {
             <h2 className={h2}>REST-API (OpenAPI 3.1)</h2>
             <p className="leading-7 text-ink-soft mb-4">
               Spezifikation: <a className="font-semibold text-geo-violet underline" href="/openapi.json">/openapi.json</a> mit
-              fünf Operationen: <code>searchCreators</code>, <code>getCreator</code>, <code>requestOutreach</code>,{' '}
-              <code>getOutreachStatus</code>, <code>getVocab</code>. Fehler kommen als RFC 7807
+              sieben Operationen: <code>searchCreators</code>, <code>getCreator</code>, <code>estimateCampaignCost</code>,{' '}
+              <code>getPlatformDocs</code>, <code>requestOutreach</code>, <code>getOutreachStatus</code>, <code>getVocab</code>. Fehler kommen als RFC 7807
               (<code>application/problem+json</code>) mit Fehlercode und Lösungshinweis.
             </p>
             <pre className={code}>{`curl -X POST https://ugc-vz.de/api/v1/creators/search \\
   -H "Content-Type: application/json" \\
-  -d '{"query":"Beauty-Creator in Berlin für TikTok-Produktvideo","max_results":5}'`}</pre>
+  -d '{"query":"Beauty-Creator in Berlin für TikTok-Produktvideo","max_results":5}'
+
+curl -X POST https://ugc-vz.de/api/v1/estimate \\
+  -H "Content-Type: application/json" \\
+  -d '{"mode":"compare_all","video_count":3,"format":"social_clip","usage_rights":"paid_12m","niche":"beauty"}'
+
+curl -H "Accept: text/markdown" "https://ugc-vz.de/api/v1/docs?topic=pricing"`}</pre>
             <p className="mt-4 text-sm leading-6 text-ink-soft">
               <strong className="text-ink">Wichtig:</strong> <code>POST /api/v1/outreach</code> löst eine{' '}
               <strong className="text-ink">echte Kontaktanfrage mit E-Mail-Versand</strong> aus und ist kein Test-Endpunkt.
@@ -90,9 +96,13 @@ claude mcp add --transport http ugc-vz https://ugc-vz.de/api/mcp
     "command": "npx",
     "args": ["-y", "mcp-remote", "https://ugc-vz.de/api/mcp"] } } }`}</pre>
             <p className="mt-4 text-sm leading-6 text-ink-soft">
-              5 Tools: <code>search_creators</code>, <code>get_creator</code>, <code>request_outreach</code>,{' '}
-              <code>get_outreach_status</code>, <code>get_vocab</code>. Suchergebnisse enthalten niemals
-              private Kontaktdaten.
+              7 Tools: <code>search_creators</code>, <code>get_creator</code>, <code>estimate_campaign_cost</code>,{' '}
+              <code>get_platform_docs</code>, <code>request_outreach</code>, <code>get_outreach_status</code>, <code>get_vocab</code>.
+              Suchergebnisse enthalten niemals private Kontaktdaten.
+            </p>
+            <p className="mt-2 text-sm leading-6 text-ink-soft">
+              4 Markdown-Resources direkt im MCP: <code>ugc-vz://docs/pricing</code>, <code>ugc-vz://docs/overview</code>,{' '}
+              <code>ugc-vz://docs/api</code>, <code>ugc-vz://docs/auth</code> (plus das interaktive <code>creator-list</code>-Widget).
             </p>
             <p className="mt-3 text-sm leading-6 text-ink-soft">
               Gelistet im{' '}
@@ -157,7 +167,7 @@ claude mcp add --transport http ugc-vz https://ugc-vz.de/api/mcp
               <li><strong className="text-ink">Fehlerformat:</strong> RFC 7807 <code>application/problem+json</code> mit <code>code</code>, <code>detail</code> und <code>resolution</code>; unbekannte <code>/api/*</code>-Pfade antworten strukturiert mit 404.</li>
               <li><strong className="text-ink">Rate-Limits:</strong> IP-basiert; Suche zählt mehrfach. Bei 429 den <code>Retry-After</code>-Header beachten. Höhere Limits über <a className="underline" href="https://web-bot-auth.org" rel="noopener noreferrer" target="_blank">Web Bot Auth</a>-Signaturen.</li>
               <li><strong className="text-ink">Datenschutz:</strong> Öffentliche Endpunkte geben niemals private Kontaktdaten zurück. Kontaktdaten erhält die Marke erst nach bewusster Anfrage per E-Mail.</li>
-              <li><strong className="text-ink">Kosten:</strong> Suche, Profilabruf und Direkt-Outreach über die API sind ohne Abo nutzbar. Bei Kampagnen-Abrechnung im Marken-Konto sind 15 % Servicegebühr im Marken-Budget enthalten (0 % für Creator, Details auf <Link className="underline" href="/preise">/preise</Link>).</li>
+              <li><strong className="text-ink">Kosten:</strong> Suche, Profilabruf, Budgetrechner und Doku sind ohne Abo nutzbar. Reine Festpreis-Videos ohne Affiliate: 0 € Plattformgebühr (Direktvermittlung); Pay-per-View, Hybrid, Retainer, Affiliate &amp; Barter: 149 € netto bis 1.000 €, darüber 15 % im Marken-Budget enthalten (0 % für Creator, betreute Produktion ab 700 € netto/Video, Details auf <Link className="underline" href="/preise">/preise</Link>).</li>
               <li><strong className="text-ink">Versionierung &amp; Deprecation:</strong> URL-Versionierung (<code>/api/v1</code>). Abkündigungen kündigen wir mindestens 6 Monate vorher an, per <code>Deprecation</code>- und <code>Sunset</code>-Header auf den betroffenen Endpunkten und hier auf dieser Seite.</li>
             </ul>
           </section>

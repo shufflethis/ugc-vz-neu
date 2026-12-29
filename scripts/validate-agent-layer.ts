@@ -91,9 +91,17 @@ console.log('OK: mapFlatOutreachParams (Blocker 1b)');
 const registryErrors: string[] = [];
 const checkRegistry = (cond: boolean, msg: string) => { if (!cond) registryErrors.push(msg); };
 
-const EXPECTED_TOOL_NAMES = ['search_creators', 'get_creator', 'request_outreach', 'get_outreach_status', 'get_vocab'];
+const EXPECTED_TOOL_NAMES = [
+  'search_creators',
+  'get_creator',
+  'request_outreach',
+  'get_outreach_status',
+  'get_vocab',
+  'estimate_campaign_cost',
+  'get_platform_docs',
+];
 
-checkRegistry(MCP_TOOLS.length === 5, `MCP_TOOLS muss genau 5 Tools enthalten, hat ${MCP_TOOLS.length}`);
+checkRegistry(MCP_TOOLS.length === 7, `MCP_TOOLS muss genau 7 Tools enthalten, hat ${MCP_TOOLS.length}`);
 checkRegistry(
   JSON.stringify(MCP_TOOLS.map((t) => t.name)) === JSON.stringify(EXPECTED_TOOL_NAMES),
   `MCP_TOOLS-Namen muessen exakt ${JSON.stringify(EXPECTED_TOOL_NAMES)} sein, sind ${JSON.stringify(MCP_TOOLS.map((t) => t.name))}`,
@@ -209,12 +217,12 @@ checkManifest(
 const capabilities = ucpManifest.ucp.capabilities as Record<string, Array<{ schema: string }>>;
 const capabilityDeclarations = Object.values(capabilities).flat();
 checkManifest(
-  capabilityDeclarations.length === 5,
-  `ucp.capabilities muss genau 5 Capability-Deklarationen enthalten (ueber alle reverse-domain-Keys hinweg), hat ${capabilityDeclarations.length}`,
+  capabilityDeclarations.length === 7,
+  `ucp.capabilities muss genau 7 Capability-Deklarationen enthalten (ueber alle reverse-domain-Keys hinweg), hat ${capabilityDeclarations.length}`,
 );
 checkManifest(
-  Object.keys(capabilities).length === 5,
-  `ucp.capabilities muss genau 5 reverse-domain-Keys haben (je Tool einer), hat ${Object.keys(capabilities).length}`,
+  Object.keys(capabilities).length === 7,
+  `ucp.capabilities muss genau 7 reverse-domain-Keys haben (je Tool einer), hat ${Object.keys(capabilities).length}`,
 );
 for (const [key, declarations] of Object.entries(capabilities)) {
   for (const decl of declarations) {
@@ -664,6 +672,156 @@ if (rtEvaluated.ok) {
   console.error('Unerwarteter Fehler: Round-Trip-Signature-Input konnte nicht geparst werden', rtEvaluated);
   process.exit(1);
 }
+
+// ---------- Pricing Estimator & Platform Docs (Option 1) ----------
+const { estimateCampaignCost } = await import('../app/lib/agent-pricing-estimator');
+const { getPlatformDocs, MCP_DOC_RESOURCES } = await import('../app/lib/agent-docs');
+const { POST: postMcp } = await import('../app/api/mcp/route');
+const { GET: getMcpManifest } = await import('../app/.well-known/mcp.json/route');
+
+const opt1Errors: string[] = [];
+const checkOpt1 = (cond: boolean, msg: string) => { if (!cond) opt1Errors.push(msg); };
+const TEST_DATE = new Date('2026-12-29T10:00:00+01:00');
+
+const estPureFixed = await estimateCampaignCost({
+  mode: 'fixed_video',
+  videoCount: 2,
+  pricePerVideoEur: 200,
+  affiliateEnabled: false,
+  now: TEST_DATE,
+});
+checkOpt1(estPureFixed.fixedVideoEstimate.isFreeDirectFixed === true, 'Reiner Fixpreis muss isFreeDirectFixed=true sein');
+checkOpt1(estPureFixed.fixedVideoEstimate.platformFeeNetEur === 0, 'Reiner Fixpreis muss 0 EUR Plattformgebuehr haben');
+checkOpt1(estPureFixed.fixedVideoEstimate.totalBrandBudgetNetEur === 400, `2x200 EUR rein Fixpreis muss 400 EUR sein, war ${estPureFixed.fixedVideoEstimate.totalBrandBudgetNetEur}`);
+checkOpt1(estPureFixed.fixedVideoEstimate.upfrontReservationRequired === false, 'Reiner Fixpreis darf keine Vorkasse verlangen');
+
+const estAffFixed = await estimateCampaignCost({
+  mode: 'fixed_video',
+  videoCount: 1,
+  pricePerVideoEur: 200,
+  affiliateEnabled: true,
+  now: TEST_DATE,
+});
+checkOpt1(estAffFixed.fixedVideoEstimate.isFreeDirectFixed === false, 'Fixpreis + Affiliate darf nicht free sein');
+checkOpt1(estAffFixed.fixedVideoEstimate.platformFeeNetEur === 149, `Fixpreis + Affiliate 200 EUR muss 149 EUR Flat-Fee haben, war ${estAffFixed.fixedVideoEstimate.platformFeeNetEur}`);
+checkOpt1(estAffFixed.fixedVideoEstimate.totalBrandBudgetNetEur === 349, `Fixpreis + Affiliate 200 EUR muss 349 EUR Gesamtbudget haben, war ${estAffFixed.fixedVideoEstimate.totalBrandBudgetNetEur}`);
+
+const estPpv1000 = await estimateCampaignCost({
+  mode: 'pay_per_view',
+  budgetEur: 1000,
+  tkpEur: 2,
+  billingCountry: 'DE',
+  paymentMethod: 'sepa',
+  now: TEST_DATE,
+});
+checkOpt1(estPpv1000.payPerViewEstimate.platformFeeNetEur === 150, `PPV 1000 EUR muss 150 EUR Fee haben, war ${estPpv1000.payPerViewEstimate.platformFeeNetEur}`);
+checkOpt1(estPpv1000.payPerViewEstimate.creatorPoolNetEur === 850, `PPV 1000 EUR muss 850 EUR Pool haben, war ${estPpv1000.payPerViewEstimate.creatorPoolNetEur}`);
+checkOpt1(estPpv1000.payPerViewEstimate.estimatedViews === 425_000, `PPV 1000 EUR @ 2 EUR muss 425.000 Views liefern, war ${estPpv1000.payPerViewEstimate.estimatedViews}`);
+checkOpt1(estPpv1000.taxAndPayment.vatPercent === 19, 'DE muss 19 % USt. haben');
+checkOpt1(estPpv1000.taxAndPayment.paymentSurchargePct === 0, 'SEPA muss 0 % Aufschlag haben');
+
+const estPpvViews = await estimateCampaignCost({
+  mode: 'pay_per_view',
+  targetViews: 100_000,
+  tkpEur: 2,
+  billingCountry: 'AT',
+  hasEuVatId: true,
+  paymentMethod: 'card',
+  now: TEST_DATE,
+});
+checkOpt1(
+  estPpvViews.payPerViewEstimate.requiredNetBudgetEurForTargetViews === 349,
+  `100k Views @ 2 EUR TKP muss 349 EUR Budget erfordern, war ${estPpvViews.payPerViewEstimate.requiredNetBudgetEurForTargetViews}`,
+);
+checkOpt1(estPpvViews.taxAndPayment.vatPercent === 0 && estPpvViews.taxAndPayment.vatRateType === 'eu_reverse_charge', 'AT mit EU-UID muss 0 % Reverse Charge sein');
+checkOpt1(estPpvViews.taxAndPayment.paymentSurchargePct === 3, 'Karte muss 3 % Aufschlag haben');
+
+const estCh = await estimateCampaignCost({
+  mode: 'managed_production',
+  videoCount: 3,
+  billingCountry: 'CH',
+  now: TEST_DATE,
+});
+checkOpt1(estCh.managedProductionEstimate.totalMinNetEur === 2100, `famefact 3 Videos muss 2100 EUR sein, war ${estCh.managedProductionEstimate.totalMinNetEur}`);
+checkOpt1(estCh.taxAndPayment.vatPercent === 0 && estCh.taxAndPayment.vatRateType === 'non_eu_export', 'CH muss 0 % Drittland sein');
+
+const BANNED_COPY_RE = /kostenloses verzeichnis|ohne provision|kostenlos und provisionsfrei|free and without commission/i;
+for (const topic of ['all', 'pricing', 'overview', 'api', 'auth'] as const) {
+  const doc = getPlatformDocs(topic, TEST_DATE);
+  checkOpt1(doc.markdown.length > 100, `getPlatformDocs(${topic}) darf nicht leer sein`);
+  checkOpt1(!BANNED_COPY_RE.test(doc.markdown), `getPlatformDocs(${topic}) enthaelt unzulaessige Formulierung`);
+}
+const pricingDoc = getPlatformDocs('pricing', TEST_DATE).markdown;
+checkOpt1(pricingDoc.includes('0 €') && pricingDoc.includes('149 €') && pricingDoc.includes('15 %'), 'pricing doc muss 0 €, 149 € und 15 % enthalten');
+
+const mcpManifestJson = await (await getMcpManifest()).json();
+checkOpt1(Array.isArray(mcpManifestJson.resources) && mcpManifestJson.resources.length === MCP_DOC_RESOURCES.length, 'mcp.json muss alle 4 doc resources listen');
+checkOpt1(!BANNED_COPY_RE.test(mcpManifestJson.description), 'mcp.json description enthaelt unzulaessige Formulierung');
+
+const callMcp = async (method: string, params?: Record<string, unknown>, id = 1) => {
+  const res = await postMcp(
+    new Request('https://ugc-vz.de/api/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'x-forwarded-for': `198.51.100.${id}`,
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) }),
+    }),
+  );
+  const body = await res.json();
+  if (res.status !== 200) {
+    opt1Errors.push(`MCP ${method} muss HTTP 200 liefern, war ${res.status}: ${JSON.stringify(body)}`);
+  }
+  return body;
+};
+
+const initRes = await callMcp('initialize', {
+  protocolVersion: '2025-11-25',
+  capabilities: {},
+  clientInfo: { name: 'validate-agent-layer', version: '1.0.0' },
+}, 10);
+checkOpt1(Boolean(initRes.result?.instructions?.includes('149 EUR')), 'MCP instructions muessen 149 EUR nennen');
+checkOpt1(Boolean(initRes.result?.instructions?.includes('0 EUR')), 'MCP instructions muessen 0 EUR nennen');
+
+const toolsList = await callMcp('tools/list', {}, 11);
+const listedToolNames: string[] = (toolsList.result?.tools || []).map((t: { name: string }) => t.name);
+for (const expectedName of EXPECTED_TOOL_NAMES) {
+  checkOpt1(listedToolNames.includes(expectedName), `MCP tools/list vermisst ${expectedName}`);
+}
+
+const { CREATOR_LIST_WIDGET_URI } = await import('../app/lib/mcp-widget');
+const resourcesList = await callMcp('resources/list', {}, 12);
+const listedUris: string[] = (resourcesList.result?.resources || []).map((r: { uri: string }) => r.uri);
+checkOpt1(listedUris.includes(CREATOR_LIST_WIDGET_URI), `MCP resources/list vermisst ${CREATOR_LIST_WIDGET_URI}`);
+for (const doc of MCP_DOC_RESOURCES) {
+  checkOpt1(listedUris.includes(doc.uri), `MCP resources/list vermisst ${doc.uri}`);
+}
+
+const estCall = await callMcp('tools/call', {
+  name: 'estimate_campaign_cost',
+  arguments: { mode: 'pay_per_view', budget_eur: 1000, tkp_eur: 2, billing_country: 'DE', payment_method: 'sepa' },
+}, 13);
+checkOpt1(!estCall.result?.isError, 'MCP tools/call estimate_campaign_cost darf kein Fehler sein');
+const estPayload = JSON.parse(estCall.result?.content?.[0]?.text || '{}');
+checkOpt1(estPayload.payPerViewEstimate?.platformFeeNetEur === 150, 'MCP estimate_campaign_cost lieferte falsche Fee');
+
+const docsCall = await callMcp('tools/call', {
+  name: 'get_platform_docs',
+  arguments: { topic: 'pricing' },
+}, 14);
+checkOpt1(!docsCall.result?.isError, 'MCP tools/call get_platform_docs darf kein Fehler sein');
+const docsPayload = JSON.parse(docsCall.result?.content?.[0]?.text || '{}');
+checkOpt1(String(docsPayload.markdown || '').includes('149 €'), 'MCP get_platform_docs(pricing) muss 149 € enthalten');
+
+const readRes = await callMcp('resources/read', { uri: 'ugc-vz://docs/pricing' }, 15);
+const readText = String(readRes.result?.contents?.[0]?.text || '');
+checkOpt1(readText.includes('0 €') && readText.includes('149 €'), 'MCP resources/read ugc-vz://docs/pricing muss 0 € und 149 € enthalten');
+
+if (opt1Errors.length) { opt1Errors.forEach((e) => console.error(' -', e)); process.exit(1); }
+console.log('OK: estimate_campaign_cost + get_platform_docs + MCP resources (live JSON-RPC)');
 
 })().catch((error) => {
   console.error('Unerwarteter Fehler in den UCP-/Schema-Checks:', error);

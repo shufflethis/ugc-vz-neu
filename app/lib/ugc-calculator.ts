@@ -249,7 +249,7 @@ export function buildBudgetSummaryText(input: CalculatorInput, result: Calculato
     `Richtwert pro Video: ca. ${fmt(result.perVideoMid)} (Spanne ${fmt(result.perVideoLow)} bis ${fmt(result.perVideoHigh)})`,
     `Geschätztes Gesamtbudget: ca. ${fmt(result.totalMid)} netto (Spanne ${fmt(result.totalLow)} bis ${fmt(result.totalHigh)})`,
     result.bundleDiscountPct > 0 ? `Inkl. Paket-Rabattannahme: -${result.bundleDiscountPct} % (-${fmt(result.bundleDiscountEuro)})` : '',
-    'UGC VZ Konditionen: Kein Monatsabo (Direktkontakt ohne Vermittlungsprovision; View-Kampagnen im Marken-Konto mit 15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator)',
+    'UGC VZ Konditionen: Kein Monatsabo. Reine Festpreis-Videos ohne Affiliate: 0 € Plattformgebühr (Direktvermittlung, keine Vorkasse); View-, Hybrid-, Retainer-, Affiliate- & Barter-Kampagnen: 149 € netto bis 1.000 €, darüber 15 % im Marken-Budget enthalten; Creator zahlen 0 %.',
     '',
     'Hinweis: Richtwerte auf Basis deutscher Markt- und Verzeichnisdaten, keine verbindlichen Festpreise.',
   ].filter(Boolean).join('\n');

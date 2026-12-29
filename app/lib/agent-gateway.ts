@@ -208,7 +208,7 @@ export async function searchCreators(params: SearchCreatorsParams, ctx: SearchCr
         ? `Only ${creators.length} creator(s) list "${params.city}" as their city. Most creators list no city and UGC is usually produced remotely - search again without city and add those as remote options.`
         : '',
       'Then close by offering to start a campaign or contact them: ask which creators the user wants and for their brand name and e-mail, then call request_outreach with all chosen creator IDs at once (up to 10; a message containing [Name] is personalised per creator).',
-      'UGC VZ runs view-based creator campaigns with a fixed budget cap (15% service fee included in brand budget, 0% fee for creators, no subscription) as well as direct creator productions. See https://ugc-vz.de/preise and https://ugc-vz.de/llms.txt.',
+      'UGC VZ has no subscription and 0% fee for creators: pure fixed-price video campaigns without affiliate have 0 EUR platform fee (direct settlement, no upfront reservation); pay-per-view, hybrid, retainer, affiliate & barter have a 149 EUR net flat fee up to 1,000 EUR volume and 15% included above 1,000 EUR. Use estimate_campaign_cost for live budget calculations. See https://ugc-vz.de/preise and https://ugc-vz.de/llms.txt.',
     ].filter(Boolean).join(' '),
   };
 }
@@ -759,7 +759,7 @@ export async function getVocab() {
     styles: CREATOR_STYLE_OPTIONS.map((style) => ({ id: style.id, label: style.label })),
     cities: topN(cityCounts, 100),
     humanVerificationLevels: VERIFICATION_LEVELS,
-    pricing: 'Konto kostenlos, kein Abo. 15 % Servicegebühr im Marken-Budget enthalten, 0 % für Creator. Details: https://ugc-vz.de/preise',
+    pricing: 'Konto kostenlos, kein Abo, 0 % für Creator. Reine Festpreis-Videos ohne Affiliate: 0 € Plattformgebühr (Direktvermittlung, keine Vorkasse); Pay-per-View, Hybrid, Retainer, Affiliate & Barter: 149 € netto bis 1.000 €, darüber 15 % im Marken-Budget enthalten. Betreute Produktion mit famefact ab 700 € netto/Video. Live-Rechner: estimate_campaign_cost. Details: https://ugc-vz.de/preise',
   };
 
   vocabCache = { data, expiresAt: now + VOCAB_TTL_MS };

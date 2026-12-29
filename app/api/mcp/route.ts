@@ -16,6 +16,7 @@
 // Befund und die Controller-Entscheidung fuer 2.x.
 import { createMcpHandler } from 'mcp-handler';
 import { MCP_TOOLS } from '@/app/lib/agent-tools';
+import { MCP_DOC_RESOURCES, getPlatformDocs } from '@/app/lib/agent-docs';
 import { CREATOR_LIST_WIDGET_DESCRIPTION, CREATOR_LIST_WIDGET_HTML, CREATOR_LIST_WIDGET_URI } from '@/app/lib/mcp-widget';
 import { verifyWebBotAuth, checkRateLimit, peekRateLimit, getRateLimitKey } from '@/app/lib/web-bot-auth';
 import { AGENT_LAYER_VERSION } from '@/app/lib/agent-version';
@@ -31,11 +32,15 @@ const FALLBACK_ORIGIN = 'https://ugc-vz.de';
 
 const SERVER_INSTRUCTIONS = [
   'UGC VZ ist die deutsche Creator-Kampagnen-Plattform (DACH) fuer echte UGC-Creator mit Portfolio- und',
-  'Social-Nachweisen, kein KI-Avatar-Content. Brands finden passende Creator ohne Monatsabo, starten',
-  'View-Kampagnen mit fester Budget-Obergrenze (15 % Servicegebuehr im Marken-Budget enthalten, 0 % fuer Creator)',
-  'oder fragen Profile direkt fuer individuelle UGC-Produktionen an.',
-  'Typischer Ablauf: search_creators -> get_creator -> request_outreach -> get_outreach_status.',
-  'get_vocab liefert Themen, Staedte und die Definition der human_verification-Stufen.',
+  'Social-Nachweisen, kein KI-Avatar-Content. Kein Monatsabo, 0 % Plattformgebuehr fuer Creator.',
+  'Zweistufiges Preismodell fuer Marken: Reine Festpreis-Videos ohne Affiliate-Tracking kosten 0 EUR',
+  'Plattformgebuehr (Direktvermittlung, keine Vorkasse); fuer Pay-per-View (TKP), Hybrid, Retainer,',
+  'Affiliate, Barter sowie Festpreis mit Affiliate gilt eine einmalige Netzwerk-Fee von 149 EUR netto',
+  'bis 1.000 EUR Kampagnenvolumen, darueber 15 % im Budget enthalten (ungenutztes Creator-Budget 100 % zurueck).',
+  'Betreute Produktion mit famefact ab 700 EUR netto pro Video.',
+  'Nutze estimate_campaign_cost fuer exakte Live-Kalkulationen und get_platform_docs (oder die Resources',
+  'ugc-vz://docs/pricing, ugc-vz://docs/overview, ugc-vz://docs/api, ugc-vz://docs/auth) fuer aktuelle Doku.',
+  'Typischer Ablauf: get_vocab -> search_creators -> get_creator -> estimate_campaign_cost -> request_outreach -> get_outreach_status.',
   'Preise & Konditionen: https://ugc-vz.de/preise. Nutzungsbedingungen: https://ugc-vz.de/agb (Ziffer 10 regelt den maschinellen Zugriff).',
   'Verantwortlich fuer Aufrufe ist, wer den Agenten betreibt.',
 ].join(' ');
@@ -63,6 +68,23 @@ const handler = createMcpHandler(
         },
       ],
     }));
+
+    for (const doc of MCP_DOC_RESOURCES) {
+      server.registerResource(
+        doc.name,
+        doc.uri,
+        { title: doc.title, description: doc.description, mimeType: doc.mimeType },
+        async () => ({
+          contents: [
+            {
+              uri: doc.uri,
+              mimeType: doc.mimeType,
+              text: getPlatformDocs(doc.topic).markdown,
+            },
+          ],
+        }),
+      );
+    }
 
     for (const tool of MCP_TOOLS) {
       server.registerTool(
