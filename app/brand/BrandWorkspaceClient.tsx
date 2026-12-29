@@ -861,6 +861,9 @@ const PLATFORM_SHORT_LABELS: Record<string, string> = {
 };
 
 function formatCampaignRateHighlight(camp: CampaignSummary): string {
+  if (camp.budgetPerVideoEur && camp.budgetPerVideoEur > 0 && camp.tkpEurCents && camp.tkpEurCents > 0) {
+    return `${camp.budgetPerVideoEur.toLocaleString('de-DE')}\u00a0€ Basis + ${(camp.tkpEurCents / 100).toFixed(2).replace('.', ',')}\u00a0€ / 1k Views`;
+  }
   if (camp.tkpEurCents && camp.tkpEurCents > 0) {
     return `${(camp.tkpEurCents / 100).toFixed(2).replace('.', ',')}\u00a0€ / 1.000 Views`;
   }

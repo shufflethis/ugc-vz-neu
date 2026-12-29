@@ -906,8 +906,14 @@ export async function resolveCreatorCreditNoteDescription(
         [creatorId],
       )) as unknown as Array<{ mode?: string }>;
       for (const r of modeRows) {
-        if (r.mode === 'fixed_video') hasFixed = true;
-        else hasViews = true;
+        if (r.mode === 'hybrid') {
+          hasFixed = true;
+          hasViews = true;
+        } else if (r.mode === 'fixed_video') {
+          hasFixed = true;
+        } else {
+          hasViews = true;
+        }
       }
     } catch (modeErr: unknown) {
       const code = (modeErr as { code?: string })?.code;

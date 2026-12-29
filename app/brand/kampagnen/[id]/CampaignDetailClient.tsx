@@ -13,6 +13,7 @@ import {
   Link2,
   Lock,
   MessageSquare,
+  Pencil,
   Plus,
   Search,
   Send,
@@ -31,6 +32,7 @@ import type {
   ApplicationStatus,
   BrandCampaignDetail,
   CampaignSubmissionView,
+  CompensationModel,
   SubmissionStatus,
 } from '@/app/lib/brand-workspace';
 import type { AffiliateConversionView } from '@/app/lib/payments-ledger';
@@ -67,7 +69,7 @@ const COMP_MODEL_BADGE: Record<string, string> = {
   tkp: 'Preis pro 1.000 Views',
   fixed: 'Einzelvideo zum Festpreis',
   retainer: 'Core-Creator Retainer (Monatlich)',
-  hybrid: 'Hybrid (Fixpreis + Views)',
+  hybrid: 'Hybrid (Basis + Views)',
   affiliate: 'Affiliate / Kickback',
   barter: 'Produkt / Barter',
 };
@@ -105,6 +107,23 @@ export default function CampaignDetailClient({
   );
   const [logoEditorOpen, setLogoEditorOpen] = useState(false);
   const [brandLogoInput, setBrandLogoInput] = useState<string>(campaign.brandLogoUrl || '');
+  const [conditionsEditorOpen, setConditionsEditorOpen] = useState(false);
+  const [editCompModel, setEditCompModel] = useState<CompensationModel>(campaign.compensationModel);
+  const [editBudgetPerVideo, setEditBudgetPerVideo] = useState<string>(
+    campaign.budgetPerVideoEur ? String(campaign.budgetPerVideoEur) : '',
+  );
+  const [editTkpEur, setEditTkpEur] = useState<string>(
+    campaign.tkpEurCents ? (campaign.tkpEurCents / 100).toFixed(2) : '',
+  );
+  const [editMaxCreatorEur, setEditMaxCreatorEur] = useState<string>(
+    campaign.maxPayoutPerCreatorCents ? String(Math.round(campaign.maxPayoutPerCreatorCents / 100)) : '',
+  );
+  const [editCountingEndsAt, setEditCountingEndsAt] = useState<string>(
+    campaign.countingEndsAt ? campaign.countingEndsAt.slice(0, 10) : '',
+  );
+  const [editDeliverables, setEditDeliverables] = useState<string>(campaign.deliverables || '');
+  const [editUsageRights, setEditUsageRights] = useState<string>(campaign.usageRights || '');
+  const [editDeadline, setEditDeadline] = useState<string>(campaign.deadline || '');
   const hasAffiliate = Boolean(campaign.affiliateEnabled || campaign.compensationModel === 'affiliate');
   const affiliateRateLabel = formatAffiliateRate(campaign);
   const isFreeDirectFixed = isFreeDirectFixedCampaign({
@@ -135,6 +154,17 @@ export default function CampaignDetailClient({
   const [saleNote, setSaleNote] = useState('');
   const [savingSale, setSavingSale] = useState(false);
 
+  const syncConditionInputsFromCampaign = (c: BrandCampaignDetail['campaign']) => {
+    setEditCompModel(c.compensationModel);
+    setEditBudgetPerVideo(c.budgetPerVideoEur ? String(c.budgetPerVideoEur) : '');
+    setEditTkpEur(c.tkpEurCents ? (c.tkpEurCents / 100).toFixed(2) : '');
+    setEditMaxCreatorEur(c.maxPayoutPerCreatorCents ? String(Math.round(c.maxPayoutPerCreatorCents / 100)) : '');
+    setEditCountingEndsAt(c.countingEndsAt ? c.countingEndsAt.slice(0, 10) : '');
+    setEditDeliverables(c.deliverables || '');
+    setEditUsageRights(c.usageRights || '');
+    setEditDeadline(c.deadline || '');
+  };
+
   const applyDetailResponse = (data: Record<string, any>) => {
     setDetail({
       campaign: data.campaign,
@@ -149,6 +179,9 @@ export default function CampaignDetailClient({
     }
     if (data.campaign?.brandLogoUrl !== undefined) {
       setBrandLogoInput(String(data.campaign.brandLogoUrl || ''));
+    }
+    if (data.campaign) {
+      syncConditionInputsFromCampaign(data.campaign);
     }
   };
 
@@ -199,7 +232,7 @@ export default function CampaignDetailClient({
     }
   }, [saleAppId, affiliateEligibleApps]);
 
-  const patchCampaign = async (patch: Record<string, unknown>) => {
+  const patchCampaign = async (patch: Record<string, unknown>): Promise<boolean> => {
     setBusyId('campaign');
     try {
       const res = await fetch(`/api/brand/campaigns/${encodeURIComponent(campaign.publicId)}`, {
@@ -211,8 +244,10 @@ export default function CampaignDetailClient({
       if (!res.ok || !data.success) throw new Error(data.error || 'Speichern fehlgeschlagen');
       applyDetailResponse(data);
       toast.success('Kampagnen-Einstellungen aktualisiert.');
+      return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Fehler beim Speichern.');
+      return false;
     } finally {
       setBusyId('');
     }
@@ -383,6 +418,10 @@ export default function CampaignDetailClient({
         : (previewOrderEur * (campaign.affiliateRateBps ?? 1000)) / 10_000;
 
   const eur = (cents: number) => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0€`;
+  const isHybridDualRate = Boolean(
+    campaign.compensationModel === 'hybrid'
+    || (campaign.budgetPerVideoEur && campaign.budgetPerVideoEur > 0 && campaign.tkpEurCents && campaign.tkpEurCents > 0),
+  );
   const facts = (
     [
       ['Lieferung', campaign.deliverables],
@@ -398,8 +437,14 @@ export default function CampaignDetailClient({
           ? `${campaign.retainerMinMonths} ${campaign.retainerMinMonths === 1 ? 'Monat' : 'Monate'}`
           : '',
       ],
-      ['Preis pro 1.000 Views', campaign.tkpEurCents ? eur(campaign.tkpEurCents) : ''],
-      ['Preis pro Video', campaign.budgetPerVideoEur ? eur(campaign.budgetPerVideoEur * 100) : ''],
+      [
+        isHybridDualRate ? 'Basis-Honorar / Video' : 'Preis pro Video',
+        campaign.budgetPerVideoEur ? eur(campaign.budgetPerVideoEur * 100) : '',
+      ],
+      [
+        isHybridDualRate && campaign.budgetPerVideoEur ? 'View-Bonus / 1.000 Views (on top)' : 'Preis pro 1.000 Views',
+        campaign.tkpEurCents ? `${isHybridDualRate && campaign.budgetPerVideoEur ? '+' : ''}${eur(campaign.tkpEurCents)}` : '',
+      ],
       ['Höchstens je Creator', campaign.maxPayoutPerCreatorCents ? eur(campaign.maxPayoutPerCreatorCents) : ''],
       ['Provision', affiliateRateLabel],
       ['Budget-Obergrenze', campaign.totalBudgetEur ? eur(campaign.totalBudgetEur * 100) : ''],
@@ -413,6 +458,42 @@ export default function CampaignDetailClient({
       ['Zeitraum', campaign.deadline],
     ] as Array<[string, string | null | undefined]>
   ).filter((fact): fact is [string, string] => Boolean(fact[1]));
+
+  const handleSaveConditions = async (e: FormEvent) => {
+    e.preventDefault();
+    const parsedVideo = editBudgetPerVideo.trim() === '' ? null : Math.round(Number(editBudgetPerVideo.replace(',', '.')));
+    if (parsedVideo !== null && (!Number.isFinite(parsedVideo) || parsedVideo < 0)) {
+      toast.error('Bitte gib ein gültiges Basis-Honorar pro Video in Euro ein (oder leer lassen).');
+      return;
+    }
+    const parsedTkpEur = editTkpEur.trim() === '' ? null : Number(editTkpEur.replace(',', '.'));
+    if (parsedTkpEur !== null && (!Number.isFinite(parsedTkpEur) || parsedTkpEur < 0)) {
+      toast.error('Bitte gib einen gültigen Preis pro 1.000 Views in Euro ein (z. B. 2,00).');
+      return;
+    }
+    const parsedMaxCreator = editMaxCreatorEur.trim() === '' ? null : Number(editMaxCreatorEur.replace(',', '.'));
+    if (parsedMaxCreator !== null && (!Number.isFinite(parsedMaxCreator) || parsedMaxCreator < 0)) {
+      toast.error('Bitte gib einen gültigen Höchstbetrag je Creator in Euro ein.');
+      return;
+    }
+
+    const ok = await patchCampaign({
+      compensationModel: editCompModel,
+      budgetPerVideoEur: parsedVideo && parsedVideo > 0 ? parsedVideo : null,
+      tkpEurCents: parsedTkpEur && parsedTkpEur > 0 ? Math.round(parsedTkpEur * 100) : null,
+      maxPayoutPerCreatorEur: parsedMaxCreator && parsedMaxCreator > 0 ? parsedMaxCreator : null,
+      countingEndsAt: editCountingEndsAt.trim() || null,
+      deliverables: editDeliverables.trim(),
+      usageRights: editUsageRights.trim(),
+      deadline: editDeadline.trim(),
+    });
+    if (ok) {
+      setConditionsEditorOpen(false);
+    }
+  };
+
+  const canSwitchToFreeFixed = campaign.status === 'draft' || isFreeDirectFixed;
+  const canSwitchToPaidModels = campaign.status === 'draft' || !isFreeDirectFixed;
 
   return (
     <div className="min-h-screen bg-white px-4 pb-24 pt-10 text-[#202124] sm:px-8">
@@ -492,7 +573,7 @@ export default function CampaignDetailClient({
                   )}
                 </div>
                 <h1 className="mt-1.5 text-3xl font-bold text-[#202124] sm:text-4xl">{campaign.title}</h1>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
                   <button
                     type="button"
                     onClick={() => setLogoEditorOpen((v) => !v)}
@@ -504,12 +585,26 @@ export default function CampaignDetailClient({
                         ? 'Brand-Logo ändern'
                         : 'Brand-Logo-URL hinterlegen'}
                   </button>
+                  <span className="text-[#DCE2EA]" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!conditionsEditorOpen) syncConditionInputsFromCampaign(campaign);
+                      setConditionsEditorOpen((v) => !v);
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-[#06458F] underline underline-offset-2 hover:text-[#053673]"
+                  >
+                    <Pencil size={12} aria-hidden="true" />
+                    {conditionsEditorOpen ? 'Konditionen schließen' : 'Konditionen & Honorar bearbeiten'}
+                  </button>
                 </div>
                 {logoEditorOpen && (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void patchCampaign({ brandLogoUrl: brandLogoInput.trim() }).then(() => setLogoEditorOpen(false));
+                      void patchCampaign({ brandLogoUrl: brandLogoInput.trim() }).then((ok) => {
+                        if (ok) setLogoEditorOpen(false);
+                      });
                     }}
                     className="mt-2.5 flex flex-wrap items-center gap-2 rounded-input border border-[#DCE2EA] bg-[#F5F7FA] p-2.5"
                   >
@@ -603,6 +698,204 @@ export default function CampaignDetailClient({
               </a>
             </div>
           </div>
+
+          {conditionsEditorOpen && (
+            <form
+              onSubmit={handleSaveConditions}
+              className="mt-5 space-y-4 rounded-card border border-[#06458F]/30 bg-[#F5F7FA] p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#06458F]">
+                    Konditionen &amp; Vergütung bearbeiten
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#5C6470]">
+                    Bei Hybrid gilt: Basis-Honorar pro freigegebenem Video + View-Bonus pro 1.000 Views on top (bis zum Creator-Deckel).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConditionsEditorOpen(false)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#5C6470] hover:text-[#202124]"
+                >
+                  <X size={14} /> Schließen
+                </button>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#202124]">Vergütungsmodell</span>
+                  <select
+                    value={editCompModel}
+                    onChange={(e) => setEditCompModel(e.target.value as CompensationModel)}
+                    className="mt-1 min-h-[42px] w-full rounded-input border border-[#DCE2EA] bg-white px-3 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+                  >
+                    {canSwitchToPaidModels && <option value="hybrid">Hybrid (Basis + Views on top)</option>}
+                    {canSwitchToPaidModels && <option value="tkp">Preis pro 1.000 Views (TKP)</option>}
+                    {canSwitchToFreeFixed && <option value="fixed">Einzelvideo zum Festpreis</option>}
+                    {canSwitchToPaidModels && <option value="retainer">Monats-Retainer</option>}
+                    {canSwitchToPaidModels && <option value="affiliate">Affiliate / Kickback</option>}
+                    {canSwitchToPaidModels && <option value="barter">Produkt / Seeding</option>}
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#202124]">
+                    {editCompModel === 'hybrid' ? 'Basis-Honorar / Video (€)' : 'Preis pro Video (€)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50000}
+                    step="1"
+                    value={editBudgetPerVideo}
+                    onChange={(e) => setEditBudgetPerVideo(e.target.value)}
+                    placeholder="z. B. 50"
+                    className="mt-1 min-h-[42px] w-full rounded-input border border-[#DCE2EA] bg-white px-3 text-sm font-semibold text-[#202124] outline-none focus:border-[#06458F]"
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {['50', '100', '150', '250'].map((val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setEditBudgetPerVideo(val)}
+                        className="rounded-full border border-[#DCE2EA] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#202124] hover:border-[#06458F]"
+                      >
+                        {val} €
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setEditBudgetPerVideo('')}
+                      className="rounded-full border border-[#DCE2EA] bg-white px-2 py-0.5 text-[11px] font-medium text-[#5C6470] hover:border-[#06458F]"
+                    >
+                      Leeren
+                    </button>
+                  </div>
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#202124]">
+                    {editCompModel === 'hybrid' ? 'View-Bonus / 1.000 Views (€)' : 'Preis pro 1.000 Views (€)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    step="0.10"
+                    value={editTkpEur}
+                    onChange={(e) => setEditTkpEur(e.target.value)}
+                    placeholder="z. B. 2.00"
+                    className="mt-1 min-h-[42px] w-full rounded-input border border-[#DCE2EA] bg-white px-3 text-sm font-semibold text-[#202124] outline-none focus:border-[#06458F]"
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {['1.50', '2.00', '3.00', '5.00'].map((val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setEditTkpEur(val)}
+                        className="rounded-full border border-[#DCE2EA] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#202124] hover:border-[#06458F]"
+                      >
+                        {val.replace('.', ',')} €
+                      </button>
+                    ))}
+                  </div>
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#202124]">Höchstens je Creator (€)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100000}
+                    step="1"
+                    value={editMaxCreatorEur}
+                    onChange={(e) => setEditMaxCreatorEur(e.target.value)}
+                    placeholder="z. B. 500"
+                    className="mt-1 min-h-[42px] w-full rounded-input border border-[#DCE2EA] bg-white px-3 text-sm font-semibold text-[#202124] outline-none focus:border-[#06458F]"
+                  />
+                  <span className="mt-1 block text-[11px] text-[#5C6470]">Gesamtdeckel inkl. Basis + Views</span>
+                </label>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="block sm:col-span-2">
+                  <span className="block text-xs font-semibold text-[#202124]">Lieferung</span>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={editDeliverables}
+                    onChange={(e) => setEditDeliverables(e.target.value)}
+                    className="mt-1 min-h-[42px] w-full rounded-input border border-[#DCE2EA] bg-white px-3 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#202124]">Views zählen bis</span>
+                  <input
+                    type="date"
+                    value={editCountingEndsAt}
+                    onChange={(e) => setEditCountingEndsAt(e.target.value)}
+                    className="mt-1 min-h-[42px] w-full rounded-input border border-[#DCE2EA] bg-white px-3 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#202124]">Zeitraum / Deadline</span>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={editDeadline}
+                    onChange={(e) => setEditDeadline(e.target.value)}
+                    className="mt-1 min-h-[42px] w-full rounded-input border border-[#DCE2EA] bg-white px-3 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+                  />
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="block text-xs font-semibold text-[#202124]">Nutzungsrechte</span>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={editUsageRights}
+                    onChange={(e) => setEditUsageRights(e.target.value)}
+                    className="mt-1 min-h-[42px] w-full rounded-input border border-[#DCE2EA] bg-white px-3 text-sm text-[#202124] outline-none focus:border-[#06458F]"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE2EA] pt-3">
+                <p className="text-xs font-medium text-[#202124]">
+                  {Number(editBudgetPerVideo) > 0 && Number(editTkpEur.replace(',', '.')) > 0 ? (
+                    <>
+                      Vorschau:{' '}
+                      <strong className="text-[#06458F]">
+                        {Math.round(Number(editBudgetPerVideo)).toLocaleString('de-DE')} € Basis / Video +{' '}
+                        {Number(editTkpEur.replace(',', '.')).toFixed(2).replace('.', ',')} € / 1.000 Views on top
+                      </strong>
+                      {Number(editMaxCreatorEur) > 0
+                        ? ` · max. ${Math.round(Number(editMaxCreatorEur)).toLocaleString('de-DE')} € je Creator`
+                        : ''}
+                    </>
+                  ) : (
+                    'Änderungen gelten sofort für die Kampagnenseite, Einladungen und neue Auszahlungen.'
+                  )}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConditionsEditorOpen(false)}
+                    className="min-h-[40px] rounded-button border border-[#DCE2EA] bg-white px-4 text-xs font-semibold text-[#202124] hover:border-[#06458F]"
+                  >
+                    Abbrechen
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busyId === 'campaign'}
+                    className="min-h-[40px] rounded-button bg-[#06458F] px-5 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                  >
+                    {busyId === 'campaign' ? 'Speichert …' : 'Konditionen speichern'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
 
           <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-y border-[#DCE2EA] py-5 sm:grid-cols-3 lg:grid-cols-4">
             {facts.map(([label, value]) => (
@@ -1107,11 +1400,13 @@ export default function CampaignDetailClient({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-[#06458F]">
-                  {campaign.tkpEurCents
-                    ? `Performance-Budget · ${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`
-                    : campaign.budgetPerVideoEur
-                      ? `Kampagnenbudget-Limit · ${campaign.budgetPerVideoEur} € / Video`
-                      : 'Kampagnen-Budget-Limit'}
+                  {campaign.budgetPerVideoEur && campaign.tkpEurCents
+                    ? `Hybrid-Budget · ${campaign.budgetPerVideoEur} € Basis + ${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`
+                    : campaign.tkpEurCents
+                      ? `Performance-Budget · ${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`
+                      : campaign.budgetPerVideoEur
+                        ? `Kampagnenbudget-Limit · ${campaign.budgetPerVideoEur} € / Video`
+                        : 'Kampagnen-Budget-Limit'}
                 </p>
                 <p className="mt-1 text-lg font-extrabold text-[#202124]">
                   {report.cappedPayoutEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €{' '}
@@ -1279,13 +1574,15 @@ export default function CampaignDetailClient({
                       campaignTitle: campaign.title,
                       brandName: campaign.brandDisplayName,
                       compensationSummary:
-                        campaign.tkpEurCents && campaign.tkpEurCents > 0
-                          ? `${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`
-                          : campaign.compensationModel === 'retainer' && campaign.retainerMonthlyEur
-                            ? `${campaign.retainerMonthlyEur.toLocaleString('de-DE')} € / Monat`
-                            : campaign.budgetPerVideoEur && campaign.budgetPerVideoEur > 0
-                              ? `${campaign.budgetPerVideoEur.toLocaleString('de-DE')} € / Video`
-                              : COMP_MODEL_BADGE[campaign.compensationModel] || campaign.compensationModel,
+                        campaign.budgetPerVideoEur && campaign.budgetPerVideoEur > 0 && campaign.tkpEurCents && campaign.tkpEurCents > 0
+                          ? `${campaign.budgetPerVideoEur.toLocaleString('de-DE')} € Basis + ${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`
+                          : campaign.tkpEurCents && campaign.tkpEurCents > 0
+                            ? `${(campaign.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`
+                            : campaign.compensationModel === 'retainer' && campaign.retainerMonthlyEur
+                              ? `${campaign.retainerMonthlyEur.toLocaleString('de-DE')} € / Monat`
+                              : campaign.budgetPerVideoEur && campaign.budgetPerVideoEur > 0
+                                ? `${campaign.budgetPerVideoEur.toLocaleString('de-DE')} € / Video`
+                                : COMP_MODEL_BADGE[campaign.compensationModel] || campaign.compensationModel,
                       deliverables: campaign.deliverables,
                       maxPayoutPerCreatorEur: campaign.maxPayoutPerCreatorCents
                         ? Math.round(campaign.maxPayoutPerCreatorCents / 100)
@@ -1938,15 +2235,18 @@ function SubmissionTrackerRow({
   sub: CampaignSubmissionView;
   onUpdated: () => Promise<void>;
 }) {
-  const isFixedModel = compensationModel === 'fixed' || compensationModel === 'hybrid' || compensationModel === 'retainer';
+  const isHybridModel = compensationModel === 'hybrid';
+  const isFixedModel = compensationModel === 'fixed' || isHybridModel || compensationModel === 'retainer';
   const initialSpendEur =
     sub.spendEurCents > 0
       ? String(sub.spendEurCents / 100)
-      : isFixedModel && proposedFeeEur && proposedFeeEur > 0
-        ? String(proposedFeeEur)
-        : isFixedModel && budgetPerVideoEur
-          ? String(budgetPerVideoEur)
-          : '0';
+      : isHybridModel && budgetPerVideoEur
+        ? String(budgetPerVideoEur)
+        : isFixedModel && proposedFeeEur && proposedFeeEur > 0
+          ? String(proposedFeeEur)
+          : isFixedModel && budgetPerVideoEur
+            ? String(budgetPerVideoEur)
+            : '0';
 
   const [views, setViews] = useState(String(sub.views));
   const [likes, setLikes] = useState(String(sub.likes));
@@ -1958,6 +2258,12 @@ function SubmissionTrackerRow({
   const [reviewNote, setReviewNote] = useState(sub.reviewNote || '');
   const [saving, setSaving] = useState(false);
   const [payoutBlockError, setPayoutBlockError] = useState('');
+
+  useEffect(() => {
+    if (sub.spendEurCents === 0 && isHybridModel && budgetPerVideoEur) {
+      setSpendEur(String(budgetPerVideoEur));
+    }
+  }, [sub.spendEurCents, isHybridModel, budgetPerVideoEur]);
 
   const liveViews = Number(views) || 0;
   const liveBlocks = Math.floor(liveViews / 1000);
@@ -1987,7 +2293,7 @@ function SubmissionTrackerRow({
             shares: Number(shares) || 0,
             checklistPassed: nextStatus === 'approved' ? true : checklistPassed,
             reviewNote: reviewNote.trim(),
-            ...(autoTkp && tkpEurCents ? { autoCalculateTkp: true } : { spendEur: Number(spendEur) || 0 }),
+            ...(!isHybridModel && autoTkp && tkpEurCents ? { autoCalculateTkp: true } : { spendEur: Number(spendEur) || 0 }),
           }),
         },
       );
@@ -1998,7 +2304,7 @@ function SubmissionTrackerRow({
         }
         throw new Error(data.error || 'Speichern fehlgeschlagen');
       }
-      if (autoTkp && data.submission?.spendEurCents !== undefined) {
+      if (!isHybridModel && autoTkp && data.submission?.spendEurCents !== undefined) {
         setSpendEur(String(data.submission.spendEurCents / 100));
       }
       await onUpdated();
@@ -2009,7 +2315,11 @@ function SubmissionTrackerRow({
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         });
-        toast.success(`Video freigegeben · ${creditedEur} € direkt im Creator-Guthaben gutgeschrieben!`);
+        toast.success(
+          isHybridModel
+            ? `Video freigegeben · ${creditedEur} € Basis-Honorar gutgeschrieben! View-Bonus rechnest du danach über „Freigegebene Views abrechnen“ ab.`
+            : `Video freigegeben · ${creditedEur} € direkt im Creator-Guthaben gutgeschrieben!`,
+        );
       } else if (data.settlementWarning) {
         toast.warning(`Video freigegeben, Auszahlung offen: ${data.settlementWarning}`);
       } else {
@@ -2082,9 +2392,11 @@ function SubmissionTrackerRow({
             <CheckCircle2 size={13} />
             {isDirectFreeFixed
               ? 'Video freigeben'
-              : isFixedModel
-                ? 'Freigeben & Honorar auszahlen'
-                : 'Freigeben (Zählt)'}
+              : isHybridModel
+                ? 'Freigeben & Basis-Honorar auszahlen'
+                : isFixedModel
+                  ? 'Freigeben & Honorar auszahlen'
+                  : 'Freigeben (Zählt)'}
           </button>
           <button
             type="button"
@@ -2127,7 +2439,11 @@ function SubmissionTrackerRow({
 
       <div className="space-y-2.5 rounded-button bg-[#F5F7FA] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          {liveTkpPreview !== null ? (
+          {isHybridModel && liveTkpPreview !== null ? (
+            <span className="font-semibold text-[#06458F]">
+              Hybrid: Basis-Honorar bei Freigabe + {((tkpEurCents || 0) / 100).toFixed(2).replace('.', ',')} € / 1.000 Views on top
+            </span>
+          ) : liveTkpPreview !== null ? (
             <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-[#202124]">
               <input
                 type="checkbox"
@@ -2148,7 +2464,9 @@ function SubmissionTrackerRow({
             </span>
             {liveTkpPreview !== null && (
               <span className="font-bold text-emerald-700">
-                Verdienst: {liveTkpPreview.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                {isHybridModel
+                  ? `View-Bonus: +${liveTkpPreview.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € · Gesamt: ${((Number(spendEur) || 0) + liveTkpPreview).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+                  : `Verdienst: ${liveTkpPreview.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
               </span>
             )}
           </div>
@@ -2160,10 +2478,10 @@ function SubmissionTrackerRow({
             ['Kommentare', comments, setComments, false],
             ['Shares', shares, setShares, false],
             [
-              isFixedModel ? 'Fixpreis-Honorar (€)' : 'Ausgaben (€)',
-              autoTkp && liveTkpPreview !== null ? liveTkpPreview.toFixed(2) : spendEur,
+              isHybridModel ? 'Basis-Honorar (€)' : isFixedModel ? 'Fixpreis-Honorar (€)' : 'Ausgaben (€)',
+              !isHybridModel && autoTkp && liveTkpPreview !== null ? liveTkpPreview.toFixed(2) : spendEur,
               setSpendEur,
-              autoTkp && liveTkpPreview !== null,
+              !isHybridModel && autoTkp && liveTkpPreview !== null,
             ],
           ].map(([lbl, val, setter, disabled]) => (
             <label key={lbl as string} className="block">

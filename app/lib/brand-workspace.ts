@@ -1130,9 +1130,11 @@ const computeBudgetCapState = (
   const spendEur = Math.round((totalSpendEurCents / 100) * 100) / 100;
   const accruedTkpEur = computeTkpEur(totalViews, tkpEurCents);
   const accruedPayoutEur =
-    compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
-      ? Math.max(spendEur, accruedTkpEur)
-      : spendEur;
+    compensationModel === 'hybrid' && tkpEurCents && tkpEurCents > 0
+      ? Math.round((spendEur + accruedTkpEur) * 100) / 100
+      : compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
+        ? Math.max(spendEur, accruedTkpEur)
+        : spendEur;
   const cappedPayoutEur = totalBudgetEur && totalBudgetEur > 0
     ? Math.min(accruedPayoutEur, totalBudgetEur)
     : accruedPayoutEur;
@@ -1366,7 +1368,17 @@ export function computeCampaignReport(
   const platformMap = new Map<SubmissionPlatform, { submissions: number; views: number; engagements: number }>();
   const creatorMap = new Map<
     string,
-    { creatorPublicId: string; creatorName: string; submissions: number; views: number; engagements: number; spendCents: number; tkpEarnedEur: number; approvedTkpEur: number }
+    {
+      creatorPublicId: string;
+      creatorName: string;
+      submissions: number;
+      views: number;
+      engagements: number;
+      spendCents: number;
+      approvedSpendCents: number;
+      tkpEarnedEur: number;
+      approvedTkpEur: number;
+    }
   >();
 
   for (const s of submissions) {
@@ -1385,6 +1397,7 @@ export function computeCampaignReport(
       views: 0,
       engagements: 0,
       spendCents: 0,
+      approvedSpendCents: 0,
       tkpEarnedEur: 0,
       approvedTkpEur: 0,
     };
@@ -1394,29 +1407,55 @@ export function computeCampaignReport(
     c.spendCents += s.spendEurCents;
     c.tkpEarnedEur = Math.round((c.tkpEarnedEur + clipTkpEur) * 100) / 100;
     if (s.status === 'approved') {
+      c.approvedSpendCents += s.spendEurCents;
       c.approvedTkpEur = Math.round((c.approvedTkpEur + clipTkpEur) * 100) / 100;
     }
     creatorMap.set(s.creatorPublicId, c);
   }
 
+  const isHybridWithTkp = compensationModel === 'hybrid' && Boolean(tkpEurCents && tkpEurCents > 0);
   const accruedTkpEur = maxPayoutPerCreatorEur
     ? Math.round(
-        [...creatorMap.values()].reduce((sum, c) => sum + Math.min(c.tkpEarnedEur, maxPayoutPerCreatorEur), 0) * 100,
+        [...creatorMap.values()].reduce((sum, c) => {
+          const baseSpend = c.spendCents / 100;
+          const remainingForTkp = isHybridWithTkp
+            ? Math.max(0, maxPayoutPerCreatorEur - baseSpend)
+            : maxPayoutPerCreatorEur;
+          return sum + Math.min(c.tkpEarnedEur, remainingForTkp);
+        }, 0) * 100,
       ) / 100
     : computeTkpEur(totalViews, tkpEurCents);
   const approvedSpendEur = Math.round((approvedSubs.reduce((sum, s) => sum + s.spendEurCents, 0) / 100) * 100) / 100;
   const approvedTkpEur = maxPayoutPerCreatorEur
     ? Math.round(
-        [...creatorMap.values()].reduce((sum, c) => sum + Math.min(c.approvedTkpEur, maxPayoutPerCreatorEur), 0) * 100,
+        [...creatorMap.values()].reduce((sum, c) => {
+          const approvedBase = c.approvedSpendCents / 100;
+          const remainingForTkp = isHybridWithTkp
+            ? Math.max(0, maxPayoutPerCreatorEur - approvedBase)
+            : maxPayoutPerCreatorEur;
+          return sum + Math.min(c.approvedTkpEur, remainingForTkp);
+        }, 0) * 100,
       ) / 100
     : computeTkpEur(approvedViews, tkpEurCents);
-  const approvedPayoutEur =
-    compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
+  const approvedPayoutEur = isHybridWithTkp
+    ? Math.round(
+        [...creatorMap.values()].reduce((sum, c) => {
+          const combined = c.approvedSpendCents / 100 + c.approvedTkpEur;
+          return sum + (maxPayoutPerCreatorEur ? Math.min(combined, maxPayoutPerCreatorEur) : combined);
+        }, 0) * 100,
+      ) / 100
+    : compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
       ? Math.max(approvedSpendEur, approvedTkpEur)
       : approvedSpendEur;
 
-  const rawTotalPayoutEur =
-    compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
+  const rawTotalPayoutEur = isHybridWithTkp
+    ? Math.round(
+        [...creatorMap.values()].reduce((sum, c) => {
+          const combined = c.spendCents / 100 + c.tkpEarnedEur;
+          return sum + (maxPayoutPerCreatorEur ? Math.min(combined, maxPayoutPerCreatorEur) : combined);
+        }, 0) * 100,
+      ) / 100
+    : compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
       ? Math.max(totalSpendEur, accruedTkpEur)
       : totalSpendEur;
   const cappedPayoutEur = totalBudgetEur && totalBudgetEur > 0
@@ -1477,14 +1516,20 @@ export function computeCampaignReport(
       .map((c) => {
         const spendEur = Math.round((c.spendCents / 100) * 100) / 100;
         const cappedTkpEarnedEur = maxPayoutPerCreatorEur
-          ? Math.min(c.tkpEarnedEur, maxPayoutPerCreatorEur)
+          ? Math.min(
+              c.tkpEarnedEur,
+              isHybridWithTkp ? Math.max(0, maxPayoutPerCreatorEur - spendEur) : maxPayoutPerCreatorEur,
+            )
           : c.tkpEarnedEur;
         const creatorCapReached = Boolean(
           maxPayoutPerCreatorEur
-          && (c.tkpEarnedEur >= maxPayoutPerCreatorEur || spendEur >= maxPayoutPerCreatorEur),
+          && (isHybridWithTkp
+            ? spendEur + c.tkpEarnedEur >= maxPayoutPerCreatorEur
+            : c.tkpEarnedEur >= maxPayoutPerCreatorEur || spendEur >= maxPayoutPerCreatorEur),
         );
-        const effectiveCreatorSpend =
-          compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
+        const effectiveCreatorSpend = isHybridWithTkp
+          ? Math.round((spendEur + cappedTkpEarnedEur) * 100) / 100
+          : compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
             ? Math.max(spendEur, cappedTkpEarnedEur)
             : spendEur;
         return {
@@ -1701,9 +1746,11 @@ export async function getBrandCampaignDetail(
     const engagements = likes + comments + shares;
     const engagementRatePct = views > 0 ? Math.round((engagements / views) * 10_000) / 100 : 0;
     const effectiveCostEur =
-      compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
-        ? Math.max(spendEurCents / 100, tkpEarnedEur)
-        : spendEurCents / 100;
+      compensationModel === 'hybrid' && tkpEurCents && tkpEurCents > 0
+        ? spendEurCents / 100 + tkpEarnedEur
+        : compensationModel === 'tkp' && tkpEurCents && tkpEurCents > 0
+          ? Math.max(spendEurCents / 100, tkpEarnedEur)
+          : spendEurCents / 100;
     const effectiveCpmEur = views > 0 && effectiveCostEur > 0
       ? Math.round((effectiveCostEur / (views / 1000)) * 100) / 100
       : null;
@@ -2487,7 +2534,12 @@ export async function getPublicCampaignReportByShareToken(
     const billedBlocks = Math.floor(views / 1000);
     const eng = likes + comments + shares;
     const engagementRatePct = views > 0 ? Math.round((eng / views) * 10_000) / 100 : 0;
-    const effectiveCost = compensationModel === 'tkp' && tkpEurCents ? Math.max(spendEurCents / 100, tkpEarnedEur) : spendEurCents / 100;
+    const effectiveCost =
+      compensationModel === 'hybrid' && tkpEurCents && tkpEurCents > 0
+        ? spendEurCents / 100 + tkpEarnedEur
+        : compensationModel === 'tkp' && tkpEurCents
+          ? Math.max(spendEurCents / 100, tkpEarnedEur)
+          : spendEurCents / 100;
     return {
       id: String(row.id),
       applicationId: String(row.application_id),
@@ -2613,12 +2665,14 @@ export async function inviteCreatorsToCampaign(
   const retainerMonthly = campRow.retainer_monthly_eur ? Number(campRow.retainer_monthly_eur) : null;
   const budgetPerVideo = campRow.budget_per_video_eur ? Number(campRow.budget_per_video_eur) : null;
   const affiliateEnabled = Boolean(campRow.affiliate_enabled) || campRow.compensation_model === 'affiliate';
-  if (tkpCents) compParts.push(`${(tkpCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
   if (campRow.compensation_model === 'retainer' && retainerMonthly) {
     compParts.push(`${retainerMonthly.toLocaleString('de-DE')} € / Monat Retainer`);
+  } else if (budgetPerVideo && tkpCents) {
+    compParts.push(`${budgetPerVideo} € Basis / Video`);
   } else if (budgetPerVideo) {
     compParts.push(`${budgetPerVideo} € Fixpreis / Video`);
   }
+  if (tkpCents) compParts.push(`${(tkpCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
   if (affiliateEnabled) {
     compParts.push(
       campRow.affiliate_type === 'fixed_per_sale'

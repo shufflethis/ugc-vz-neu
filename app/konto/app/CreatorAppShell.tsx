@@ -72,8 +72,12 @@ const PLATFORM_LABEL: Record<string, string> = {
 
 function formatCompensation(item: CreatorCampaignItem): string {
   const parts: string[] = [];
-  if (item.tkpEurCents) parts.push(`${(item.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
-  if (item.budgetPerVideoEur) parts.push(`${item.budgetPerVideoEur} € / Video`);
+  if (item.budgetPerVideoEur && item.tkpEurCents) {
+    parts.push(`${item.budgetPerVideoEur} € Basis + ${(item.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
+  } else {
+    if (item.tkpEurCents) parts.push(`${(item.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
+    if (item.budgetPerVideoEur) parts.push(`${item.budgetPerVideoEur} € / Video`);
+  }
   if (item.compensationModel === 'retainer' && item.retainerMonthlyEur) {
     parts.push(`${item.retainerMonthlyEur} € / Monat`);
   }

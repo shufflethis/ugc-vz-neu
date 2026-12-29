@@ -1290,6 +1290,9 @@ const PLATFORM_LABELS: Record<string, string> = {
 };
 
 function formatAdminRate(camp: AdminCampaignOverviewItem): string {
+  if (camp.budgetPerVideoEur && camp.budgetPerVideoEur > 0 && camp.tkpEurCents && camp.tkpEurCents > 0) {
+    return `${camp.budgetPerVideoEur.toLocaleString('de-DE')} € Basis + ${(camp.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1k Views`;
+  }
   if (camp.tkpEurCents && camp.tkpEurCents > 0) {
     return `${(camp.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`;
   }

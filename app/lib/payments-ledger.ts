@@ -1093,6 +1093,7 @@ export async function settleCountedSubmission(
     ratePer1000Cents: number;
     maxPayoutPerCreatorCents?: number | null;
     reviewNote?: string;
+    finalizeZeroViews?: boolean;
   },
 ): Promise<{
   settledNow: boolean;
@@ -1103,7 +1104,8 @@ export async function settleCountedSubmission(
 }> {
   const safeViews = Math.max(0, Math.floor(input.viewsAtCutoff));
   const countedThousands = Math.floor(safeViews / 1000);
-  const requestedCreatorCents = calculateCountedTkpCents(safeViews, input.ratePer1000Cents);
+  const safeRatePer1000Cents = Math.max(0, Math.round(input.ratePer1000Cents));
+  const requestedCreatorCents = calculateCountedTkpCents(safeViews, safeRatePer1000Cents);
 
   let maxCreatorCapCents: number | null =
     input.maxPayoutPerCreatorCents != null
@@ -1131,7 +1133,7 @@ export async function settleCountedSubmission(
     }
   }
 
-  // 1. Idempotenz-Lock auf submission_id
+  // 1. Idempotenz-Lock auf submission_id (inkl. atomarem Hybrid-Upgrade von fixed_video -> hybrid)
   const claim = await sql.query(
     `INSERT INTO submission_settlements (
        submission_id, campaign_id, creator_id, views_at_cutoff, counted_thousands,
@@ -1145,32 +1147,76 @@ export async function settleCountedSubmission(
       input.creatorId,
       safeViews,
       countedThousands,
-      Math.max(0, Math.round(input.ratePer1000Cents)),
+      safeRatePer1000Cents,
       input.reviewNote || '',
     ],
   );
 
+  let isHybridUpgrade = false;
+  let priorReviewNote = '';
   if (claim.length === 0) {
-    const [existing] = await sql.query(
-      `SELECT counted_thousands, amount_cents, platform_fee_cents FROM submission_settlements WHERE submission_id = $1`,
-      [input.submissionId],
-    );
-    const [resRow] = await sql.query(
-      `SELECT reserved_cents FROM campaign_reservations WHERE campaign_id = $1`,
-      [input.campaignId],
-    );
-    return {
-      settledNow: false,
-      countedThousands: Number(existing?.counted_thousands || 0),
-      grantedCreatorCents: Number(existing?.amount_cents || 0),
-      grantedFeeCents: Number(existing?.platform_fee_cents || 0),
-      remainingReservedCents: Number(resRow?.reserved_cents || 0),
-    };
+    const canTryHybridUpgrade =
+      safeRatePer1000Cents > 0
+      && (requestedCreatorCents > 0 || input.finalizeZeroViews !== false);
+    if (canTryHybridUpgrade) {
+      try {
+        const [prevRow] = await sql.query(
+          `SELECT review_note FROM submission_settlements
+           WHERE submission_id = $1 AND settlement_mode = 'fixed_video' AND status = 'counted'
+           LIMIT 1`,
+          [input.submissionId],
+        );
+        priorReviewNote = String(prevRow?.review_note || '');
+        const hybridClaim = await sql.query(
+          `UPDATE submission_settlements
+           SET settlement_mode = 'hybrid',
+               views_at_cutoff = $2,
+               counted_thousands = $3,
+               rate_per_1000_cents = $4,
+               review_note = CASE WHEN $5 <> '' THEN $5 ELSE review_note END
+           WHERE submission_id = $1
+             AND settlement_mode = 'fixed_video'
+             AND status = 'counted'
+           RETURNING id`,
+          [
+            input.submissionId,
+            safeViews,
+            countedThousands,
+            safeRatePer1000Cents,
+            input.reviewNote || '',
+          ],
+        );
+        isHybridUpgrade = hybridClaim.length > 0;
+      } catch (hybridErr: unknown) {
+        const code = (hybridErr as { code?: string } | null)?.code;
+        if (code !== '42703') throw hybridErr;
+      }
+    }
+
+    if (!isHybridUpgrade) {
+      const [existing] = await sql.query(
+        `SELECT counted_thousands, amount_cents, platform_fee_cents FROM submission_settlements WHERE submission_id = $1`,
+        [input.submissionId],
+      );
+      const [resRow] = await sql.query(
+        `SELECT reserved_cents FROM campaign_reservations WHERE campaign_id = $1`,
+        [input.campaignId],
+      );
+      return {
+        settledNow: false,
+        countedThousands: Number(existing?.counted_thousands || 0),
+        grantedCreatorCents: Number(existing?.amount_cents || 0),
+        grantedFeeCents: Number(existing?.platform_fee_cents || 0),
+        remainingReservedCents: Number(resRow?.reserved_cents || 0),
+      };
+    }
   }
 
   // 2. Atomare Buchung gegen campaign_reservations + Finalisierung von submission_settlements in einer Transaktion.
   //    PostgreSQL serialisiert Schreibzugriffe auf dieselbe campaign_reservations-Zeile und prueft dabei
   //    sowohl creator_pool_cap_cents als auch den Pro-Creator-Deckel (max_payout_per_creator_cents).
+  //    Bei Hybrid (fixed_video -> hybrid) ist der bereits ausgezahlte Basis-Layer bereits status='counted'
+  //    und fliesst automatisch in die Creator-Cap-Pruefung ein (Basis + Views <= max_payout_per_creator_cents).
   const effectiveRequestedExpr = `CASE
     WHEN $4::bigint IS NULL THEN $1::bigint
     ELSE LEAST(
@@ -1184,7 +1230,6 @@ export async function settleCountedSubmission(
             WHERE ss.campaign_id = campaign_reservations.campaign_id
               AND ss.creator_id = $3::uuid
               AND ss.status = 'counted'
-              AND ss.submission_id <> $5::uuid
           ),
           0::bigint
         )
@@ -1226,8 +1271,8 @@ export async function settleCountedSubmission(
      ),
      finalized_sub AS (
        UPDATE submission_settlements
-       SET amount_cents = updated_res.last_delta_creator_cents,
-           platform_fee_cents = updated_res.last_delta_fee_cents,
+       SET amount_cents = submission_settlements.amount_cents + updated_res.last_delta_creator_cents,
+           platform_fee_cents = submission_settlements.platform_fee_cents + updated_res.last_delta_fee_cents,
            status = 'counted',
            settled_at = now()
        FROM updated_res
@@ -1244,7 +1289,20 @@ export async function settleCountedSubmission(
   );
 
   if (updatedRes.length === 0) {
-    await sql.query(`DELETE FROM submission_settlements WHERE submission_id = $1`, [input.submissionId]);
+    if (isHybridUpgrade) {
+      await sql.query(
+        `UPDATE submission_settlements
+         SET settlement_mode = 'fixed_video',
+             views_at_cutoff = 0,
+             counted_thousands = 0,
+             rate_per_1000_cents = 0,
+             review_note = $2
+         WHERE submission_id = $1 AND settlement_mode = 'hybrid'`,
+        [input.submissionId, priorReviewNote],
+      );
+    } else {
+      await sql.query(`DELETE FROM submission_settlements WHERE submission_id = $1`, [input.submissionId]);
+    }
     throw new Error('Keine aktive Budget-Reservierung für diese Kampagne gefunden.');
   }
 

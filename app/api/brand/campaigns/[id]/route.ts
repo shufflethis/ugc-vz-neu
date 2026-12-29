@@ -95,6 +95,37 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   }
   if (!existing) return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
 
+  const ALLOWED_COMP_MODELS = new Set(['fixed', 'tkp', 'hybrid', 'affiliate', 'retainer', 'barter']);
+  const currentCompModel = String(existing.compensation_model || 'fixed');
+  const requestedCompModel =
+    body.compensationModel !== undefined && ALLOWED_COMP_MODELS.has(String(body.compensationModel))
+      ? String(body.compensationModel)
+      : currentCompModel;
+
+  if (requestedCompModel !== currentCompModel && String(existing.status) !== 'draft') {
+    const wasFreeFixed = isFreeDirectFixedCampaign({
+      compensationModel: currentCompModel,
+      affiliateEnabled: Boolean(existing.affiliate_enabled),
+      requiresHighRiskBilling: Boolean(existing.requires_high_risk_billing),
+    });
+    const willBeFreeFixed = isFreeDirectFixedCampaign({
+      compensationModel: requestedCompModel,
+      affiliateEnabled: Boolean(existing.affiliate_enabled),
+      requiresHighRiskBilling: Boolean(existing.requires_high_risk_billing),
+    });
+    if (wasFreeFixed !== willBeFreeFixed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Ein Wechsel zwischen kostenloser Direkt-Festpreis-Kampagne (0 €) und Wallet-Modell (z. B. Hybrid / Pay-per-View) ist nur im Entwurf möglich.',
+        },
+        { status: 400 },
+      );
+    }
+  }
+  const nextCompensationModel = requestedCompModel;
+
   const nextStatus = ['draft', 'active', 'paused', 'completed'].includes(String(body.status))
     ? String(body.status)
     : String(existing.status);
@@ -106,11 +137,18 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   const nextDeliverables = body.deliverables !== undefined ? cleanText(body.deliverables, 240) : String(existing.deliverables || '');
   const nextRights = body.usageRights !== undefined ? cleanText(body.usageRights, 160) : String(existing.usage_rights || '');
   const nextDeadline = body.deadline !== undefined ? cleanText(body.deadline, 120) : String(existing.deadline || '');
+  const nextBudgetPerVideo = body.budgetPerVideoEur !== undefined
+    ? (body.budgetPerVideoEur === null || body.budgetPerVideoEur === '' || Number(body.budgetPerVideoEur) === 0
+        ? null
+        : toPositiveIntOrNull(body.budgetPerVideoEur, 50_000))
+    : (existing.budget_per_video_eur ?? null);
   const nextBudget = body.totalBudgetEur !== undefined
     ? toPositiveIntOrNull(body.totalBudgetEur, 1_000_000)
     : existing.total_budget_eur;
   const nextTkp = body.tkpEurCents !== undefined
-    ? toPositiveIntOrNull(body.tkpEurCents, 50_000)
+    ? (body.tkpEurCents === null || body.tkpEurCents === '' || Number(body.tkpEurCents) === 0
+        ? null
+        : toPositiveIntOrNull(body.tkpEurCents, 50_000))
     : existing.tkp_eur_cents;
   const nextMaxCreatorCap =
     body.maxPayoutPerCreatorCents !== undefined || body.maxPayoutPerCreatorEur !== undefined
@@ -141,7 +179,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         { status: 403 },
       );
     }
-    const compModel = String(existing.compensation_model || 'fixed');
+    const compModel = nextCompensationModel;
     const isFreeFixed = isFreeDirectFixedCampaign({
       compensationModel: compModel,
       affiliateEnabled: Boolean(existing.affiliate_enabled),
@@ -160,7 +198,19 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       }
     } else {
       const isFlatDefaultModel = compModel === 'affiliate' || compModel === 'barter';
-      const feeBps = existing.platform_fee_bps != null ? Number(existing.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
+      const feeBps = existing.platform_fee_bps != null && Number(existing.platform_fee_bps) > 0
+        ? Number(existing.platform_fee_bps)
+        : STANDARD_BRAND_FEE_BPS;
+      if (existing.platform_fee_bps !== undefined && Number(existing.platform_fee_bps) === 0) {
+        try {
+          await sql.query(
+            `UPDATE brand_campaigns SET platform_fee_bps = $2, fee_promo_code = '', updated_at = now() WHERE id = $1`,
+            [existing.id, feeBps],
+          );
+        } catch (feeErr: any) {
+          if (feeErr?.code !== '42703') throw feeErr;
+        }
+      }
       const effectiveBudgetEur =
         nextBudget && Number(nextBudget) > 0
           ? Number(nextBudget)
@@ -182,10 +232,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         const budgetCapCents = Math.round(effectiveBudgetEur * 100);
         if (
           (compModel === 'fixed' || compModel === 'hybrid')
-          && existing.budget_per_video_eur
-          && Number(existing.budget_per_video_eur) > 0
+          && nextBudgetPerVideo
+          && Number(nextBudgetPerVideo) > 0
         ) {
-          const videoCents = Math.round(Number(existing.budget_per_video_eur) * 100);
+          const videoCents = Math.round(Number(nextBudgetPerVideo) * 100);
           const { creatorPoolCapCents } = splitBudgetCapCents(budgetCapCents, feeBps);
           if (creatorPoolCapCents < videoCents) {
             const minCents = calculateMinimumBudgetForCreatorPayoutCents(videoCents, feeBps);
@@ -193,7 +243,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
               {
                 success: false,
                 code: 'budget_underfunded',
-                error: `Budget reicht nicht für 1 Video à ${Number(existing.budget_per_video_eur)} € zzgl. 149 € Netzwerk-Fee. Mindestbudget: ${formatEuroFromCents(minCents)}.`,
+                error: `Budget reicht nicht für 1 Video à ${Number(nextBudgetPerVideo)} € zzgl. 149 € Netzwerk-Fee. Mindestbudget: ${formatEuroFromCents(minCents)}.`,
               },
               { status: 400 },
             );
@@ -241,7 +291,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
            deliverables = $6, usage_rights = $7, deadline = $8, total_budget_eur = $9,
            tkp_eur_cents = $10, max_payout_per_creator_cents = $11, counting_ends_at = $12::timestamptz,
            requires_product_choice = $13, product_choice_prompt = $14,
-           discount_code = $15, updated_at = now()
+           discount_code = $15, compensation_model = $16, budget_per_video_eur = $17,
+           updated_at = now()
        WHERE id = $1`,
       [
         existing.id,
@@ -259,6 +310,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         nextReqProduct,
         nextProductPrompt,
         nextDiscountCode,
+        nextCompensationModel,
+        nextBudgetPerVideo,
       ],
     );
   } else {
@@ -267,7 +320,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
        SET title = $2, description = $3, visibility = $4, status = $5,
            deliverables = $6, usage_rights = $7, deadline = $8, total_budget_eur = $9,
            tkp_eur_cents = $10, requires_product_choice = $11, product_choice_prompt = $12,
-           discount_code = $13, updated_at = now()
+           discount_code = $13, compensation_model = $14, budget_per_video_eur = $15,
+           updated_at = now()
        WHERE id = $1`,
       [
         existing.id,
@@ -283,6 +337,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         nextReqProduct,
         nextProductPrompt,
         nextDiscountCode,
+        nextCompensationModel,
+        nextBudgetPerVideo,
       ],
     );
   }

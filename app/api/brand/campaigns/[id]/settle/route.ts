@@ -158,6 +158,7 @@ export async function POST(
         ratePer1000Cents: tkpCents,
         maxPayoutPerCreatorCents: maxCreatorCapCents,
         reviewNote: reviewNote || String(sub.review_note || ''),
+        finalizeZeroViews: closeReservation || Boolean(targetSubmissionId),
       });
       results.push({ submissionId: String(sub.id), ...res });
 

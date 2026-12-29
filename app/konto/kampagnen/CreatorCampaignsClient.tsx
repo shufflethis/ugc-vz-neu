@@ -84,6 +84,9 @@ const formatAffiliateSummary = (item: CreatorCampaignItem): string => {
 };
 
 const formatRateHighlight = (item: CreatorCampaignItem): string => {
+  if (item.budgetPerVideoEur && item.budgetPerVideoEur > 0 && item.tkpEurCents && item.tkpEurCents > 0) {
+    return `${item.budgetPerVideoEur.toLocaleString('de-DE')} € Basis + ${(item.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1k Views`;
+  }
   if (item.tkpEurCents && item.tkpEurCents > 0) {
     return `${(item.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`;
   }
@@ -105,8 +108,12 @@ const formatBudget = (item: CreatorCampaignItem) => {
       `${item.retainerMonthlyEur.toLocaleString('de-DE')} € / Monat${item.retainerVideosPerMonth ? ` (${item.retainerVideosPerMonth} Videos)` : ''}`,
     );
   }
-  if (item.tkpEurCents) parts.push(`${(item.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
-  if (item.budgetPerVideoEur) parts.push(`${item.budgetPerVideoEur} € Fixpreis / Video`);
+  if (item.budgetPerVideoEur && item.tkpEurCents) {
+    parts.push(`${item.budgetPerVideoEur} € Basis / Video + ${(item.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
+  } else {
+    if (item.tkpEurCents) parts.push(`${(item.tkpEurCents / 100).toFixed(2).replace('.', ',')} € / 1.000 Views`);
+    if (item.budgetPerVideoEur) parts.push(`${item.budgetPerVideoEur} € Fixpreis / Video`);
+  }
   const aff = formatAffiliateSummary(item);
   if (aff) parts.push(aff);
   if (item.totalBudgetEur) parts.push(`Budget-Limit ${item.totalBudgetEur.toLocaleString('de-DE')} €`);
@@ -736,11 +743,22 @@ function CampaignCard({
         </div>
       )}
 
-      {/* Fixpreis-Hinweis */}
+      {/* Fixpreis- / Hybrid-Basis-Hinweis */}
       {(item.compensationModel === 'fixed' || item.compensationModel === 'hybrid') && item.budgetPerVideoEur && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#06458F]/20 bg-[#06458F]/5 px-4 py-3 text-xs text-[#06458F]">
           <p>
-            <strong>Pay-per-Video Fixpreis:</strong> {item.budgetPerVideoEur} € pro freigegebenes Video · <strong>0 % Gebühr</strong> für dich · Gutschrift direkt nach Freigabe im UGC VZ Konto.
+            {tkpPer1k !== null ? (
+              <>
+                <strong>Basis-Honorar pro Video:</strong> {item.budgetPerVideoEur} € fix nach Freigabe ·{' '}
+                <strong>+{tkpPer1k.toFixed(2).replace('.', ',')} € / 1.000 Views on top</strong> ·{' '}
+                <strong>0 % Gebühr</strong> für dich.
+              </>
+            ) : (
+              <>
+                <strong>Pay-per-Video Fixpreis:</strong> {item.budgetPerVideoEur} € pro freigegebenes Video ·{' '}
+                <strong>0 % Gebühr</strong> für dich · Gutschrift direkt nach Freigabe im UGC VZ Konto.
+              </>
+            )}
           </p>
         </div>
       )}
@@ -750,9 +768,12 @@ function CampaignCard({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
           {tkpPer1k !== null && (
             <p>
-              <strong>Pay-per-View:</strong> {tkpPer1k.toFixed(2).replace('.', ',')} € pro 1.000 Views
-              {' · '}z. B. 25.000 Views = <strong>{(25 * tkpPer1k).toLocaleString('de-DE')} €</strong>, 100.000 Views ={' '}
-              <strong>{(100 * tkpPer1k).toLocaleString('de-DE')} €</strong>
+              <strong>{item.budgetPerVideoEur ? 'View-Bonus on top:' : 'Pay-per-View:'}</strong>{' '}
+              {item.budgetPerVideoEur ? '+' : ''}{tkpPer1k.toFixed(2).replace('.', ',')} € pro 1.000 Views
+              {' · '}z. B. 25.000 Views ={' '}
+              <strong>{((item.budgetPerVideoEur || 0) + 25 * tkpPer1k).toLocaleString('de-DE')} €</strong>, 100.000 Views ={' '}
+              <strong>{((item.budgetPerVideoEur || 0) + 100 * tkpPer1k).toLocaleString('de-DE')} €</strong>
+              {item.budgetPerVideoEur ? ' (inkl. Basis)' : ''}
               {item.remainingBudgetEur !== null && (
                 <>
                   {' · '}

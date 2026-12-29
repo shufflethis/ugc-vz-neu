@@ -749,7 +749,10 @@ export default function CampaignWizard({
           niche,
           deliverables,
           compensationModel,
-          budgetPerVideoEur: budgetPerVideoEur ? Number(budgetPerVideoEur) : null,
+          budgetPerVideoEur:
+            (compensationModel === 'fixed' || compensationModel === 'hybrid') && budgetPerVideoEur
+              ? Number(budgetPerVideoEur)
+              : null,
           totalBudgetEur: totalBudgetEur ? Number(totalBudgetEur) : null,
           tkpEurCents: tkpCents,
           maxPayoutPerCreatorEur: maxPayoutPerCreatorEur ? Number(maxPayoutPerCreatorEur.replace(',', '.')) : null,
@@ -1214,16 +1217,32 @@ export default function CampaignWizard({
                 </div>
               ) : (
                 <div>
-                  <label htmlFor="wiz-per-video" className={labelClass}>Fixpreis pro Video (€)</label>
+                  <label htmlFor="wiz-per-video" className={labelClass}>
+                    {compensationModel === 'hybrid' ? 'Basis-Honorar pro Video (€)' : 'Fixpreis pro Video (€)'}
+                  </label>
                   <input
                     id="wiz-per-video"
                     type="number"
                     min={0}
                     value={budgetPerVideoEur}
                     onChange={(e) => setBudgetPerVideoEur(e.target.value)}
-                    placeholder="250"
+                    placeholder={compensationModel === 'hybrid' ? '50' : '250'}
                     className={fieldClass}
                   />
+                  {compensationModel === 'hybrid' && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {['50', '100', '150', '250'].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setBudgetPerVideoEur(val)}
+                          className="rounded-full border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#202124] hover:border-[#06458F]"
+                        >
+                          {val} €
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1266,7 +1285,39 @@ export default function CampaignWizard({
             </div>
 
             {(compensationModel === 'tkp' || compensationModel === 'hybrid') && (
-              <div className="grid gap-3 rounded-input border border-[#06458F]/20 bg-[#F5F7FA] p-4 sm:grid-cols-2">
+              <div
+                className={`grid gap-3 rounded-input border border-[#06458F]/20 bg-[#F5F7FA] p-4 ${
+                  compensationModel === 'hybrid' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                }`}
+              >
+                {compensationModel === 'hybrid' && (
+                  <div>
+                    <label htmlFor="wiz-tkp-hybrid" className={labelClass}>
+                      View-Bonus pro 1.000 Views on top (€)
+                    </label>
+                    <input
+                      id="wiz-tkp-hybrid"
+                      type="number"
+                      min={0.5}
+                      step="0.10"
+                      value={tkpEur}
+                      onChange={(e) => setTkpEur(e.target.value)}
+                      className={fieldClass}
+                    />
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {['1.50', '2.00', '3.00', '5.00'].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setTkpEur(val)}
+                          className="rounded-full border border-[#DCE2EA] bg-white px-2.5 py-0.5 font-mono text-xs font-semibold text-[#202124] hover:border-[#06458F]"
+                        >
+                          {val.replace('.', ',')} €
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div>
                   <label htmlFor="wiz-creator-cap" className={labelClass}>
                     Max. Auszahlung pro Creator (€, optional)
@@ -1283,7 +1334,9 @@ export default function CampaignWizard({
                     className={fieldClass}
                   />
                   <p className="mt-1 text-xs text-[#5C6470]">
-                    Harter Deckel pro Creator über alle Clips dieser Kampagne hinweg (z. B. 500 € = max. 250.000 Views bei 2 € TKP).
+                    {compensationModel === 'hybrid'
+                      ? 'Harter Gesamtdeckel je Creator inkl. Basis-Honorar + View-Bonus (z. B. 50 € Basis + max. 450 € Views = 500 €).'
+                      : 'Harter Deckel pro Creator über alle Clips dieser Kampagne hinweg (z. B. 500 € = max. 250.000 Views bei 2 € TKP).'}
                   </p>
                 </div>
                 <div>

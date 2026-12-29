@@ -1696,8 +1696,347 @@ async function main() {
       `Admin-Overview muss verdiente Netzwerk-Fees (>= 596 EUR) ausweisen (ist: ${kpiOverviewJson.summary.totalEarnedNetworkFeeCents})`,
     );
 
+    // 14. Nebelkind Hybrid End-to-End: 250 EUR -> 50 EUR Base Layer via PATCH + 2,00 EUR / 1.000 Views on top + 500 EUR Cap
+    const hybridBrand = await upsertBrandAccount(client, {
+      email: 'hybrid-nebelkind@brand.test',
+      contactName: 'Nebelkind Team',
+      companyName: 'Nebelkind GmbH',
+    });
+    await db.query(`UPDATE brand_accounts SET email_verified_at = now() WHERE id = $1`, [hybridBrand.id]);
+    const hybridBrandCookie = `${BRAND_SESSION_COOKIE}=${signBrandSession(hybridBrand.id)}`;
+
+    // 1.765 EUR netto Wallet-Aufladung (1.500 EUR Creator-Pool + 265 EUR 15 % Netzwerk-Fee)
+    await createPendingTopup(client, {
+      brandId: hybridBrand.id,
+      amountCents: 176_500,
+      method: 'bank_transfer',
+      providerRef: 'invoice_hybrid_nebelkind_test',
+    });
+    await settleTopupIdempotently(client, {
+      providerRef: 'invoice_hybrid_nebelkind_test',
+    });
+
+    // Zweiten & dritten Creator fuer Cap- und Concurrency-Test anlegen
+    const {
+      rows: [hybridCreator2],
+    } = await db.query<{ id: string; public_id: string }>(
+      `INSERT INTO creator_profiles (id, public_id, display_name, status)
+       VALUES (gen_random_uuid(), 'UGC-CCCC333333', 'Klara Viral', 'active')
+       RETURNING id, public_id`,
+    );
+    const {
+      rows: [hybridCreator3],
+    } = await db.query<{ id: string; public_id: string }>(
+      `INSERT INTO creator_profiles (id, public_id, display_name, status)
+       VALUES (gen_random_uuid(), 'UGC-DDDD444444', 'Noah Dual', 'active')
+       RETURNING id, public_id`,
+    );
+    const hybridCreator2Cookie = `${CREATOR_SESSION_COOKIE}=${signSession(hybridCreator2.id)}`;
+    const hybridCreator3Cookie = `${CREATOR_SESSION_COOKIE}=${signSession(hybridCreator3.id)}`;
+
+    // Kampagne startet wie Nebelkind urspruenglich mit tkp + versehentlichem 250 EUR Preis pro Video
+    const hybridCreateRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Nebelkind Cap Hybrid Test',
+          compensationModel: 'tkp',
+          budgetPerVideoEur: 250,
+          tkpEurCents: 200,
+          maxPayoutPerCreatorEur: 500,
+          totalBudgetEur: 1765,
+          deliverables: 'Content mit deiner kostenlosen Nebelkind-Cap',
+          platforms: ['tiktok', 'instagram'],
+          creatorPublicIds: ['UGC-AAAA111111', 'UGC-CCCC333333', 'UGC-DDDD444444'],
+        }),
+      }),
+    );
+    assert.equal(hybridCreateRes.status, 201);
+    const hybridCreateJson = await hybridCreateRes.json();
+    assert.equal(hybridCreateJson.campaign.status, 'active');
+    const hybridPublicId = String(hybridCreateJson.campaign.publicId);
+    const hybridCampId = String(hybridCreateJson.campaign.id);
+
+    // Team-Admin (Gorden) korrigiert per PATCH auf Hybrid + 50 EUR Base Layer + 2,00 EUR / 1k Views
+    const hybridPatchRes = await patchBrandCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          compensationModel: 'hybrid',
+          budgetPerVideoEur: 50,
+          tkpEurCents: 200,
+          maxPayoutPerCreatorEur: 500,
+        }),
+      }),
+      { params: { id: hybridPublicId } },
+    );
+    assert.equal(hybridPatchRes.status, 200);
+    const hybridPatchJson = await hybridPatchRes.json();
+    assert.equal(hybridPatchJson.campaign.compensationModel, 'hybrid');
+    assert.equal(hybridPatchJson.campaign.budgetPerVideoEur, 50);
+    assert.equal(hybridPatchJson.campaign.tkpEurCents, 200);
+    assert.equal(hybridPatchJson.campaign.maxPayoutPerCreatorCents, 50_000);
+
+    // Illegaler Wechsel einer aktiven Wallet-Kampagne zu kostenlosem Direkt-Fixpreis wird geblockt (400)
+    const illegalSwitchRes = await patchBrandCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ compensationModel: 'fixed' }),
+      }),
+      { params: { id: hybridPublicId } },
+    );
+    assert.equal(illegalSwitchRes.status, 400);
+
+    // Alle 3 Creator auswaehlen
+    const { rows: hybridApps } = await db.query<{ id: string; creator_id: string }>(
+      `SELECT id, creator_id FROM brand_campaign_applications WHERE campaign_id = $1`,
+      [hybridCampId],
+    );
+    for (const app of hybridApps) {
+      const selRes = await patchApplication(
+        new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/applications/${app.id}`, {
+          method: 'PATCH',
+          headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+          body: JSON.stringify({ status: 'selected' }),
+        }),
+        { params: { id: hybridPublicId, appId: app.id } },
+      );
+      assert.equal(selRes.status, 200);
+    }
+
+    // Creator 1 reicht Video ein -> Brand gibt frei -> 50 EUR Basis-Honorar sofort gutgeschrieben!
+    const c1BalBeforeHybrid = (await ensureCreatorBalance(client, creator1.id)).availableCents;
+    const hSub1Res = await postCreatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${hybridPublicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contentUrl: 'https://www.tiktok.com/@mira/video/nebelkind-cap-1',
+          title: 'Nebelkind Cap Styling',
+          authenticityConfirmed: true,
+        }),
+      }),
+      { params: { id: hybridPublicId } },
+    );
+    assert.equal(hSub1Res.status, 201);
+    const hSub1Id = String((await hSub1Res.json()).submission.id);
+
+    const hApprove1Res = await patchSubmission(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/submissions/${hSub1Id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'approved', releasePayout: true }),
+      }),
+      { params: { id: hybridPublicId, subId: hSub1Id } },
+    );
+    assert.equal(hApprove1Res.status, 200);
+    const hApprove1Json = await hApprove1Res.json();
+    assert.equal(hApprove1Json.settlement.settledNow, true);
+    assert.equal(hApprove1Json.settlement.grantedCreatorCents, 5_000, 'Basis-Honorar muss exakt 50,00 EUR betragen');
+    assert.equal((await ensureCreatorBalance(client, creator1.id)).availableCents, c1BalBeforeHybrid + 5_000);
+
+    // Zwischenabrechnung bei 0 Views (closeReservation=false) darf Creator 1 NICHT vorzeitig auf 0 Views einfrieren
+    const earlySettleRes = await postSettleCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/settle`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ closeReservation: false }),
+      }),
+      { params: { id: hybridPublicId } },
+    );
+    assert.equal(earlySettleRes.status, 200);
+    const earlySettleJson = await earlySettleRes.json();
+    assert.equal(earlySettleJson.settledCount, 0, '0-View Hybrid-Clip bleibt offen fuer spaetere View-Abrechnung');
+
+    // Views von Creator 1 steigen auf 50.000 -> Report zeigt 50 EUR Basis + 100 EUR Views = 150 EUR
+    await patchSubmission(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/submissions/${hSub1Id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ views: 50_000, spendEur: 50 }),
+      }),
+      { params: { id: hybridPublicId, subId: hSub1Id } },
+    );
+    const hybridDetailMid = await (
+      await getBrandCampaign(
+        new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}`, {
+          headers: { cookie: hybridBrandCookie },
+        }),
+        { params: { id: hybridPublicId } },
+      )
+    ).json();
+    assert.equal(hybridDetailMid.report.cappedPayoutEur, 150, 'Hybrid-Report muss Basis (50 EUR) + Views (100 EUR) = 150 EUR summieren');
+    assert.equal(hybridDetailMid.report.approvedPayoutEur, 150);
+
+    // View-Abrechnung fuer Creator 1 -> +100 EUR on top (gesamt 150 EUR fuer Creator 1), settlement_mode='hybrid'
+    const hSettle1Res = await postSettleCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/settle`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ closeReservation: false }),
+      }),
+      { params: { id: hybridPublicId } },
+    );
+    assert.equal(hSettle1Res.status, 200);
+    const hSettle1Json = await hSettle1Res.json();
+    assert.equal(hSettle1Json.settledCount, 1);
+    assert.equal(hSettle1Json.totalGrantedCreatorCents, 10_000, 'View-Bonus on top bei 50k Views @ 2 EUR = +100,00 EUR');
+    assert.equal(
+      (await ensureCreatorBalance(client, creator1.id)).availableCents,
+      c1BalBeforeHybrid + 15_000,
+      'Creator 1 muss 50 EUR Basis + 100 EUR View-Bonus = 150,00 EUR gesamt erhalten haben',
+    );
+    const {
+      rows: [hSub1Ledger],
+    } = await db.query<{ settlement_mode: string; fixed_amount_cents: string; amount_cents: string; counted_thousands: number }>(
+      `SELECT settlement_mode, fixed_amount_cents, amount_cents, counted_thousands FROM submission_settlements WHERE submission_id = $1`,
+      [hSub1Id],
+    );
+    assert.equal(hSub1Ledger.settlement_mode, 'hybrid');
+    assert.equal(Number(hSub1Ledger.fixed_amount_cents), 5_000);
+    assert.equal(Number(hSub1Ledger.amount_cents), 15_000);
+    assert.equal(Number(hSub1Ledger.counted_thousands), 50);
+
+    // Idempotenter Zweitaufruf darf NICHTS doppelt gutschreiben
+    const hSettle1Replay = await (
+      await postSettleCampaign(
+        new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/settle`, {
+          method: 'POST',
+          headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+          body: JSON.stringify({ closeReservation: false }),
+        }),
+        { params: { id: hybridPublicId } },
+      )
+    ).json();
+    assert.equal(hSettle1Replay.settledCount, 0);
+    assert.equal(hSettle1Replay.totalGrantedCreatorCents, 0);
+    assert.equal((await ensureCreatorBalance(client, creator1.id)).availableCents, c1BalBeforeHybrid + 15_000);
+
+    // Viral-Cap-Test (Creator 2): 50 EUR Basis + 300.000 Views (= 600 EUR) -> gedeckelt bei exakt 500 EUR gesamt (+450 EUR View-Bonus!)
+    const hSub2Res = await postCreatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${hybridPublicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridCreator2Cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contentUrl: 'https://www.instagram.com/reel/nebelkind-viral-300k/',
+          title: 'Nebelkind Viral Reel',
+          authenticityConfirmed: true,
+        }),
+      }),
+      { params: { id: hybridPublicId } },
+    );
+    const hSub2Id = String((await hSub2Res.json()).submission.id);
+    const hApprove2Res = await patchSubmission(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/submissions/${hSub2Id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'approved', releasePayout: true, views: 300_000 }),
+      }),
+      { params: { id: hybridPublicId, subId: hSub2Id } },
+    );
+    assert.equal(hApprove2Res.status, 200);
+    assert.equal((await hApprove2Res.json()).settlement.grantedCreatorCents, 5_000);
+
+    const hSettle2Json = await (
+      await postSettleCampaign(
+        new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/settle`, {
+          method: 'POST',
+          headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+          body: JSON.stringify({ closeReservation: false }),
+        }),
+        { params: { id: hybridPublicId } },
+      )
+    ).json();
+    assert.equal(hSettle2Json.settledCount, 1);
+    assert.equal(hSettle2Json.totalGrantedCreatorCents, 45_000, 'Bei 500 EUR Cap und 50 EUR Basis darf der View-Bonus max. 450,00 EUR betragen');
+    assert.equal(
+      (await ensureCreatorBalance(client, hybridCreator2.id)).availableCents,
+      50_000,
+      'Creator 2 darf insgesamt exakt 500,00 EUR (50 EUR Basis + 450 EUR Views) erhalten',
+    );
+    const c2CreditDesc = await resolveCreatorCreditNoteDescription(client, hybridCreator2.id, '2026-12');
+    assert.equal(c2CreditDesc, 'Creator-Vergütung UGC-Kampagnen (2026-12)');
+
+    // Concurrency-Test (Creator 3 mit 2 Videos à 50 EUR Basis + je 150.000 Views): zusammen max. 500 EUR (100 EUR Basis + 400 EUR Views)!
+    const hSub3aId = String(
+      (
+        await (
+          await postCreatorSubmit(
+            new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${hybridPublicId}/submit`, {
+              method: 'POST',
+              headers: { origin: 'https://ugc-vz.de', cookie: hybridCreator3Cookie, 'content-type': 'application/json' },
+              body: JSON.stringify({
+                contentUrl: 'https://www.tiktok.com/@noah/video/nebel-3a',
+                title: 'Nebelkind Clip A',
+                authenticityConfirmed: true,
+              }),
+            }),
+            { params: { id: hybridPublicId } },
+          )
+        ).json()
+      ).submission.id,
+    );
+    const hSub3bId = String(
+      (
+        await (
+          await postCreatorSubmit(
+            new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${hybridPublicId}/submit`, {
+              method: 'POST',
+              headers: { origin: 'https://ugc-vz.de', cookie: hybridCreator3Cookie, 'content-type': 'application/json' },
+              body: JSON.stringify({
+                contentUrl: 'https://www.tiktok.com/@noah/video/nebel-3b',
+                title: 'Nebelkind Clip B',
+                authenticityConfirmed: true,
+              }),
+            }),
+            { params: { id: hybridPublicId } },
+          )
+        ).json()
+      ).submission.id,
+    );
+    for (const sid of [hSub3aId, hSub3bId]) {
+      const aRes = await patchSubmission(
+        new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/submissions/${sid}`, {
+          method: 'PATCH',
+          headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+          body: JSON.stringify({ status: 'approved', releasePayout: true, views: 150_000 }),
+        }),
+        { params: { id: hybridPublicId, subId: sid } },
+      );
+      assert.equal(aRes.status, 200);
+    }
+    assert.equal((await ensureCreatorBalance(client, hybridCreator3.id)).availableCents, 10_000);
+
+    // Parallele View-Abrechnung beider Clips -> Cap 500 EUR (400 EUR Views on top zu 100 EUR Basis)
+    await Promise.all([
+      postSettleCampaign(
+        new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/settle`, {
+          method: 'POST',
+          headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+          body: JSON.stringify({ submissionId: hSub3aId, closeReservation: false }),
+        }),
+        { params: { id: hybridPublicId } },
+      ),
+      postSettleCampaign(
+        new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${hybridPublicId}/settle`, {
+          method: 'POST',
+          headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+          body: JSON.stringify({ submissionId: hSub3bId, closeReservation: false }),
+        }),
+        { params: { id: hybridPublicId } },
+      ),
+    ]);
+    assert.equal(
+      (await ensureCreatorBalance(client, hybridCreator3.id)).availableCents,
+      50_000,
+      'Auch bei paralleler Abrechnung ueber 2 Hybrid-Clips darf Creator 3 exakt max. 500,00 EUR erhalten',
+    );
+
     console.log(
-      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF + Brand Logo & Invite Transparency + Draft/Budget/Fail-Closed/Refund/Manual-SEPA-Payout + 149 EUR Flat-Fee (Mig 039) Guards',
+      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF + Brand Logo & Invite Transparency + Draft/Budget/Fail-Closed/Refund/Manual-SEPA-Payout + 149 EUR Flat-Fee (Mig 039) + Nebelkind Hybrid Base+Views E2E Guards',
     );
   } finally {
     await db.close();
