@@ -452,7 +452,7 @@ export default function AdminBrandsPanel() {
               {fmtEur(data.summary.totalEarnedNetworkFeeCents || 0)}
             </p>
             <p className="mt-1 text-xs tabular-nums text-emerald-900/80">
-              verdient (149 € Flat + 15 %)
+              verdient (Views, Affiliate &amp; Retainer · Fixpreis 0 €)
               {(data.summary.totalActiveFeeHeadroomCents || 0) > 0
                 ? ` · +${fmtEur(data.summary.totalActiveFeeHeadroomCents)} offen`
                 : ''}

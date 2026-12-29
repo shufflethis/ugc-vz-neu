@@ -15,6 +15,8 @@ import {
   calculateMinimumBudgetForCreatorPayoutCents,
   formatCountdownParts,
   getActivePromo,
+  isFreeDirectFixedCampaign,
+  campaignRequiresBudgetReservation,
 } from '../app/lib/platform-pricing';
 import { getDatabase } from '../app/lib/database';
 import { productionEstimate, productionOffer } from '../app/lib/production-offer';
@@ -153,6 +155,34 @@ async function main() {
   assert.equal(fixed500.unallocatedRestCents, 15_100);
   assert.equal(fixed500.allocatedCreatorCents + fixed500.allocatedFeeCents + fixed500.unallocatedRestCents, 50_000);
 
+  // 2c. Zweistufiges Self-Service-Modell: reiner Fixpreis ohne Affiliate = 0 EUR / keine Vorab-Reservierung
+  assert.equal(isFreeDirectFixedCampaign({ compensationModel: 'fixed' }), true);
+  assert.equal(isFreeDirectFixedCampaign({ compensationModel: 'fixed', affiliateEnabled: false, requiresHighRiskBilling: false }), true);
+  assert.equal(isFreeDirectFixedCampaign({ compensationModel: 'fixed', affiliateEnabled: true }), false);
+  assert.equal(isFreeDirectFixedCampaign({ compensationModel: 'fixed', requiresHighRiskBilling: true }), false);
+  for (const model of ['tkp', 'hybrid', 'retainer', 'affiliate', 'barter']) {
+    assert.equal(isFreeDirectFixedCampaign({ compensationModel: model }), false);
+    assert.equal(campaignRequiresBudgetReservation({ compensationModel: model }), true);
+  }
+  assert.equal(campaignRequiresBudgetReservation({ compensationModel: 'fixed' }), false);
+  assert.equal(campaignRequiresBudgetReservation({ compensationModel: 'fixed', affiliateEnabled: true }), true);
+  assert.equal(campaignRequiresBudgetReservation({ compensationModel: 'fixed', requiresHighRiskBilling: true }), true);
+
+  const freeFixed150 = calculateFixedVideoBudgetBreakdown(
+    150,
+    150,
+    new Date('2026-12-05T12:00:00+01:00'),
+    { feeRateBps: 0, flatFeeCents: 0 },
+  );
+  assert.equal(freeFixed150.affordableVideos, 1);
+  assert.equal(freeFixed150.underfunded, false);
+  assert.equal(freeFixed150.flatFeeApplied, false);
+  assert.equal(freeFixed150.allocatedCreatorCents, 15_000);
+  assert.equal(freeFixed150.allocatedFeeCents, 0);
+  assert.equal(freeFixed150.unallocatedRestCents, 0);
+  assert.equal(freeFixed150.minBudgetForOneVideoEur, 150);
+  assert.equal(freeFixed150.feeRateBps, 0);
+
   const countdown = formatCountdownParts(90_061_000); // 1d 1h 1m 1s
   assert.equal(countdown.days, 1);
   assert.equal(countdown.hours, 1);
@@ -203,6 +233,37 @@ async function main() {
     }>('SELECT platform_fee_bps, creator_fee_bps FROM brand_campaigns WHERE id = $1', [created.id]);
     assert.ok(campRow.platform_fee_bps === 1500 || campRow.platform_fee_bps === 1000);
     assert.equal(campRow.creator_fee_bps, 0);
+
+    const freeFixedCreated = await createBrandCampaign(client, brand, {
+      title: 'Pure Fixed Video (0 EUR Fee)',
+      platforms: ['files_only'],
+      compensationModel: 'fixed',
+      budgetPerVideoEur: 150,
+      totalBudgetEur: 150,
+    });
+    const { rows: [freeFixedRow] } = await db.query<{
+      platform_fee_bps: number;
+      creator_fee_bps: number;
+      fee_promo_code: string | null;
+    }>('SELECT platform_fee_bps, creator_fee_bps, fee_promo_code FROM brand_campaigns WHERE id = $1', [freeFixedCreated.id]);
+    assert.equal(Number(freeFixedRow.platform_fee_bps), 0);
+    assert.equal(Number(freeFixedRow.creator_fee_bps), 0);
+    assert.equal(freeFixedRow.fee_promo_code, 'FREE_FIXED_DIRECT');
+
+    const affFixedCreated = await createBrandCampaign(client, brand, {
+      title: 'Fixed Video With Affiliate (Paid Fee)',
+      platforms: ['instagram'],
+      compensationModel: 'fixed',
+      affiliateEnabled: true,
+      budgetPerVideoEur: 200,
+      totalBudgetEur: 500,
+    });
+    const { rows: [affFixedRow] } = await db.query<{
+      platform_fee_bps: number;
+      creator_fee_bps: number;
+    }>('SELECT platform_fee_bps, creator_fee_bps FROM brand_campaigns WHERE id = $1', [affFixedCreated.id]);
+    assert.ok(Number(affFixedRow.platform_fee_bps) === 1500 || Number(affFixedRow.platform_fee_bps) === 1000);
+    assert.equal(Number(affFixedRow.creator_fee_bps), 0);
   } finally {
     await db.close();
   }

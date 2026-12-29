@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase, isDatabaseConfigured } from '@/app/lib/database';
 import { BRAND_SESSION_COOKIE, isTrustedSameOrigin, verifyBrandSession } from '@/app/lib/brand-session';
 import { cleanText, toPositiveIntOrNull, type SubmissionStatus } from '@/app/lib/brand-workspace';
-import { calculateCountedTkpCents, STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import {
+  calculateCountedTkpCents,
+  isFreeDirectFixedCampaign,
+  STANDARD_BRAND_FEE_BPS,
+} from '@/app/lib/platform-pricing';
 import { settleFixedVideoSubmission } from '@/app/lib/payments-ledger';
 import {
   buildCreatorPayoutApprovedNotification,
@@ -49,8 +53,9 @@ export async function PATCH(
               s.review_note, s.checklist_passed,
               c.title AS campaign_title, c.brand_display_name, c.compensation_model,
               c.tkp_eur_cents, c.budget_per_video_eur, c.total_budget_eur,
-              c.platform_fee_bps,
+              c.platform_fee_bps, c.affiliate_enabled, c.requires_high_risk_billing,
               c.max_payout_per_creator_cents,
+              r.campaign_id AS active_reservation_campaign_id,
               r.creator_pool_cap_cents,
               COALESCE(NULLIF(p.display_name, ''), 'Creator') AS creator_name,
               pc.email AS creator_email
@@ -187,7 +192,15 @@ export async function PATCH(
       ? true
       : Boolean(existing.checklist_passed);
 
-  // Pay-per-Video Escrow-Settlement bei Freigabe einer Fixpreis-/Hybrid-/Retainer-Einreichung (strikt fail-closed!)
+  // Pay-per-Video Escrow-Settlement bei Freigabe einer Fixpreis-/Hybrid-/Retainer-Einreichung.
+  // Reine Festpreis-Direktvermittlungen ohne aktive Wallet-Reservierung werden direkt zwischen Marke & Creator (0 % Fee) abgerechnet.
+  const isFreeDirectFixed = isFreeDirectFixedCampaign({
+    compensationModel: String(existing.compensation_model || ''),
+    affiliateEnabled: Boolean(existing.affiliate_enabled),
+    requiresHighRiskBilling: Boolean(existing.requires_high_risk_billing),
+  });
+  const hasActiveReservation = Boolean(existing.active_reservation_campaign_id);
+  let directSettlement = false;
   let settlement: { settledNow: boolean; grantedCreatorCents: number; grantedFeeCents: number; fundingSource: string } | null = null;
   let settlementWarning: string | null = null;
   if (
@@ -195,38 +208,46 @@ export async function PATCH(
     && (existing.compensation_model === 'fixed' || existing.compensation_model === 'hybrid' || existing.compensation_model === 'retainer')
     && spendEurCents > 0
   ) {
-    try {
-      const res = await settleFixedVideoSubmission(sql, {
-        brandId,
-        campaignId: String(existing.campaign_id),
-        submissionId: String(existing.id),
-        creatorId: String(existing.creator_id),
-        fixedAmountCents: spendEurCents,
-        platformFeeBps: existing.platform_fee_bps != null ? Number(existing.platform_fee_bps) : STANDARD_BRAND_FEE_BPS,
-        reviewNote,
-      });
-      settlement = {
-        settledNow: res.settledNow,
-        grantedCreatorCents: res.grantedCreatorCents,
-        grantedFeeCents: res.grantedFeeCents,
-        fundingSource: res.fundingSource,
-      };
-    } catch (err: any) {
-      const pgCode = err?.code;
-      const msg = err instanceof Error ? err.message : 'Budget-Freigabe ausstehend.';
-      // Nur wenn die Ledger-Tabellen (Mig 024/026) in einer Legacy-Umgebung noch nicht existieren, weich weiterlaufen
-      if ((pgCode === '42P01' || pgCode === '42703') && body.releasePayout !== true) {
-        settlementWarning = msg;
-      } else {
-        const isInsufficient = /Nicht genügend Guthaben|Wallet/i.test(msg);
-        return NextResponse.json(
-          {
-            success: false,
-            code: isInsufficient ? 'insufficient_wallet_balance' : 'settlement_failed',
-            error: msg,
-          },
-          { status: isInsufficient ? 402 : 400 },
-        );
+    if (isFreeDirectFixed && !hasActiveReservation) {
+      directSettlement = true;
+    } else {
+      try {
+        const res = await settleFixedVideoSubmission(sql, {
+          brandId,
+          campaignId: String(existing.campaign_id),
+          submissionId: String(existing.id),
+          creatorId: String(existing.creator_id),
+          fixedAmountCents: spendEurCents,
+          platformFeeBps: isFreeDirectFixed
+            ? 0
+            : existing.platform_fee_bps != null
+              ? Number(existing.platform_fee_bps)
+              : STANDARD_BRAND_FEE_BPS,
+          reviewNote,
+        });
+        settlement = {
+          settledNow: res.settledNow,
+          grantedCreatorCents: res.grantedCreatorCents,
+          grantedFeeCents: res.grantedFeeCents,
+          fundingSource: res.fundingSource,
+        };
+      } catch (err: any) {
+        const pgCode = err?.code;
+        const msg = err instanceof Error ? err.message : 'Budget-Freigabe ausstehend.';
+        // Nur wenn die Ledger-Tabellen (Mig 024/026) in einer Legacy-Umgebung noch nicht existieren, weich weiterlaufen
+        if ((pgCode === '42P01' || pgCode === '42703') && body.releasePayout !== true) {
+          settlementWarning = msg;
+        } else {
+          const isInsufficient = /Nicht genügend Guthaben|Wallet/i.test(msg);
+          return NextResponse.json(
+            {
+              success: false,
+              code: isInsufficient ? 'insufficient_wallet_balance' : 'settlement_failed',
+              error: msg,
+            },
+            { status: isInsufficient ? 402 : 400 },
+          );
+        }
       }
     }
   }
@@ -306,6 +327,7 @@ export async function PATCH(
   return NextResponse.json({
     success: true,
     submission: { id: existing.id, status: nextStatus, views, likes, comments, shares, spendEurCents },
+    directSettlement,
     settlement,
     settlementWarning,
   });

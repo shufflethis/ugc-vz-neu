@@ -26,7 +26,7 @@ import BudgetBar from '@/app/components/motion/BudgetBar';
 import SearchBox from '@/app/components/SearchBox';
 import BrandLogoMark from '@/app/components/BrandLogoMark';
 import { CREATOR_COUNT_LABEL } from '@/app/lib/creator-count';
-import { calculateCountedTkpCents } from '@/app/lib/platform-pricing';
+import { calculateCountedTkpCents, isFreeDirectFixedCampaign } from '@/app/lib/platform-pricing';
 import type {
   ApplicationStatus,
   BrandCampaignDetail,
@@ -107,7 +107,12 @@ export default function CampaignDetailClient({
   const [brandLogoInput, setBrandLogoInput] = useState<string>(campaign.brandLogoUrl || '');
   const hasAffiliate = Boolean(campaign.affiliateEnabled || campaign.compensationModel === 'affiliate');
   const affiliateRateLabel = formatAffiliateRate(campaign);
-  const requiresBudgetReservation = true;
+  const isFreeDirectFixed = isFreeDirectFixedCampaign({
+    compensationModel: campaign.compensationModel,
+    affiliateEnabled: campaign.affiliateEnabled,
+    requiresHighRiskBilling: campaign.requiresHighRiskBilling,
+  });
+  const requiresBudgetReservation = !isFreeDirectFixed;
   const fmtEurCents = (cents: number) =>
     `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
@@ -629,12 +634,18 @@ export default function CampaignDetailClient({
             const steps = [
               {
                 num: 1,
-                title: 'Guthaben & Aktivierung',
-                desc: step1Done
-                  ? 'Budget reserviert & live'
-                  : neededCents > 0
-                    ? `Noch ${fmtEurCents(neededCents)} netto im Wallet aufladen`
-                    : 'Jetzt Budget reservieren & starten',
+                title: isFreeDirectFixed && !reservation
+                  ? step1Done ? 'Kostenlos gestartet' : 'Kostenlos aktivieren'
+                  : 'Guthaben & Aktivierung',
+                desc: isFreeDirectFixed && !reservation
+                  ? step1Done
+                    ? '0 € Gebühr · direkt live'
+                    : 'Jetzt kostenlos aktivieren (keine Vorkasse)'
+                  : step1Done
+                    ? 'Budget reserviert & live'
+                    : neededCents > 0
+                      ? `Noch ${fmtEurCents(neededCents)} netto im Wallet aufladen`
+                      : 'Jetzt Budget reservieren & starten',
                 done: step1Done,
                 active: !step1Done,
               },
@@ -651,21 +662,29 @@ export default function CampaignDetailClient({
               },
               {
                 num: 3,
-                title: isFixedLike ? 'Video freigeben & auszahlen' : 'Clips prüfen & Views zählen',
+                title: isFreeDirectFixed && !reservation
+                  ? 'Video prüfen & freigeben'
+                  : isFixedLike
+                    ? 'Video freigeben & auszahlen'
+                    : 'Clips prüfen & Views zählen',
                 desc: step3Done
                   ? `${report.approvedSubmissions} Beitrag/Beiträge freigegeben`
-                  : isFixedLike
-                    ? 'Klick auf „Freigeben“ zahlt Honorar direkt aus'
-                    : 'Geprüfte Views werden bis zum Deckel gezählt',
+                  : isFreeDirectFixed && !reservation
+                    ? '0 % Plattformgebühr · Direktabrechnung mit Creator'
+                    : isFixedLike
+                      ? 'Klick auf „Freigeben“ zahlt Honorar direkt aus'
+                      : 'Geprüfte Views werden bis zum Deckel gezählt',
                 done: step3Done,
                 active: step1Done && step2Done && !step3Done,
               },
               {
                 num: 4,
-                title: 'Abschluss & Rest zurück',
+                title: isFreeDirectFixed && !reservation ? 'Abschluss & Export' : 'Abschluss & Rest zurück',
                 desc: step4Done
-                  ? 'Abgeschlossen & abgerechnet'
-                  : 'Ungenutztes Budget jederzeit zurückbuchen',
+                  ? isFreeDirectFixed && !reservation ? 'Abgeschlossen' : 'Abgeschlossen & abgerechnet'
+                  : isFreeDirectFixed && !reservation
+                    ? 'Report & CSV-Export jederzeit abrufbar'
+                    : 'Ungenutztes Budget jederzeit zurückbuchen',
                 done: step4Done,
                 active: step1Done && step3Done && !step4Done,
               },
@@ -709,8 +728,44 @@ export default function CampaignDetailClient({
                   ))}
                 </ol>
 
-                {/* Budget-Reservierung & Abrechnungsstatus */}
-                {(campaign.status === 'draft' || reservation || requiresBudgetReservation) && (
+                {/* Kostenlose Direktvermittlung (reine Festpreis-Videos) */}
+                {isFreeDirectFixed && !reservation && (
+                  <div
+                    className={`rounded-card border p-4 ${
+                      campaign.status === 'draft'
+                        ? 'border-amber-200 bg-amber-50/70'
+                        : 'border-emerald-200 bg-emerald-50/60'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <p className={`text-xs font-bold ${campaign.status === 'draft' ? 'text-amber-900' : 'text-emerald-900'}`}>
+                          {campaign.status === 'draft'
+                            ? 'Entwurf: Jetzt kostenlos aktivieren (0 € Plattformgebühr)'
+                            : 'Kostenlose Direktvermittlung aktiv (0 € Netzwerk-Fee · 0 % Plattformgebühr)'}
+                        </p>
+                        <p className="text-xs leading-5 text-[#5C6470]">
+                          {campaign.status === 'draft'
+                            ? 'Bei Einzelvideos zum Festpreis ohne Affiliate fallen derzeit 0 € Gebühren an — keine Vorkasse im Wallet nötig. Mit Klick auf Aktivieren gehen vorgemerkte Creator-Einladungen direkt raus.'
+                            : 'Absprachen, Abnahme und Abrechnung laufen direkt zwischen dir und dem Creator — UGC VZ zieht 0 % Gebühr ab.'}
+                        </p>
+                      </div>
+                      {campaign.status === 'draft' && (
+                        <button
+                          type="button"
+                          disabled={busyId === 'campaign'}
+                          onClick={() => patchCampaign({ status: 'active' })}
+                          className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                        >
+                          {busyId === 'campaign' ? 'Aktiviere …' : 'Kampagne kostenlos aktivieren & Einladungen senden'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Budget-Reservierung & Abrechnungsstatus (View, Hybrid, Retainer, Affiliate, Barter, High-Risk oder bestehende Reservierung) */}
+                {!(isFreeDirectFixed && !reservation) && (campaign.status === 'draft' || reservation || requiresBudgetReservation) && (
                   <div
                     className={`rounded-card border p-4 ${
                       campaign.status === 'draft'
@@ -819,16 +874,21 @@ export default function CampaignDetailClient({
             );
           })()}
 
-          {/* Kostenstruktur & Abrechnungsvorlage (Creator-Pool, 15 % Gebuehr, Netto, USt., Brutto + PDF & Rechnungen) */}
+          {/* Kostenstruktur & Abrechnungsvorlage (Creator-Pool, Gebuehr, Netto, USt., Brutto + PDF & Rechnungen) */}
           {billingSummary && billingSummary.budgetCapCents > 0 && (() => {
+            const isFreeBilling = billingSummary.platformFeeBps === 0 && !billingSummary.flatFeeApplied;
             const feePct = (billingSummary.platformFeeBps / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
             const poolPct = ((10_000 - billingSummary.platformFeeBps) / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
-            const feeTitle = billingSummary.flatFeeApplied
-              ? 'Netzwerk-Fee (149 € Flat bis 1.000 €)'
-              : `Servicegebühr (${feePct} % ab 1.000 €)`;
-            const poolTitle = billingSummary.flatFeeApplied
-              ? 'Creator-Pool (erstattungsfähig)'
-              : `Creator-Pool (${poolPct} %)`;
+            const feeTitle = isFreeBilling
+              ? 'Plattformgebühr (0 % Direktvermittlung)'
+              : billingSummary.flatFeeApplied
+                ? 'Netzwerk-Fee (149 € Flat bis 1.000 €)'
+                : `Servicegebühr (${feePct} % ab 1.000 €)`;
+            const poolTitle = isFreeBilling
+              ? 'Geplantes Creator-Budget (100 %)'
+              : billingSummary.flatFeeApplied
+                ? 'Creator-Pool (erstattungsfähig)'
+                : `Creator-Pool (${poolPct} %)`;
             const vatShortLabel =
               billingSummary.vatRateType === 'de_19'
                 ? 'USt. (19 %)'
@@ -842,21 +902,28 @@ export default function CampaignDetailClient({
                 ...(billingSummary.billingAddress ? [`Rechnungsadresse: ${billingSummary.billingAddress}`] : []),
                 ...(billingSummary.billingVatId ? [`USt-IdNr.: ${billingSummary.billingVatId}`] : []),
                 '',
-                `${poolTitle} (max. Auszahlung an Creator): ${fmtEurCents(billingSummary.creatorPoolCapCents)}`,
-                `${feeTitle} (im Budget enthalten): ${fmtEurCents(billingSummary.platformFeeCapCents)}`,
-                `Kampagnen-Budget (Netto / Wallet): ${fmtEurCents(billingSummary.budgetCapCents)}`,
+                `${poolTitle}${isFreeBilling ? ' (direkt an Creator)' : ' (max. Auszahlung an Creator)'}: ${fmtEurCents(billingSummary.creatorPoolCapCents)}`,
+                `${feeTitle}: ${fmtEurCents(billingSummary.platformFeeCapCents)}`,
+                `Kampagnen-Budget (Netto${isFreeBilling ? '' : ' / Wallet'}): ${fmtEurCents(billingSummary.budgetCapCents)}`,
                 `${vatShortLabel}: ${fmtEurCents(billingSummary.vatCents)}`,
                 `Gesamtbetrag (Brutto): ${fmtEurCents(billingSummary.grossTotalCents)}`,
                 '',
-                'Hinweis: Unverbindliche Kostenaufstellung / Abrechnungsvorlage (keine Rechnung). Die einmalige 149-€-Netzwerk-Fee ist nach Kampagnenaktivierung nicht erstattbar; nicht genutztes Creator-Budget wird bei Abschluss zu 100 % ins Wallet zurückgebucht.',
+                isFreeBilling
+                  ? 'Hinweis: Unverbindliche Kostenaufstellung / Abrechnungsvorlage (keine Rechnung). Reine Festpreis-Videokampagnen ohne Affiliate sind über UGC VZ aktuell mit 0 % Plattformgebühr verbunden; die Bezahlung erfolgt direkt zwischen Marke und Creator.'
+                  : 'Hinweis: Unverbindliche Kostenaufstellung / Abrechnungsvorlage (keine Rechnung). Die einmalige 149-€-Netzwerk-Fee ist nach Kampagnenaktivierung nicht erstattbar; nicht genutztes Creator-Budget wird bei Abschluss zu 100 % ins Wallet zurückgebucht.',
               ];
               void copyText(lines.join('\n'), 'Kostenaufstellung für Buchhaltung');
             };
             const handleDraftBudgetSave = (e: FormEvent) => {
               e.preventDefault();
               const nextEur = Math.round(Number(draftBudgetInput.replace(',', '.')));
-              if (!Number.isFinite(nextEur) || nextEur < 149 || nextEur > 1_000_000) {
-                toast.error('Bitte gib ein Netto-Budget zwischen 149 € und 1.000.000 € ein (inkl. 149 € Netzwerk-Fee).');
+              const minEur = isFreeBilling ? 1 : 149;
+              if (!Number.isFinite(nextEur) || nextEur < minEur || nextEur > 1_000_000) {
+                toast.error(
+                  isFreeBilling
+                    ? 'Bitte gib ein Netto-Budget zwischen 1 € und 1.000.000 € ein.'
+                    : 'Bitte gib ein Netto-Budget zwischen 149 € und 1.000.000 € ein (inkl. 149 € Netzwerk-Fee).',
+                );
                 return;
               }
               void patchCampaign({ totalBudgetEur: nextEur });
@@ -873,7 +940,9 @@ export default function CampaignDetailClient({
                       Kostenstruktur &amp; Abrechnungsvorlage
                     </p>
                     <h2 id="campaign-cost-structure-heading" className="mt-0.5 text-base font-bold text-[#202124]">
-                      Budget-Aufteilung (Netto, Netzwerk-Fee &amp; USt.) zum Weiterreichen
+                      {isFreeBilling
+                        ? 'Geplantes Video-Budget (0 % Plattformgebühr · Direktvermittlung)'
+                        : 'Budget-Aufteilung (Netto, Netzwerk-Fee & USt.) zum Weiterreichen'}
                     </h2>
                     <p className="mt-0.5 text-xs text-[#5C6470]">
                       Wallet dieses Kontos: <strong className="tabular-nums text-[#202124]">{fmtEurCents(billingSummary.walletAvailableCents)}</strong> verfügbar
@@ -915,7 +984,7 @@ export default function CampaignDetailClient({
                     </dd>
                   </div>
                   <div className="rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 py-2.5">
-                    <dt className="text-xs text-[#5C6470]">Budget Netto (Wallet)</dt>
+                    <dt className="text-xs text-[#5C6470]">{isFreeBilling ? 'Budget Netto' : 'Budget Netto (Wallet)'}</dt>
                     <dd className="mt-0.5 text-base font-bold tabular-nums text-[#202124]">
                       {fmtEurCents(billingSummary.budgetCapCents)}
                     </dd>
@@ -940,10 +1009,14 @@ export default function CampaignDetailClient({
                     className="mt-4 flex flex-wrap items-end gap-2.5 border-t border-[#EAEFF5] pt-3.5"
                   >
                     <label className="text-xs font-medium text-[#5C6470]">
-                      <span className="mb-1 block">Netto-Budget im Entwurf anpassen (€, inkl. {feePct} % Gebühr)</span>
+                      <span className="mb-1 block">
+                        {isFreeBilling
+                          ? 'Geplantes Netto-Budget im Entwurf anpassen (€, 0 % Gebühr)'
+                          : `Netto-Budget im Entwurf anpassen (€, inkl. ${feePct} % Gebühr)`}
+                      </span>
                       <input
                         type="number"
-                        min={100}
+                        min={1}
                         max={1000000}
                         step={1}
                         value={draftBudgetInput}
@@ -958,13 +1031,19 @@ export default function CampaignDetailClient({
                     >
                       {busyId === 'campaign' ? 'Speichere …' : 'Budget aktualisieren'}
                     </button>
-                    <span className="text-xs text-[#5C6470]">
-                      Tipp: Für 1.500 € vollen Creator-Pool bei 15 % Gebühr beträgt das Netto-Budget 1.765 € (2.100,35 € brutto).
-                    </span>
+                    {!isFreeBilling && (
+                      <span className="text-xs text-[#5C6470]">
+                        Tipp: Für 1.500 € vollen Creator-Pool bei 15 % Gebühr beträgt das Netto-Budget 1.765 € (2.100,35 € brutto).
+                      </span>
+                    )}
                   </form>
                 )}
 
-                {billingSummary.settledInvoices.length > 0 ? (
+                {isFreeBilling ? (
+                  <p className="mt-3 text-xs text-[#5C6470]">
+                    Keine Vorab-Zahlung an UGC VZ erforderlich: Bei reinen Festpreis-Videokampagnen ohne Affiliate erfolgt die Bezahlung direkt zwischen dir und dem Creator (0 % UGC VZ Plattformgebühr).
+                  </p>
+                ) : billingSummary.settledInvoices.length > 0 ? (
                   <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#EAEFF5] pt-3.5 text-xs text-[#5C6470]">
                     <span className="font-semibold text-[#202124]">Bezahlte Wallet-Rechnungen (PDF):</span>
                     {billingSummary.settledInvoices.map((inv) => (
@@ -1367,7 +1446,9 @@ export default function CampaignDetailClient({
                               disabled={busyId === app.id || campaign.status === 'draft'}
                               title={
                                 campaign.status === 'draft'
-                                  ? 'Erst nach Budget-Reservierung und Aktivierung der Kampagne möglich'
+                                  ? isFreeDirectFixed
+                                    ? 'Erst nach Aktivierung der Kampagne oben möglich (0 € Gebühr)'
+                                    : 'Erst nach Budget-Reservierung und Aktivierung der Kampagne möglich'
                                   : undefined
                               }
                               onClick={() => updateApplication(app.id, 'selected')}
@@ -1391,7 +1472,9 @@ export default function CampaignDetailClient({
                       {campaign.status === 'draft' ? (
                         <p className="mt-4 flex items-center gap-1.5 border-t border-[#DCE2EA] pt-3 text-xs text-[#5C6470]">
                           <Lock size={12} aria-hidden="true" />
-                          Vorgemerkt: Einladung, Auswahl und Portal-Chat starten erst, sobald das Kampagnen-Budget oben reserviert wurde.
+                          {isFreeDirectFixed
+                            ? 'Vorgemerkt: Einladung, Auswahl und Portal-Chat starten, sobald du die Kampagne oben mit 0 € Gebühr aktiviert hast.'
+                            : 'Vorgemerkt: Einladung, Auswahl und Portal-Chat starten erst, sobald das Kampagnen-Budget oben reserviert wurde.'}
                         </p>
                       ) : (
                         <BrandPortalMessageDrawer
@@ -1413,9 +1496,11 @@ export default function CampaignDetailClient({
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-[#5C6470]">
-                {campaign.compensationModel === 'fixed' || campaign.compensationModel === 'hybrid'
-                  ? 'Prüfe eingereichte Videos deiner ausgewählten Creator. Mit Klick auf „Freigeben & Honorar auszahlen“ wird das Fixpreis-Honorar direkt aus deinem Guthaben im Creator-Konto gutgeschrieben (0 % Gebühr für Creator).'
-                  : 'Eingereichte TikTok-, Instagram-Reels- oder YouTube-Links deiner ausgewählten Creator. Prüfe Clips, gib sie frei und pflege aktuelle Performance-Metriken für dein Reporting.'}
+                {isFreeDirectFixed && !reservation
+                  ? 'Prüfe eingereichte Videos deiner ausgewählten Creator und gib sie direkt frei. Bei reinen Festpreis-Videokampagnen ohne Affiliate erfolgt die Abrechnung direkt zwischen dir und dem Creator (0 % Plattformgebühr).'
+                  : campaign.compensationModel === 'fixed' || campaign.compensationModel === 'hybrid'
+                    ? 'Prüfe eingereichte Videos deiner ausgewählten Creator. Mit Klick auf „Freigeben & Honorar auszahlen“ wird das Fixpreis-Honorar direkt aus deinem Guthaben im Creator-Konto gutgeschrieben (0 % Gebühr für Creator).'
+                    : 'Eingereichte TikTok-, Instagram-Reels- oder YouTube-Links deiner ausgewählten Creator. Prüfe Clips, gib sie frei und pflege aktuelle Performance-Metriken für dein Reporting.'}
               </p>
               <Link href="/brand#wallet" className="text-xs font-bold text-[#06458F] underline">
                 Guthaben verwalten
@@ -1437,6 +1522,7 @@ export default function CampaignDetailClient({
                       budgetPerVideoEur={campaign.budgetPerVideoEur}
                       proposedFeeEur={matchingApp?.proposedFeeEur ?? null}
                       compensationModel={campaign.compensationModel}
+                      isDirectFreeFixed={isFreeDirectFixed && !reservation}
                       sub={sub}
                       onUpdated={reload}
                     />
@@ -1839,6 +1925,7 @@ function SubmissionTrackerRow({
   budgetPerVideoEur,
   proposedFeeEur,
   compensationModel,
+  isDirectFreeFixed = false,
   sub,
   onUpdated,
 }: {
@@ -1847,6 +1934,7 @@ function SubmissionTrackerRow({
   budgetPerVideoEur: number | null;
   proposedFeeEur?: number | null;
   compensationModel: string;
+  isDirectFreeFixed?: boolean;
   sub: CampaignSubmissionView;
   onUpdated: () => Promise<void>;
 }) {
@@ -1884,7 +1972,7 @@ function SubmissionTrackerRow({
     setSaving(true);
     setPayoutBlockError('');
     try {
-      const releasePayout = nextStatus === 'approved' && isFixedModel;
+      const releasePayout = nextStatus === 'approved' && isFixedModel && !isDirectFreeFixed;
       const res = await fetch(
         `/api/brand/campaigns/${encodeURIComponent(campaignPublicId)}/submissions/${encodeURIComponent(sub.id)}`,
         {
@@ -1914,7 +2002,9 @@ function SubmissionTrackerRow({
         setSpendEur(String(data.submission.spendEurCents / 100));
       }
       await onUpdated();
-      if (data.settlement?.settledNow && data.settlement.grantedCreatorCents > 0) {
+      if (data.directSettlement || (nextStatus === 'approved' && isDirectFreeFixed)) {
+        toast.success('Video freigegeben! Direktabrechnung mit dem Creator (0 % Plattformgebühr).');
+      } else if (data.settlement?.settledNow && data.settlement.grantedCreatorCents > 0) {
         const creditedEur = (data.settlement.grantedCreatorCents / 100).toLocaleString('de-DE', {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
@@ -1990,7 +2080,11 @@ function SubmissionTrackerRow({
             className="inline-flex items-center gap-1 rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
           >
             <CheckCircle2 size={13} />
-            {isFixedModel ? 'Freigeben & Honorar auszahlen' : 'Freigeben (Zählt)'}
+            {isDirectFreeFixed
+              ? 'Video freigeben'
+              : isFixedModel
+                ? 'Freigeben & Honorar auszahlen'
+                : 'Freigeben (Zählt)'}
           </button>
           <button
             type="button"

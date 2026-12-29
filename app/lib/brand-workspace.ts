@@ -7,6 +7,7 @@ import {
   CAMPAIGN_FLAT_FEE_EUR,
   calculateCountedTkpCents,
   getActivePromo,
+  isFreeDirectFixedCampaign,
   STANDARD_BRAND_FEE_BPS,
 } from '@/app/lib/platform-pricing';
 import {
@@ -488,12 +489,24 @@ export function validateCampaignBusinessRules(input: {
   compensationModel: CompensationModel;
   totalBudgetEur: number | null;
   platforms: string[];
+  affiliateEnabled?: boolean;
+  requiresHighRiskBilling?: boolean;
 }): { ok: true } | { ok: false; error: string } {
   if (!input.platforms.length) {
     return { ok: false, error: 'Bitte wähle mindestens eine Plattform aus.' };
   }
+  const isFreeDirectFixed = isFreeDirectFixedCampaign({
+    compensationModel: input.compensationModel,
+    affiliateEnabled: input.affiliateEnabled,
+    requiresHighRiskBilling: input.requiresHighRiskBilling,
+  });
+  if (isFreeDirectFixed) {
+    return { ok: true };
+  }
   if (
-    ['tkp', 'fixed', 'hybrid', 'retainer'].includes(input.compensationModel)
+    (['tkp', 'hybrid', 'retainer'].includes(input.compensationModel)
+      || (input.compensationModel === 'fixed' && Boolean(input.affiliateEnabled))
+      || Boolean(input.requiresHighRiskBilling))
     && (!input.totalBudgetEur || input.totalBudgetEur < CAMPAIGN_FLAT_FEE_EUR)
   ) {
     return {
@@ -501,7 +514,7 @@ export function validateCampaignBusinessRules(input: {
       error:
         input.compensationModel === 'tkp'
           ? `Für jede View-Kampagne ist eine feste Budget-Obergrenze von mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto Pflicht (inkl. 149 € Netzwerk-Fee).`
-          : `Für bezahlte Kampagnen ist eine feste Budget-Obergrenze von mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto Pflicht (inkl. 149 € Netzwerk-Fee).`,
+          : `Für dieses Kampagnenmodell ist eine feste Budget-Obergrenze von mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto Pflicht (inkl. 149 € Netzwerk-Fee).`,
     };
   }
   if (
@@ -964,9 +977,21 @@ export async function createBrandCampaign(
   ];
 
   let campaign: any;
-  const effectiveFeeBps = requiresHighRiskBilling
-    ? Math.max(promo.rateBps, brand.highRiskFeeBps || getHighRiskFeeBps(detectedHighRisk.suggestedCategory))
-    : promo.rateBps;
+  const freeDirectFixed = isFreeDirectFixedCampaign({
+    compensationModel,
+    affiliateEnabled,
+    requiresHighRiskBilling,
+  });
+  const effectiveFeeBps = freeDirectFixed
+    ? 0
+    : requiresHighRiskBilling
+      ? Math.max(promo.rateBps, brand.highRiskFeeBps || getHighRiskFeeBps(detectedHighRisk.suggestedCategory))
+      : promo.rateBps;
+  const feePromoCode = freeDirectFixed
+    ? 'FREE_FIXED_DIRECT'
+    : requiresHighRiskBilling
+      ? 'HIGH_RISK'
+      : promo.code;
   try {
     const [row] = (await sql.query(
       `INSERT INTO brand_campaigns (
@@ -985,7 +1010,7 @@ export async function createBrandCampaign(
       [
         ...baseParams,
         effectiveFeeBps,
-        requiresHighRiskBilling ? 'HIGH_RISK' : promo.code,
+        feePromoCode,
         promo.creatorFeeBps,
         affiliateEnabled,
         affiliateType,
@@ -1013,18 +1038,38 @@ export async function createBrandCampaign(
     ) {
       throw err;
     }
-    const [row] = (await sql.query(
-      `INSERT INTO brand_campaigns (
-         public_id, brand_id, title, brand_display_name, description, niche, platforms,
-         deliverables, compensation_model, budget_per_video_eur, total_budget_eur,
-         tkp_eur_cents, requires_product_choice, product_choice_prompt, discount_code,
-         briefing_checklist, required_mention, required_hashtags, report_share_token,
-         usage_rights, deadline, visibility, status, source_lead_public_id
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$24,$23)
-       RETURNING id, public_id`,
-      [...baseParams, initialStatus],
-    )) as unknown as Array<any>;
-    campaign = row;
+    try {
+      const [row] = (await sql.query(
+        `INSERT INTO brand_campaigns (
+           public_id, brand_id, title, brand_display_name, description, niche, platforms,
+           deliverables, compensation_model, budget_per_video_eur, total_budget_eur,
+           tkp_eur_cents, requires_product_choice, product_choice_prompt, discount_code,
+           briefing_checklist, required_mention, required_hashtags, report_share_token,
+           usage_rights, deadline, visibility, status, source_lead_public_id,
+           platform_fee_bps, fee_promo_code, creator_fee_bps
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$27,$23,$24,$25,$26)
+         RETURNING id, public_id`,
+        [...baseParams, effectiveFeeBps, feePromoCode, promo.creatorFeeBps, initialStatus],
+      )) as unknown as Array<any>;
+      campaign = row;
+    } catch (feeErr: any) {
+      const feeMsg = String(feeErr?.message || '');
+      if (feeErr?.code !== '42703' && !feeMsg.includes('platform_fee_bps')) {
+        throw feeErr;
+      }
+      const [row] = (await sql.query(
+        `INSERT INTO brand_campaigns (
+           public_id, brand_id, title, brand_display_name, description, niche, platforms,
+           deliverables, compensation_model, budget_per_video_eur, total_budget_eur,
+           tkp_eur_cents, requires_product_choice, product_choice_prompt, discount_code,
+           briefing_checklist, required_mention, required_hashtags, report_share_token,
+           usage_rights, deadline, visibility, status, source_lead_public_id
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$24,$23)
+         RETURNING id, public_id`,
+        [...baseParams, initialStatus],
+      )) as unknown as Array<any>;
+      campaign = row;
+    }
   }
 
   const maxPayoutPerCreatorCents = parseMaxPayoutPerCreatorCents({
@@ -1850,11 +1895,18 @@ export async function getBrandCampaignDetail(
       }
     }
 
+    const isFreeDirect = isFreeDirectFixedCampaign({
+      compensationModel: String(campRow.compensation_model || ''),
+      affiliateEnabled: Boolean(campRow.affiliate_enabled),
+      requiresHighRiskBilling: Boolean(campRow.requires_high_risk_billing),
+    });
     const platformFeeBps = reservation
       ? reservation.platformFeeBps
-      : campRow.platform_fee_bps != null
-        ? Number(campRow.platform_fee_bps)
-        : STANDARD_BRAND_FEE_BPS;
+      : isFreeDirect
+        ? 0
+        : campRow.platform_fee_bps != null
+          ? Number(campRow.platform_fee_bps)
+          : STANDARD_BRAND_FEE_BPS;
     const budgetCapCents = reservation
       ? reservation.budgetCapCents
       : totalBudgetEur && totalBudgetEur > 0

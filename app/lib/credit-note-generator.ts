@@ -778,14 +778,19 @@ export async function generateCampaignCostSummaryPdf(
   page.drawText('Netto', { x: 455, y, size: 9, font: bold, color: ink });
   y -= 24;
 
+  const isFreeDirect = input.platformFeeBps === 0 && !input.flatFeeApplied;
   const feePctLabel = (input.platformFeeBps / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
   const poolPctLabel = ((10_000 - input.platformFeeBps) / 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
-  const poolRowLabel = input.flatFeeApplied
-    ? 'Creator-Vergütungspool (max. Auszahlung an Creator, 100 % erstattungsfähig)'
-    : `Creator-Vergütungspool (${poolPctLabel} %, max. Auszahlung an Creator)`;
-  const feeRowLabel = input.flatFeeApplied
-    ? 'Netzwerk-Fee UGC VZ (149 EUR Flat bis 1.000 EUR, nicht erstattbar)'
-    : `Netzwerk- & Servicegebühr UGC VZ (${feePctLabel} %, inkl. 149 EUR Flat-Fee)`;
+  const poolRowLabel = isFreeDirect
+    ? 'Creator-Honorar (100 % direkt an Creator, 0 % Plattformgebühr)'
+    : input.flatFeeApplied
+      ? 'Creator-Vergütungspool (max. Auszahlung an Creator, 100 % erstattungsfähig)'
+      : `Creator-Vergütungspool (${poolPctLabel} %, max. Auszahlung an Creator)`;
+  const feeRowLabel = isFreeDirect
+    ? 'Plattformgebühr UGC VZ (0 % kostenlose Direktvermittlung)'
+    : input.flatFeeApplied
+      ? 'Netzwerk-Fee UGC VZ (149 EUR Flat bis 1.000 EUR, nicht erstattbar)'
+      : `Netzwerk- & Servicegebühr UGC VZ (${feePctLabel} %, inkl. 149 EUR Flat-Fee)`;
 
   page.drawText(sanitizeWinAnsi(poolRowLabel), {
     x: left + 8,
@@ -860,7 +865,9 @@ export async function generateCampaignCostSummaryPdf(
   }
 
   const infoLines = wrapWinAnsiLines(
-    'Hinweis: Diese Kostenaufstellung dient als Budget- und Abrechnungsvorlage (z. B. zur internen Freigabe oder Weiterberechnung durch Agenturen) und ersetzt keine Rechnung. Die steuerkonforme Rechnung (RE-...) wird automatisch bei Aufladung des Marken-Wallets unter ugc-vz.de/brand#wallet bereitgestellt. Die einmalige 149-EUR-Netzwerk-Fee ist nach Aktivierung nicht erstattbar; nicht verbrauchtes Creator-Budget wird bei Kampagnenabschluss zu 100 % ins Wallet zurückgebucht.',
+    isFreeDirect
+      ? 'Hinweis: Kostenlose Direktvermittlung für Einzelvideos zum Festpreis (0 % Plattformgebühr). Die Abrechnung erfolgt direkt zwischen Auftraggeber und Creator.'
+      : 'Hinweis: Diese Kostenaufstellung dient als Budget- und Abrechnungsvorlage (z. B. zur internen Freigabe oder Weiterberechnung durch Agenturen) und ersetzt keine Rechnung. Die steuerkonforme Rechnung (RE-...) wird automatisch bei Aufladung des Marken-Wallets unter ugc-vz.de/brand#wallet bereitgestellt. Die einmalige 149-EUR-Netzwerk-Fee ist nach Aktivierung nicht erstattbar; nicht verbrauchtes Creator-Budget wird bei Kampagnenabschluss zu 100 % ins Wallet zurückgebucht.',
     92,
   );
   for (const infoLine of infoLines) {

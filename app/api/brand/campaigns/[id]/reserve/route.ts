@@ -7,6 +7,7 @@ import {
   CAMPAIGN_FLAT_FEE_EUR,
   calculateMinimumBudgetForCreatorPayoutCents,
   formatEuroFromCents,
+  isFreeDirectFixedCampaign,
   STANDARD_BRAND_FEE_BPS,
 } from '@/app/lib/platform-pricing';
 import { reserveCampaignBudget, splitBudgetCapCents } from '@/app/lib/payments-ledger';
@@ -71,7 +72,7 @@ export async function POST(
   try {
     const [row] = (await sql.query(
       `SELECT id, public_id, status, compensation_model, total_budget_eur,
-              budget_per_video_eur, platform_fee_bps
+              budget_per_video_eur, platform_fee_bps, affiliate_enabled, requires_high_risk_billing
        FROM brand_campaigns
        WHERE brand_id = $1 AND public_id = $2
        LIMIT 1`,
@@ -94,7 +95,17 @@ export async function POST(
     return NextResponse.json({ success: false, error: 'Kampagne nicht gefunden.' }, { status: 404 });
   }
 
-  const feeBps = camp.platform_fee_bps != null ? Number(camp.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
+  const isFreeFixed = isFreeDirectFixedCampaign({
+    compensationModel: String(camp.compensation_model || ''),
+    affiliateEnabled: Boolean(camp.affiliate_enabled),
+    requiresHighRiskBilling: Boolean(camp.requires_high_risk_billing),
+  });
+  const feeBps = isFreeFixed
+    ? 0
+    : camp.platform_fee_bps != null
+      ? Number(camp.platform_fee_bps)
+      : STANDARD_BRAND_FEE_BPS;
+  const flatFeeCents = feeBps === 0 ? 0 : undefined;
   const isFlatDefaultModel = camp.compensation_model === 'affiliate' || camp.compensation_model === 'barter';
   const rawRequestedBudgetEur =
     body.budgetCapEur != null && Number.isFinite(Number(body.budgetCapEur)) && Number(body.budgetCapEur) > 0
@@ -107,7 +118,12 @@ export async function POST(
 
   if (requestedBudgetEur <= 0) {
     return NextResponse.json(
-      { success: false, error: `Bitte hinterlege zuerst eine Budget-Obergrenze (mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto).` },
+      {
+        success: false,
+        error: feeBps === 0
+          ? 'Bitte hinterlege zuerst eine Budget-Obergrenze in Euro.'
+          : `Bitte hinterlege zuerst eine Budget-Obergrenze (mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto).`,
+      },
       { status: 400 },
     );
   }
@@ -121,14 +137,16 @@ export async function POST(
     && Number(camp.budget_per_video_eur) > 0
   ) {
     const videoCents = Math.round(Number(camp.budget_per_video_eur) * 100);
-    const { creatorPoolCapCents } = splitBudgetCapCents(budgetCapCents, feeBps);
+    const { creatorPoolCapCents } = splitBudgetCapCents(budgetCapCents, feeBps, flatFeeCents);
     if (creatorPoolCapCents < videoCents) {
-      const minCents = calculateMinimumBudgetForCreatorPayoutCents(videoCents, feeBps);
+      const minCents = calculateMinimumBudgetForCreatorPayoutCents(videoCents, feeBps, flatFeeCents);
       return NextResponse.json(
         {
           success: false,
           code: 'budget_underfunded',
-          error: `Budget reicht nicht für 1 Video à ${Number(camp.budget_per_video_eur)} € zzgl. 149 € Netzwerk-Fee. Mindestbudget: ${formatEuroFromCents(minCents)}.`,
+          error: feeBps === 0
+            ? `Budget reicht nicht für 1 Video à ${Number(camp.budget_per_video_eur)} €. Mindestbudget: ${formatEuroFromCents(minCents)}.`
+            : `Budget reicht nicht für 1 Video à ${Number(camp.budget_per_video_eur)} € zzgl. 149 € Netzwerk-Fee. Mindestbudget: ${formatEuroFromCents(minCents)}.`,
         },
         { status: 400 },
       );
@@ -152,6 +170,7 @@ export async function POST(
       campaignId: String(camp.id),
       budgetCapCents,
       platformFeeBps: feeBps,
+      flatFeeCents,
     });
 
     await recordBudgetReservedFunnelStage(sql, {

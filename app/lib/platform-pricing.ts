@@ -22,6 +22,32 @@ export const CAMPAIGN_FLAT_FEE_THRESHOLD_CENTS = 100_000;
 export const CREATOR_FEE_RATE = 0;
 export const CREATOR_FEE_BPS = 0;
 
+/**
+ * Reine Festpreis-Einzelvideos / Videopakete (ohne Affiliate-Tracking und ohne High-Risk-Branche)
+ * laufen aktuell kostenlos als Direktvermittlung (0 € Netzwerk-Fee, 0 % Plattformgebuehr, keine Vorkasse).
+ * Pay-per-View (tkp), Hybrid, Retainer, Affiliate, Barter sowie Festpreis + Affiliate und High-Risk
+ * nutzen weiterhin das Modell 149 € netto Netzwerk-Fee bis 1.000 € / 15 % darueber mit Wallet-Reservierung.
+ */
+export function isFreeDirectFixedCampaign(input: {
+  compensationModel?: string | null;
+  affiliateEnabled?: boolean | null;
+  requiresHighRiskBilling?: boolean | null;
+}): boolean {
+  return (
+    input.compensationModel === 'fixed'
+    && !Boolean(input.affiliateEnabled)
+    && !Boolean(input.requiresHighRiskBilling)
+  );
+}
+
+export function campaignRequiresBudgetReservation(input: {
+  compensationModel?: string | null;
+  affiliateEnabled?: boolean | null;
+  requiresHighRiskBilling?: boolean | null;
+}): boolean {
+  return !isFreeDirectFixedCampaign(input);
+}
+
 export const BLACK_FRIDAY_PROMO = {
   code: 'BLACK_FRIDAY_2026',
   name: 'Black Friday bis Cyber Monday',
@@ -272,6 +298,7 @@ export function calculateFixedVideoBudgetBreakdown(
   budgetEur: number,
   videoPriceEur: number,
   now: Date = new Date(),
+  options?: { feeRateBps?: number; flatFeeCents?: number },
 ): FixedVideoBudgetBreakdown {
   const promo = getActivePromo(now);
   const safeBudgetEur = Number.isFinite(budgetEur) && budgetEur > 0 ? budgetEur : 0;
@@ -279,19 +306,30 @@ export function calculateFixedVideoBudgetBreakdown(
 
   const budgetCents = Math.round(safeBudgetEur * 100);
   const videoPriceCents = Math.round(safeVideoPriceEur * 100);
-  const effectiveFlat = promo.active ? 0 : CAMPAIGN_FLAT_FEE_CENTS;
-  const split = calculateCampaignFeeAndPoolCents(budgetCents, promo.rateBps, effectiveFlat);
+  const effectiveFeeBps =
+    options?.feeRateBps !== undefined
+      ? Math.max(0, Math.min(5000, Math.round(options.feeRateBps)))
+      : promo.rateBps;
+  const effectiveFlat =
+    options?.flatFeeCents !== undefined
+      ? Math.max(0, Math.round(options.flatFeeCents))
+      : effectiveFeeBps === 0
+        ? 0
+        : promo.active
+          ? 0
+          : CAMPAIGN_FLAT_FEE_CENTS;
+  const split = calculateCampaignFeeAndPoolCents(budgetCents, effectiveFeeBps, effectiveFlat);
   const maxFeeCents = split.feeCents;
   const creatorPoolCents = split.creatorPoolCents;
 
   const affordableVideos = videoPriceCents > 0 ? Math.floor(creatorPoolCents / videoPriceCents) : 0;
   const minBudgetForOneVideoCents = calculateMinimumBudgetForCreatorPayoutCents(
     videoPriceCents,
-    promo.rateBps,
+    effectiveFeeBps,
     effectiveFlat,
   );
   const allocatedCreatorCents = affordableVideos * videoPriceCents;
-  const allocatedPctFee = calculateIncludedFeeForCreatorPayoutCents(allocatedCreatorCents, promo.rateBps).feeCents;
+  const allocatedPctFee = calculateIncludedFeeForCreatorPayoutCents(allocatedCreatorCents, effectiveFeeBps).feeCents;
   const allocatedFeeCents = Math.min(
     Math.max(split.flatFeeCents, allocatedPctFee),
     Math.max(0, budgetCents - allocatedCreatorCents),
@@ -302,8 +340,8 @@ export function calculateFixedVideoBudgetBreakdown(
   return {
     budgetCents,
     videoPriceCents,
-    feeRate: promo.rate,
-    feeRateBps: promo.rateBps,
+    feeRate: effectiveFeeBps / 10_000,
+    feeRateBps: effectiveFeeBps,
     flatFeeCents: split.flatFeeCents,
     flatFeeApplied: split.flatFeeApplied,
     creatorPoolCents,
@@ -316,7 +354,7 @@ export function calculateFixedVideoBudgetBreakdown(
     allocatedFeeCents,
     allocatedTotalCents,
     unallocatedRestCents,
-    promoActive: promo.active,
+    promoActive: options?.feeRateBps === undefined ? promo.active : false,
   };
 }
 

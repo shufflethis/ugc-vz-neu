@@ -9,7 +9,7 @@ export const FAQ_GROUPS: FaqTabGroup[] = [
       {
         question: 'Was kostet eine View-Kampagne?',
         answer:
-          'Dein Marken-Konto ist kostenlos und es gibt kein Abo. Du legst Preis pro 1.000 geprüfte Views und deine Budget-Obergrenze selbst fest. Im Kampagnenbudget sind regulär 15 % Servicegebühr enthalten.',
+          'Dein Marken-Konto ist kostenlos und es gibt kein Abo. Du legst Preis pro 1.000 geprüfte Views und deine Budget-Obergrenze selbst fest. Im Budget enthalten ist eine Netzwerk-Fee von 149 € netto bis 1.000 €, darüber laufen 15 % weiter.',
       },
       {
         question: 'Was passiert, wenn mein Budget aufgebraucht ist?',
@@ -24,7 +24,7 @@ export const FAQ_GROUPS: FaqTabGroup[] = [
       {
         question: 'Kann ich auch Produktvideos ohne Posting beauftragen?',
         answer:
-          'Ja. Neben View-Kampagnen kannst du Creator direkt für Produktvideos, Testimonials und Ad-Creatives mit klaren Nutzungsrechten beauftragen, auch inklusive Produktversand.',
+          'Ja. Reine Festpreis-Videos ohne Affiliate-Tracking sind im Self-Service aktuell mit 0 € Plattformgebühr verbunden (kostenlose Direktvermittlung, keine Vorkasse). Du beauftragst Creator direkt für Produktvideos, Testimonials und Ad-Creatives mit klaren Nutzungsrechten.',
       },
       {
         question: 'Brauche ich die Agentur famefact für eine Kampagne?',
@@ -71,7 +71,7 @@ export const FAQ_GROUPS: FaqTabGroup[] = [
       {
         question: 'Wie hoch ist die Servicegebühr von UGC VZ?',
         answer:
-          'Die reguläre Servicegebühr beträgt 15 % und ist bereits im Kampagnenbudget der Marke enthalten. Für Creator fallen 0 % Gebühren an. Zu Aktionen wie Black Friday kann eine reduzierte Rate gelten.',
+          'Reine Festpreis-Videos ohne Affiliate kosten aktuell 0 € Plattformgebühr (Direktvermittlung). Für Pay-per-View, Hybrid, Retainer, Affiliate und Barter gilt eine Netzwerk-Fee von 149 € netto bis 1.000 € Kampagnenvolumen, darüber 15 % im Budget enthalten. Creator zahlen 0 %.',
       },
       {
         question: 'Erhalte ich ordentliche Rechnungen für die Buchhaltung?',

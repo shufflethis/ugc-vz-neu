@@ -176,7 +176,7 @@ export default function ViewBudgetCalculator({
         . Mehr zahlst du nie.
       </p>
       <p className="mt-1 text-xs text-[#5C6470]">
-        Rechenbeispiel, keine garantierte Reichweite. Gezählt werden nur geprüfte Beiträge in vollen 1.000er-Schritten. Die {CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bleibt nach Aktivierung bei UGC VZ; ungenutztes Creator-Budget gibt es zu 100 % zurück.
+        Rechenbeispiel, keine garantierte Reichweite. Gezählt werden nur geprüfte Beiträge in vollen 1.000er-Schritten. Die {CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bleibt nach Aktivierung bei UGC VZ; ungenutztes Creator-Budget gibt es zu 100 % zurück. Für reine Festpreis-Einzelvideos ohne Affiliate-Tracking fällt aktuell keine Plattformgebühr an (0 € Direktvermittlung).
       </p>
 
       <div className="mt-5">

@@ -17,7 +17,12 @@ import {
   type CompensationModel,
 } from '@/app/lib/brand-workspace';
 import { dispatchPendingCampaignInvitations } from '@/app/lib/campaign-invitations';
-import { CAMPAIGN_FLAT_FEE_EUR, STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import {
+  CAMPAIGN_FLAT_FEE_EUR,
+  campaignRequiresBudgetReservation,
+  STANDARD_BRAND_FEE_BPS,
+} from '@/app/lib/platform-pricing';
+import { detectHighRiskKeywords, isHighRiskCategory } from '@/app/lib/high-risk-compliance';
 import { reserveCampaignBudget, type CampaignReservationSnapshot } from '@/app/lib/payments-ledger';
 import {
   linkCampaignToFunnel,
@@ -59,12 +64,25 @@ export async function POST(request: NextRequest) {
   const title = cleanText(body.title, 140);
   if (!title) return NextResponse.json({ success: false, error: 'Bitte gib einen Kampagnentitel an.' }, { status: 400 });
 
+  const sql = getDatabase();
+  const brand = await getBrandAccount(sql, brandId);
+  if (!brand) return NextResponse.json({ success: false, error: 'Konto nicht gefunden.' }, { status: 401 });
+
+  const brandDisplayName = cleanText(body.brandDisplayName, 120) || brand.companyName || brand.contactName || 'Brand';
+  const description = cleanMultiline(body.description, 3000);
+  const niche = cleanText(body.niche, 80);
+  const retainerPerks = cleanText(body.retainerPerks, 300);
   const compensationModel = (['fixed', 'tkp', 'hybrid', 'affiliate', 'retainer', 'barter'].includes(String(body.compensationModel))
     ? body.compensationModel
     : 'fixed') as CompensationModel;
   const affiliateEnabled = compensationModel === 'affiliate' || Boolean(body.affiliateEnabled);
   const affiliateType = body.affiliateType === 'fixed_per_sale' ? 'fixed_per_sale' : 'percent';
   const platforms = sanitizeCampaignPlatforms(body.platforms);
+  const detectedHighRisk = detectHighRiskKeywords(title, brandDisplayName, niche, description, retainerPerks);
+  const requiresHighRiskBilling =
+    brand.billingTier === 'high_risk_custom'
+    || isHighRiskCategory(brand.industryCategory)
+    || detectedHighRisk.flagged;
   const rawBudgetEur = toPositiveIntOrNull(body.totalBudgetEur, 1_000_000);
   const totalBudgetEur =
     rawBudgetEur ?? (['affiliate', 'barter'].includes(compensationModel) ? CAMPAIGN_FLAT_FEE_EUR : null);
@@ -72,26 +90,28 @@ export async function POST(request: NextRequest) {
     compensationModel,
     totalBudgetEur,
     platforms,
+    affiliateEnabled,
+    requiresHighRiskBilling,
   });
   if (!rulesCheck.ok) {
     return NextResponse.json({ success: false, error: rulesCheck.error }, { status: 400 });
   }
 
-  const sql = getDatabase();
-  const brand = await getBrandAccount(sql, brandId);
-  if (!brand) return NextResponse.json({ success: false, error: 'Konto nicht gefunden.' }, { status: 401 });
-
   try {
     const saveAsDraft = Boolean(body.saveAsDraft);
-    const requiresBudgetReservation = true;
+    const requiresBudgetReservation = campaignRequiresBudgetReservation({
+      compensationModel,
+      affiliateEnabled,
+      requiresHighRiskBilling,
+    });
     const initialStatus: CampaignStatus =
       saveAsDraft || requiresBudgetReservation || !brand.emailVerifiedAt ? 'draft' : 'active';
 
     const created = await createBrandCampaign(sql, brand, {
       title,
-      brandDisplayName: cleanText(body.brandDisplayName, 120) || brand.companyName || brand.contactName || 'Brand',
-      description: cleanMultiline(body.description, 3000),
-      niche: cleanText(body.niche, 80),
+      brandDisplayName,
+      description,
+      niche,
       platforms,
       deliverables: cleanText(body.deliverables, 240),
       compensationModel,
@@ -111,7 +131,7 @@ export async function POST(request: NextRequest) {
       retainerMonthlyEur: toPositiveIntOrNull(body.retainerMonthlyEur, 100_000),
       retainerVideosPerMonth: toPositiveIntOrNull(body.retainerVideosPerMonth, 200),
       retainerMinMonths: toPositiveIntOrNull(body.retainerMinMonths, 36),
-      retainerPerks: cleanText(body.retainerPerks, 300),
+      retainerPerks,
       requiresProductChoice: Boolean(body.requiresProductChoice),
       productChoicePrompt: cleanText(body.productChoicePrompt, 240),
       discountCode: cleanText(body.discountCode, 160),

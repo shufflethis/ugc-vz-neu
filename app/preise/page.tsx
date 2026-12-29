@@ -14,7 +14,7 @@ export const metadata: Metadata = pageMetadata({
   path: '/preise',
   title: 'Preise: Was kostet UGC VZ?',
   description:
-    `Self-Service mit ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 € (darüber 15 % weiterlaufend) oder betreute UGC-Produktion mit famefact ${MANAGED_PRICE}. Kein Abo. Creator zahlen 0 %.`,
+    `Reine Festpreis-Videos ohne Affiliate: 0 € Plattformgebühr (Direktvermittlung). Views, Hybrid, Retainer, Affiliate & Barter: ${CAMPAIGN_FLAT_FEE_EUR} € netto bis 1.000 €, darüber 15 % weiterlaufend. Betreute Produktion mit famefact ${MANAGED_PRICE}. Kein Abo. Creator zahlen 0 %.`,
 });
 
 const PRICING_FAQS = [
@@ -23,12 +23,12 @@ const PRICING_FAQS = [
     a: `Drei Videos kosten ${productionEstimate(3)}, fünf Videos ${productionEstimate(5)}. Ab zehn Videos kalkulieren wir individuell. Zusätzliche Varianten, längere Nutzungsrechte und aufwendige Drehs bieten wir separat an. Die Self-Service-Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € bis 1.000 €, darüber 15 %) kommt hier nicht hinzu.`,
   },
   {
-    q: 'Wie funktioniert die 149-€-Netzwerk-Fee und ab wann gelten 15 %?',
-    a: `Einheitlich für alle Kampagnenmodelle (Fixpreis, Pay-per-View, Hybrid, Retainer, Affiliate & Barter) gilt eine einmalige Netzwerk-Fee von ${CAMPAIGN_FLAT_FEE_EUR} € netto je Kampagne. Sie deckt bis zu 1.000 € Kampagnenvolumen ab; darüber laufen 15 % weiter. Damit finanzieren wir den Zugang zum geprüften Creator-Netzwerk, Ausschreibung, Beitragsprüfung, Zahlungsabwicklung, Creator-Gutschriften und dein Reporting. Sie ist bereits im Budget enthalten.`,
+    q: 'Wann ist UGC VZ kostenlos und wann gilt die 149-€-Netzwerk-Fee?',
+    a: `Reine Festpreis-Videokampagnen (Einzelvideo oder Videopaket ohne Affiliate-Tracking) sind im Self-Service aktuell mit 0 € Netzwerk-Fee und 0 % Plattformgebühr kostenlos — du schreibst aus, wählst Creator aus und rechnest direkt mit dem Creator ab (ohne Vorab-Reservierung). Für alle übrigen Modelle (Pay-per-View / TKP, Hybrid, Retainer, Affiliate/Kickback, Barter sowie Festpreis mit aktiviertem Affiliate-Tracking) gilt eine einmalige Netzwerk-Fee von ${CAMPAIGN_FLAT_FEE_EUR} € netto je Kampagne bis 1.000 € Kampagnenvolumen; darüber laufen 15 % weiter. Sie ist bereits im Budget enthalten.`,
   },
   {
     q: 'Was passiert, wenn mein Budget nicht ausgeschöpft wird?',
-    a: `Nicht genutztes Creator-Budget (inkl. einer ggf. nicht verbrauchten variablen 15-%-Reserve über 1.000 €) wird bei Kampagnenabschluss zu 100 % in dein Marken-Wallet zurückgebucht und kann jederzeit erstattet werden. Nur die ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bleibt nach Kampagnenaktivierung für Netzwerk-Zugang, Ausschreibung und Abwicklung bei UGC VZ.`,
+    a: `Bei reinen Festpreis-Videos ohne Affiliate ist keine Vorab-Einzahlung nötig. Bei kostenpflichtigen Kampagnen (Views, Hybrid, Retainer, Affiliate & Barter) wird nicht genutztes Creator-Budget (inkl. einer ggf. nicht verbrauchten variablen 15-%-Reserve über 1.000 €) bei Kampagnenabschluss zu 100 % in dein Marken-Wallet zurückgebucht und kann jederzeit erstattet werden. Nur die ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bleibt nach Kampagnenaktivierung für Netzwerk-Zugang, Ausschreibung und Abwicklung bei UGC VZ.`,
   },
   {
     q: 'Kostet mich UGC VZ als Creator etwas?',
@@ -40,7 +40,7 @@ const PRICING_FAQS = [
   },
   {
     q: 'Gibt es ein Abo oder eine Mindestlaufzeit?',
-    a: 'Nein. Dein Konto ist kostenlos, es gibt kein monatliches Abo und keine Einrichtungsgebühr. Im Self-Service zahlst du erst, wenn du eine Kampagne aktivierst (ab 149 € netto Netzwerk-Fee). Für eine betreute Produktion erhältst du ein separates Angebot.',
+    a: `Nein. Dein Konto ist kostenlos, es gibt kein monatliches Abo und keine Einrichtungsgebühr. Reine Festpreis-Videos ohne Affiliate starten mit 0 € Plattformgebühr; für Pay-per-View, Hybrid, Retainer, Affiliate & Barter zahlst du erst bei Aktivierung (${CAMPAIGN_FLAT_FEE_EUR} € netto bis 1.000 €, darüber 15 %). Für eine betreute Produktion erhältst du ein separates Angebot.`,
   },
   {
     q: 'Kann ich mehr ausgeben als meine Budget-Obergrenze?',
@@ -58,7 +58,7 @@ export default function PreisePage() {
     serviceType: 'UGC Creator Kampagnen-Plattform',
     url: 'https://ugc-vz.de/preise',
     description:
-      `Kein Monatsabo, einheitliche ${CAMPAIGN_FLAT_FEE_EUR} € netto Netzwerk-Fee bis 1.000 € Kampagnenvolumen (darüber 15 % weiterlaufend) transparent im Marken-Budget enthalten, 0 % Plattformgebühr für Creator. Fixpreis, View-Kampagnen, Retainer, Affiliate & Barter.`,
+      `Kein Monatsabo. Reine Festpreis-Videokampagnen ohne Affiliate: 0 € Plattformgebühr (Direktvermittlung). Pay-per-View, Hybrid, Retainer, Affiliate & Barter: ${CAMPAIGN_FLAT_FEE_EUR} € netto Netzwerk-Fee bis 1.000 € Kampagnenvolumen, darüber 15 % weiterlaufend. 0 % Plattformgebühr für Creator.`,
     provider: { '@type': 'Organization', '@id': 'https://ugc-vz.de/#organization', name: 'UGC VZ' },
     areaServed: ['DE', 'AT', 'CH'],
     offers: [
@@ -67,7 +67,7 @@ export default function PreisePage() {
         name: 'Marken- und Creator-Konto ohne Monatsabo',
         price: '0',
         priceCurrency: 'EUR',
-        description: `Kostenloses Konto ohne Grundgebühr. ${CAMPAIGN_FLAT_FEE_EUR} € netto Netzwerk-Fee bis 1.000 € Kampagnenvolumen, darüber 15 % weiterlaufend; 0 % Gebühr für Creator.`,
+        description: `Kostenloses Konto ohne Grundgebühr. Reine Festpreis-Videos ohne Affiliate: 0 € Plattformgebühr. Pay-per-View, Hybrid, Retainer, Affiliate & Barter: ${CAMPAIGN_FLAT_FEE_EUR} € netto Netzwerk-Fee bis 1.000 €, darüber 15 % weiterlaufend; 0 % Gebühr für Creator.`,
       },
       productionOffer,
     ],
@@ -130,18 +130,18 @@ export default function PreisePage() {
                   v: 'Kostenlos, kein Abo',
                 },
                 {
-                  t: 'Netzwerk-Fee (alle Modelle)',
-                  v: promo.active
-                    ? 'Aktionssatz 10 % bis Mo 30.11., 23:59 Uhr (regulär 149 € Flat bis 1.000 €, darüber 15 %)'
-                    : `${CAMPAIGN_FLAT_FEE_EUR} € netto Flat-Fee je Kampagne bis 1.000 € Volumen, darüber 15 % weiterlaufend (einheitlich für Fixpreis, Pay-per-View, Hybrid, Retainer, Affiliate & Barter; bereits im Budget enthalten). Nach Aktivierung nicht erstattbar; ungenutztes Creator-Budget gibt es zu 100 % zurück.`,
+                  t: 'Fixpreis-Videos (ohne Affiliate)',
+                  v: '0 € Netzwerk-Fee & 0 % Plattformgebühr (Direktvermittlung): keine Vorab-Reservierung, sofort aktiv nach E-Mail-Verifizierung, Abrechnung direkt zwischen Marke und Creator (optionales Wallet weiter mit 0 % Gebühr möglich).',
                 },
                 {
-                  t: 'Einzelvideo',
-                  v: '1 oder mehrere fertige UGC-Videos zum Festpreis (auch ohne Posting als reine Ad-Datei), Auszahlung erst nach Abnahme',
+                  t: 'Netzwerk-Fee (Views, Retainer, Affiliate & Barter)',
+                  v: promo.active
+                    ? 'Aktionssatz 10 % bis Mo 30.11., 23:59 Uhr (regulär 149 € Flat bis 1.000 €, darüber 15 %)'
+                    : `${CAMPAIGN_FLAT_FEE_EUR} € netto Flat-Fee je Kampagne bis 1.000 € Volumen, darüber 15 % weiterlaufend (für Pay-per-View, Hybrid, Retainer, Affiliate/Kickback, Barter sowie Festpreis mit Affiliate-Tracking; bereits im Budget enthalten). Nach Aktivierung nicht erstattbar; ungenutztes Creator-Budget gibt es zu 100 % zurück.`,
                 },
                 {
                   t: 'View-Kampagne',
-                  v: 'Dein Preis pro 1.000 geprüfte Views, höchstens bis zu deiner festen Budget-Obergrenze',
+                  v: 'Dein Preis pro 1.000 geprüfte Views, höchstens bis zu deiner festen Budget-Obergrenze — Aktivierung ab 149 € netto Netzwerk-Fee',
                 },
                 {
                   t: 'Monats-Retainer, Affiliate & Barter',

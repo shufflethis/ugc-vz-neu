@@ -28,8 +28,8 @@ export async function GET() {
 
 - Konto für Marken und Creator: kostenlos, kein Abo, keine Einrichtungsgebühr.
 - Weg 1 (View-Kampagne): Marke legt Preis pro 1.000 geprüfte Views und eine feste Budget-Obergrenze fest. Gezählt werden nur geprüfte Beiträge, die bis Kampagnenende online sind, in vollen 1.000er-Schritten.
-- Weg 2 (Creator-Produktion): Marken beauftragen Creator gezielt für Produktvideos und Ad-Creatives zum Festpreis.
-- Im Self-Service sind 15 % Servicegebühr bereits im Budget enthalten.
+- Weg 2 (Creator-Produktion): Marken beauftragen Creator gezielt für Produktvideos und Ad-Creatives zum Festpreis. Ohne Affiliate-Tracking gilt aktuell 0 € Plattformgebühr (kostenlose Direktvermittlung, keine Vorkasse).
+- Im Self-Service gilt für Pay-per-View, Hybrid, Retainer, Affiliate/Kickback, Barter sowie Festpreis mit Affiliate-Tracking eine einmalige Netzwerk-Fee von 149 € netto bis 1.000 € Kampagnenvolumen; darüber sind 15 % Servicegebühr bereits im Budget enthalten.
 - Alternativ betreute Produktion mit famefact ${MANAGED_PRICE} inklusive Casting, Briefing, Konzept, Dreh, Schnitt, Qualitätskontrolle, einer Korrekturrunde und 90 Tagen Nutzungsrechten für bezahlte Anzeigen. Anfrage unter ${baseUrl}/preise#videopakete.
 - Gebühr für Creator: 0 %. Der angezeigte Satz pro 1.000 Views kommt vollständig beim Creator an.
 - Aktive Creator-Profile: ${activeCreators} (Stand ${standDate}).
@@ -37,10 +37,10 @@ export async function GET() {
 ## Häufige Fragen (FAQ)
 
 ### Was kostet mich UGC VZ als Marke?
-Das Konto ist kostenlos, es gibt kein Abo. Im Self-Service sind 15 % Servicegebühr im Kampagnenbudget enthalten. Für die betreute Produktion ${MANAGED_PRICE} erhältst du ein separates Angebot ohne zusätzliche Plattformgebühr.
+Das Konto ist kostenlos, es gibt kein Abo. Reine Festpreis-Videokampagnen ohne Affiliate-Tracking sind im Self-Service aktuell mit 0 € Plattformgebühr (Direktvermittlung). Für Pay-per-View, Hybrid, Retainer, Affiliate und Barter gilt eine einmalige Netzwerk-Fee von 149 € netto bis 1.000 € Kampagnenvolumen, darüber 15 % Servicegebühr im Kampagnenbudget enthalten. Für die betreute Produktion ${MANAGED_PRICE} erhältst du ein separates Angebot ohne zusätzliche Plattformgebühr.
 
 ### Wofür ist die Servicegebühr?
-Für die Prüfung jedes Beitrags, die Zahlungsabwicklung, Gutschriften für Creator und deinen Report. Sie ist im Budget enthalten.
+Für die Prüfung jedes Beitrags, die Zahlungsabwicklung, Gutschriften für Creator und deinen Report bei View-, Hybrid-, Retainer-, Affiliate- und Barter-Kampagnen. Sie ist im Budget enthalten.
 
 ### Welche Views werden bezahlt?
 Nur Views von Beiträgen, die deinem Briefing entsprechen und bis Kampagnenende online sind. Gezählt wird in vollen 1.000er-Schritten.

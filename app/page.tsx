@@ -64,7 +64,7 @@ const HOME_ADVANTAGES = [
 const HOME_FAQS: Array<{ q: string; a: string }> = [
   {
     q: 'Was kostet mich das als Marke?',
-    a: `Im Self-Service gilt einheitlich für alle Kampagnenmodelle (Fixpreis, Views, Retainer, Affiliate und Barter) eine Netzwerk-Fee von 149 € netto bis 1.000 € Kampagnenvolumen, darüber 15 % weiterlaufend (bereits im Budget enthalten). Ungenutztes Creator-Budget gibt es zu 100 % zurück. Alternativ übernimmt famefact die Produktion ${MANAGED_PRICE}. Das Konto ist kostenlos, es gibt kein Abo.`,
+    a: `Reine Festpreis-Videokampagnen ohne Affiliate sind im Self-Service aktuell mit 0 € Plattformgebühr verbunden (kostenlose Direktvermittlung, keine Vorkasse). Für Pay-per-View, Hybrid, Retainer, Affiliate und Barter gilt eine einmalige Netzwerk-Fee von 149 € netto bis 1.000 € Kampagnenvolumen, darüber 15 % weiterlaufend (bereits im Budget enthalten). Ungenutztes Creator-Budget gibt es zu 100 % zurück. Alternativ übernimmt famefact die Produktion ${MANAGED_PRICE}. Das Konto ist kostenlos, es gibt kein Abo.`,
   },
   {
     q: 'Welche Views werden bezahlt?',
@@ -76,7 +76,7 @@ const HOME_FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: 'Kann ich auch einzelne Videos ohne Posting kaufen?',
-    a: 'Ja. Im Schnellstart auf der Startseite und im Marken-Konto wählst du einfach „Einzelvideo / Fixpreis“ und „Nur Videodatei (Ads)“. Du zahlst erst nach Abnahme des fertigen Videos.',
+    a: 'Ja. Im Schnellstart auf der Startseite und im Marken-Konto wählst du einfach „Einzelvideo / Fixpreis“ und „Nur Videodatei (Ads)“ — ohne Affiliate aktuell mit 0 € Plattformgebühr und direkter Abrechnung mit dem Creator nach Abnahme.',
   },
   {
     q: 'Was bedeutet Monats-Retainer auf UGC VZ?',

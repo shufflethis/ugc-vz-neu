@@ -37,6 +37,7 @@ import {
   CAMPAIGN_FLAT_FEE_EUR,
   calculateCampaignFeeAndPoolCents,
   calculateMinimumBudgetForCreatorPayoutCents,
+  isFreeDirectFixedCampaign,
 } from '@/app/lib/platform-pricing';
 import { trackUGCEvents } from '@/app/lib/analytics';
 import { humanizePriceText, type SearchCreator } from '@/app/lib/creator-public';
@@ -75,49 +76,49 @@ const MODEL_CARDS: Array<{
   {
     id: 'one_off_video',
     title: 'Einzelvideo zum Festpreis',
-    badge: 'z. B. 200 € Festpreis',
-    description: 'Ein fertiges Produktvideo mit Rohdatei, auch ohne Posting nur für deine Anzeigen.',
+    badge: '0 € Gebühr · z. B. 150 €',
+    description: 'Kostenlose Direktvermittlung: Ein fertiges Produktvideo mit Rohdatei, auch ohne Posting nur für deine Anzeigen.',
     Icon: Film,
   },
   {
     id: 'tkp_cap',
     title: 'Preis pro 1.000 Views',
-    badge: 'z. B. 2 € / 1.000 Views',
+    badge: 'ab 149 € Fee · z. B. 2 € / 1k',
     description: 'Du zahlst nur für geprüfte Views auf TikTok, Reels & Shorts bis zu deiner festen Budget-Obergrenze.',
     Icon: TrendingUp,
   },
   {
     id: 'b2b_linkedin',
     title: 'LinkedIn-Post (B2B)',
-    badge: 'z. B. 750 € / Post',
+    badge: '0 € Gebühr · z. B. 750 €',
     description: 'Fachleute posten auf LinkedIn für deine B2B-Zielgruppe. Du gibst den Entwurf vorher frei.',
     Icon: Globe,
   },
   {
     id: 'fixed_ugc',
     title: 'UGC-Videopaket',
-    badge: 'z. B. 4x 250 €',
-    description: 'Mehrere Creator-Clips zum Festpreis mit abgesicherter Freigabe für Paid & Organic.',
+    badge: '0 € Gebühr · z. B. 5× 100 €',
+    description: 'Mehrere Creator-Clips zum Festpreis — 0 % Plattformgebühr, direkt mit den Creatorn abgestimmt.',
     Icon: Package,
   },
   {
     id: 'retainer_core',
     title: 'Monats-Retainer',
-    badge: 'Stamm-Creator',
+    badge: 'ab 149 € Fee · Stamm-Creator',
     description: 'Feste Creator liefern jeden Monat neue Clips, auf Wunsch plus Provision.',
     Icon: Repeat,
   },
   {
     id: 'fixed_affiliate',
     title: 'Festpreis plus Provision',
-    badge: 'Video + Provision',
+    badge: 'ab 149 € Fee · Video + %',
     description: 'Kleineres Honorar pro Video, dazu Provision über einen persönlichen Creator-Code.',
     Icon: Coins,
   },
   {
     id: 'affiliate_only',
     title: 'Nur Provision',
-    badge: 'z. B. 15 % pro Sale',
+    badge: 'ab 149 € Fee · z. B. 15 %',
     description: 'Jeder Creator bekommt einen eigenen Link. Du zahlst je bestätigtem Verkauf.',
     Icon: Sparkles,
   },
@@ -287,8 +288,8 @@ export default function CampaignWizard({
     if (preset === 'one_off_video') {
       setCompensationModel('fixed');
       setTkpEur('');
-      setBudgetPerVideoEur('200');
-      setTotalBudgetEur('349');
+      setBudgetPerVideoEur('150');
+      setTotalBudgetEur('150');
       setAffiliateEnabled(false);
       setDeliverables('1x 30s UGC-Einzelvideo (9:16) inkl. Rohdatei & 2 Hooks');
       setUsageRights('12 Monate Paid Ads (Meta & TikTok) + Organisch');
@@ -313,9 +314,7 @@ export default function CampaignWizard({
       setTkpEur('');
       setBudgetPerVideoEur('750');
       setTotalBudgetEur('3000');
-      setAffiliateEnabled(true);
-      setAffiliateType('fixed_per_sale');
-      setAffiliateFixedEur('50');
+      setAffiliateEnabled(false);
       setDeliverables('1x authentischer LinkedIn-Fachbeitrag (Text/Carousel/Video) inkl. Entwurfs-Freigabe vor Posting');
       setUsageRights('Organisches LinkedIn-Posting + Repost auf Unternehmensseite');
       setDeadline('Veröffentlichung innerhalb von 14 Tagen');
@@ -323,13 +322,13 @@ export default function CampaignWizard({
       setRequiresProductChoice(false);
       setProductChoicePrompt('');
       setChecklistText(
-        'Entwurf vor Veröffentlichung im Portal freigegeben\nRelevanter Fach-Einblick für B2B-Entscheider statt Werbetext\nPersönlicher Tracking-Link (/r/CODE) im Post oder ersten Kommentar\nWerbekennzeichnung (Anzeige / Werbung) korrekt gesetzt',
+        'Entwurf vor Veröffentlichung im Portal freigegeben\nRelevanter Fach-Einblick für B2B-Entscheider statt Werbetext\nWerbekennzeichnung (Anzeige / Werbung) korrekt gesetzt',
       );
     } else if (preset === 'fixed_ugc') {
       setCompensationModel('fixed');
       setTkpEur('');
-      setBudgetPerVideoEur('250');
-      setTotalBudgetEur('1000');
+      setBudgetPerVideoEur('200');
+      setTotalBudgetEur('800');
       setAffiliateEnabled(false);
       setDeliverables('4x 30s UGC-Produktvideos (9:16) inkl. 2 Hooks');
       setUsageRights('12 Monate Paid Ads (Meta & TikTok) + Organisch');
@@ -563,16 +562,33 @@ export default function CampaignWizard({
   const tkpNumeric = Number(String(tkpEur).replace(',', '.'));
   const totalBudgetNumeric = Number(totalBudgetEur);
   const perVideoNumeric = Number(budgetPerVideoEur);
-  const isPaidBudgetRequired = ['tkp', 'fixed', 'hybrid', 'retainer'].includes(compensationModel);
+  const checklistLines = useMemo(
+    () => checklistText.split('\n').map((l) => l.trim()).filter(Boolean),
+    [checklistText],
+  );
+  const highRiskCheck = useMemo(
+    () => detectHighRiskKeywords(title, brandDisplayName, niche, description, retainerPerks),
+    [title, brandDisplayName, niche, description, retainerPerks],
+  );
+  const isFreeFixed = isFreeDirectFixedCampaign({
+    compensationModel,
+    affiliateEnabled,
+    requiresHighRiskBilling: brand.billingTier === 'high_risk_custom' || highRiskCheck.flagged,
+  });
+  const isPaidBudgetRequired = !isFreeFixed && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(compensationModel);
   const effectiveTotalBudgetEur =
     Number.isFinite(totalBudgetNumeric) && totalBudgetNumeric > 0
       ? totalBudgetNumeric
-      : !isPaidBudgetRequired
-        ? CAMPAIGN_FLAT_FEE_EUR
-        : 0;
+      : isFreeFixed
+        ? 0
+        : !isPaidBudgetRequired
+          ? CAMPAIGN_FLAT_FEE_EUR
+          : 0;
   const feeSplit =
     effectiveTotalBudgetEur > 0
-      ? calculateCampaignFeeAndPoolCents(Math.round(effectiveTotalBudgetEur * 100))
+      ? isFreeFixed
+        ? calculateCampaignFeeAndPoolCents(Math.round(effectiveTotalBudgetEur * 100), 0, 0)
+        : calculateCampaignFeeAndPoolCents(Math.round(effectiveTotalBudgetEur * 100))
       : null;
   const feeEur = feeSplit ? feeSplit.feeCents / 100 : 0;
   const creatorPoolEur = feeSplit ? feeSplit.creatorPoolCents / 100 : 0;
@@ -586,13 +602,10 @@ export default function CampaignWizard({
       : null;
   const minBudgetForOneVideoEur =
     (compensationModel === 'fixed' || compensationModel === 'hybrid') && perVideoNumeric > 0
-      ? Math.ceil(calculateMinimumBudgetForCreatorPayoutCents(Math.round(perVideoNumeric * 100)) / 100)
+      ? isFreeFixed
+        ? Math.ceil(perVideoNumeric)
+        : Math.ceil(calculateMinimumBudgetForCreatorPayoutCents(Math.round(perVideoNumeric * 100)) / 100)
       : null;
-
-  const checklistLines = useMemo(
-    () => checklistText.split('\n').map((l) => l.trim()).filter(Boolean),
-    [checklistText],
-  );
 
   const briefingScore = useMemo(
     () =>
@@ -606,11 +619,6 @@ export default function CampaignWizard({
         description,
       }),
     [title, niche, platforms, deliverables, totalBudgetNumeric, checklistLines.length, description],
-  );
-
-  const highRiskCheck = useMemo(
-    () => detectHighRiskKeywords(title, brandDisplayName, niche, description, retainerPerks),
-    [title, brandDisplayName, niche, description, retainerPerks],
   );
 
   const togglePlatform = (p: string) => {
@@ -650,6 +658,7 @@ export default function CampaignWizard({
     }
     if (
       step === 2
+      && !isFreeFixed
       && !isPaidBudgetRequired
       && totalBudgetEur.trim() !== ''
       && (!Number.isFinite(totalBudgetNumeric) || totalBudgetNumeric < CAMPAIGN_FLAT_FEE_EUR)
@@ -662,12 +671,15 @@ export default function CampaignWizard({
     if (
       step === 2
       && (compensationModel === 'fixed' || compensationModel === 'hybrid')
+      && totalBudgetNumeric > 0
       && perVideoNumeric > 0
       && minBudgetForOneVideoEur !== null
       && totalBudgetNumeric < minBudgetForOneVideoEur
     ) {
       setCreateError(
-        `Dein Budget (${totalBudgetNumeric} €) deckt noch kein 1 Video à ${perVideoNumeric} € (zzgl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %). Mindestbudget: ${minBudgetForOneVideoEur} €.`,
+        isFreeFixed
+          ? `Dein geplantes Budget (${totalBudgetNumeric} €) reicht noch nicht für 1 Video à ${perVideoNumeric} €.`
+          : `Dein Budget (${totalBudgetNumeric} €) deckt noch kein 1 Video à ${perVideoNumeric} € (zzgl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %). Mindestbudget: ${minBudgetForOneVideoEur} €.`,
       );
       return;
     }
@@ -695,7 +707,8 @@ export default function CampaignWizard({
       return;
     }
     if (
-      !isPaidBudgetRequired
+      !isFreeFixed
+      && !isPaidBudgetRequired
       && totalBudgetEur.trim() !== ''
       && (!Number.isFinite(totalBudgetNumeric) || totalBudgetNumeric < CAMPAIGN_FLAT_FEE_EUR)
     ) {
@@ -707,12 +720,15 @@ export default function CampaignWizard({
     }
     if (
       (compensationModel === 'fixed' || compensationModel === 'hybrid')
+      && totalBudgetNumeric > 0
       && perVideoNumeric > 0
       && minBudgetForOneVideoEur !== null
       && totalBudgetNumeric < minBudgetForOneVideoEur
     ) {
       setCreateError(
-        `Dein Budget (${totalBudgetNumeric} €) deckt noch kein 1 Video à ${perVideoNumeric} € (zzgl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %). Mindestbudget: ${minBudgetForOneVideoEur} €.`,
+        isFreeFixed
+          ? `Dein geplantes Budget (${totalBudgetNumeric} €) reicht noch nicht für 1 Video à ${perVideoNumeric} €.`
+          : `Dein Budget (${totalBudgetNumeric} €) deckt noch kein 1 Video à ${perVideoNumeric} € (zzgl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %). Mindestbudget: ${minBudgetForOneVideoEur} €.`,
       );
       setStep(2);
       return;
@@ -1213,20 +1229,29 @@ export default function CampaignWizard({
 
               <div>
                 <label htmlFor="wiz-total" className={labelClass}>
-                  {isPaidBudgetRequired ? 'Budget-Obergrenze (€ netto) *' : `Budget-Obergrenze (€ netto, leer = ${CAMPAIGN_FLAT_FEE_EUR} €)`}
+                  {isFreeFixed
+                    ? 'Geplantes Video-Budget (€ netto, 0 % Gebühr)'
+                    : isPaidBudgetRequired
+                      ? 'Budget-Obergrenze (€ netto) *'
+                      : `Budget-Obergrenze (€ netto, leer = ${CAMPAIGN_FLAT_FEE_EUR} €)`}
                 </label>
                 <input
                   id="wiz-total"
                   type="number"
-                  min={isPaidBudgetRequired ? CAMPAIGN_FLAT_FEE_EUR : 0}
+                  min={isFreeFixed ? 1 : isPaidBudgetRequired ? CAMPAIGN_FLAT_FEE_EUR : 0}
                   required={isPaidBudgetRequired}
-                  placeholder={isPaidBudgetRequired ? '500' : String(CAMPAIGN_FLAT_FEE_EUR)}
+                  placeholder={isFreeFixed ? '300' : isPaidBudgetRequired ? '500' : String(CAMPAIGN_FLAT_FEE_EUR)}
                   value={totalBudgetEur}
                   onChange={(e) => setTotalBudgetEur(e.target.value)}
                   className={fieldClass}
                 />
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {(isPaidBudgetRequired ? ['500', '1000', '2500', '5000'] : [String(CAMPAIGN_FLAT_FEE_EUR), '500', '1000', '2500']).map((val) => (
+                  {(isFreeFixed
+                    ? ['150', '300', '500', '1000']
+                    : isPaidBudgetRequired
+                      ? ['500', '1000', '2500', '5000']
+                      : [String(CAMPAIGN_FLAT_FEE_EUR), '500', '1000', '2500']
+                  ).map((val) => (
                     <button
                       key={val}
                       type="button"
@@ -1321,7 +1346,7 @@ export default function CampaignWizard({
             {effectiveTotalBudgetEur > 0 && feeSplit && (
               <div
                 className={`space-y-3 rounded-card border p-4 text-xs ${
-                  (totalBudgetNumeric > 0 && totalBudgetNumeric < CAMPAIGN_FLAT_FEE_EUR)
+                  (!isFreeFixed && totalBudgetNumeric > 0 && totalBudgetNumeric < CAMPAIGN_FLAT_FEE_EUR)
                   || (minBudgetForOneVideoEur !== null && totalBudgetNumeric < minBudgetForOneVideoEur)
                     ? 'border-[#F2072A]/40 bg-[#FFF5F6]'
                     : 'border-emerald-200 bg-emerald-50/70'
@@ -1330,22 +1355,30 @@ export default function CampaignWizard({
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div>
                     <span className="text-[#5C6470]">
-                      {isPaidBudgetRequired || totalBudgetNumeric > 0
-                        ? 'Deine Budget-Obergrenze'
-                        : 'Aktivierungs-Budget (Netzwerk-Fee)'}
+                      {isFreeFixed
+                        ? 'Geplantes Video-Budget'
+                        : isPaidBudgetRequired || totalBudgetNumeric > 0
+                          ? 'Deine Budget-Obergrenze'
+                          : 'Aktivierungs-Budget (Netzwerk-Fee)'}
                     </span>
                     <p className="mt-0.5 font-mono text-base font-extrabold text-[#202124]">
                       {effectiveTotalBudgetEur.toLocaleString('de-DE')} € netto
                     </p>
-                    <span className="text-xs text-[#5C6470]">Mehr zahlst du garantiert nie</span>
+                    <span className="text-xs text-[#5C6470]">
+                      {isFreeFixed
+                        ? 'Keine Vorkasse · Abrechnung direkt mit Creator'
+                        : 'Mehr zahlst du garantiert nie'}
+                    </span>
                   </div>
                   <div>
                     <span className="text-[#5C6470]">
-                      {feeSplit.flatFeeApplied
-                        ? `Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €)`
-                        : 'Servicegebühr (15 % ab 1.000 €)'}
+                      {isFreeFixed
+                        ? '0 € Plattformgebühr (kostenlose Direktvermittlung)'
+                        : feeSplit.flatFeeApplied
+                          ? `Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €)`
+                          : 'Servicegebühr (15 % ab 1.000 €)'}
                     </span>
-                    <p className="mt-0.5 font-mono text-base font-bold text-[#06458F]">
+                    <p className={`mt-0.5 font-mono text-base font-bold ${isFreeFixed ? 'text-emerald-800' : 'text-[#06458F]'}`}>
                       {feeEur.toLocaleString('de-DE', {
                         minimumFractionDigits: feeEur % 1 ? 2 : 0,
                         maximumFractionDigits: 2,
@@ -1353,7 +1386,9 @@ export default function CampaignWizard({
                       €
                     </p>
                     <span className="text-xs text-[#5C6470]">
-                      {CAMPAIGN_FLAT_FEE_EUR} € nach Aktivierung nicht erstattbar · Creator 0 %
+                      {isFreeFixed
+                        ? 'Keine Vorkasse · sofort aktiv · Creator 0 %'
+                        : `${CAMPAIGN_FLAT_FEE_EUR} € nach Aktivierung nicht erstattbar · Creator 0 %`}
                     </span>
                   </div>
                   <div>
@@ -1378,22 +1413,26 @@ export default function CampaignWizard({
                     <span className="text-xs text-[#5C6470]">
                       {estimatedVideos === 0 && minBudgetForOneVideoEur
                         ? `Mindestbudget für 1 Video: ${minBudgetForOneVideoEur} €`
-                        : creatorPoolEur === 0 && !isPaidBudgetRequired
-                          ? '0 € Vorab-Pool · Provisionen/Seeding direkt'
-                          : 'Ungenutztes Creator-Budget gibt es zu 100 % zurück'}
+                        : isFreeFixed
+                          ? '100 % gehen direkt an den Creator (0 % UGC VZ Fee)'
+                          : creatorPoolEur === 0 && !isPaidBudgetRequired
+                            ? '0 € Vorab-Pool · Provisionen/Seeding direkt'
+                            : 'Ungenutztes Creator-Budget gibt es zu 100 % zurück'}
                     </span>
                   </div>
                 </div>
-                {totalBudgetNumeric > 0 && totalBudgetNumeric < CAMPAIGN_FLAT_FEE_EUR && (
+                {!isFreeFixed && totalBudgetNumeric > 0 && totalBudgetNumeric < CAMPAIGN_FLAT_FEE_EUR && (
                   <p className="font-semibold text-[#C90522]">
                     Das Mindestbudget je Kampagne beträgt {CAMPAIGN_FLAT_FEE_EUR} € netto ({CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %).
                   </p>
                 )}
-                {!(totalBudgetNumeric > 0 && totalBudgetNumeric < CAMPAIGN_FLAT_FEE_EUR)
+                {(isFreeFixed || !(totalBudgetNumeric > 0 && totalBudgetNumeric < CAMPAIGN_FLAT_FEE_EUR))
                   && minBudgetForOneVideoEur !== null
                   && totalBudgetNumeric < minBudgetForOneVideoEur && (
                     <p className="font-semibold text-[#C90522]">
-                      Dein Creator-Pool ({creatorPoolEur.toLocaleString('de-DE')} €) reicht noch nicht für 1 Video à {perVideoNumeric} €. Bitte erhöhe die Budget-Obergrenze auf mindestens {minBudgetForOneVideoEur} € (oder passe den Videopreis an).
+                      {isFreeFixed
+                        ? `Dein geplantes Budget (${creatorPoolEur.toLocaleString('de-DE')} €) reicht noch nicht für 1 Video à ${perVideoNumeric} €. Bitte erhöhe das Budget auf mindestens ${minBudgetForOneVideoEur} € (oder passe den Videopreis an).`
+                        : `Dein Creator-Pool (${creatorPoolEur.toLocaleString('de-DE')} €) reicht noch nicht für 1 Video à ${perVideoNumeric} €. Bitte erhöhe die Budget-Obergrenze auf mindestens ${minBudgetForOneVideoEur} € (oder passe den Videopreis an).`}
                     </p>
                   )}
               </div>
@@ -1531,6 +1570,11 @@ export default function CampaignWizard({
                   <span className="block text-xs text-[#5C6470]">
                     Automatisches Tracking pro ausgewähltem Creator, 0 % Gebühr für Creator.
                   </span>
+                  {compensationModel === 'fixed' && (
+                    <span className="mt-1 block text-xs font-medium text-[#06458F]">
+                      Hinweis: Mit aktiviertem Affiliate-Tracking gilt die einmalige 149 € Netzwerk-Fee (bis 1.000 €, darüber 15 %).
+                    </span>
+                  )}
                 </span>
               </label>
               {(compensationModel === 'affiliate' || affiliateEnabled) && (

@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 const BRAND_FAQS: Array<{ q: string; a: string }> = [
   {
     q: 'Was kostet eine View-Kampagne auf UGC VZ?',
-    a: 'Dein Marken-Konto ist kostenlos und es gibt kein Abo. Du legst Preis pro 1.000 Views und deine Budget-Obergrenze selbst fest. Im Budget sind regulär 15 % Servicegebühr enthalten.',
+    a: 'Dein Marken-Konto ist kostenlos und es gibt kein Abo. Du legst Preis pro 1.000 Views und deine Budget-Obergrenze selbst fest. Im Budget enthalten ist eine Netzwerk-Fee von 149 € netto bis 1.000 €, darüber 15 % weiterlaufend.',
   },
   {
     q: 'Wie schützt mich die Budget-Obergrenze?',
@@ -46,7 +46,7 @@ const BRAND_FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: 'Kann ich zusätzlich auch klassische Produktvideos beauftragen?',
-    a: `Ja. Du kannst direkt mit Creatorn einen Festpreis vereinbaren oder die Produktion ${MANAGED_PRICE} an famefact abgeben. Bei der betreuten Produktion sind eine Korrekturrunde und 90 Tage Nutzungsrechte für bezahlte Anzeigen enthalten.`,
+    a: `Ja. Reine Festpreis-Videos ohne Affiliate sind im Self-Service aktuell mit 0 € Plattformgebühr direkt mit Creatorn vereinbar, oder du gibst die Produktion ${MANAGED_PRICE} an famefact ab (inkl. Korrekturrunde und 90 Tagen Paid-Ads-Nutzungsrechten).`,
   },
   {
     q: 'Welche Branchen funktionieren besonders gut?',
@@ -98,7 +98,7 @@ export default function BrandsPage() {
     '@type': 'Service',
     name: 'UGC VZ Creator-Kampagnen für Marken',
     description:
-      'Creator-Kampagnen nach geprüften Views mit fester Budget-Obergrenze sowie direkte Creator-Produktionen für Marken in Deutschland, Österreich und der Schweiz. 15 % Servicegebühr im Budget enthalten.',
+      'Creator-Kampagnen nach geprüften Views mit fester Budget-Obergrenze (149 € netto bis 1.000 €, darüber 15 %) sowie direkte Festpreis-Videoproduktionen ohne Affiliate (0 € Plattformgebühr) für Marken in Deutschland, Österreich und der Schweiz.',
     provider: {
       '@type': 'Organization',
       '@id': 'https://ugc-vz.de/#organization',

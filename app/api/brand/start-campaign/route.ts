@@ -21,7 +21,12 @@ import {
   type CampaignVisibility,
   type CompensationModel,
 } from '@/app/lib/brand-workspace';
-import { CAMPAIGN_FLAT_FEE_EUR, STANDARD_BRAND_FEE_BPS } from '@/app/lib/platform-pricing';
+import {
+  CAMPAIGN_FLAT_FEE_EUR,
+  campaignRequiresBudgetReservation,
+  STANDARD_BRAND_FEE_BPS,
+} from '@/app/lib/platform-pricing';
+import { detectHighRiskKeywords, isHighRiskCategory } from '@/app/lib/high-risk-compliance';
 import { reserveCampaignBudget } from '@/app/lib/payments-ledger';
 import {
   linkCampaignToFunnel,
@@ -112,9 +117,17 @@ export async function POST(request: NextRequest) {
     const retainerVideosPerMonth = toPositiveIntOrNull(body.retainerVideosPerMonth, 200);
     const retainerMinMonths = toPositiveIntOrNull(body.retainerMinMonths, 36);
     const retainerPerks = cleanText(body.retainerPerks, 300);
+    const brandDisplayName = cleanText(body.company, 120) || brand.companyName || brand.contactName || 'Brand';
+    const description = cleanMultiline(body.description || body.message, 3000);
+    const niche = cleanText(body.niche, 80);
     const platforms = sanitizeCampaignPlatforms(
       Array.isArray(body.platforms) ? body.platforms : ['tiktok', 'instagram'],
     );
+    const detectedHighRisk = detectHighRiskKeywords(title, brandDisplayName, niche, description, retainerPerks);
+    const requiresHighRiskBilling =
+      brand.billingTier === 'high_risk_custom'
+      || isHighRiskCategory(brand.industryCategory)
+      || detectedHighRisk.flagged;
     const rawBudgetEur = toPositiveIntOrNull(body.totalBudgetEur, 1_000_000);
     const totalBudgetEur =
       rawBudgetEur ?? (['affiliate', 'barter'].includes(compensationModel) ? CAMPAIGN_FLAT_FEE_EUR : null);
@@ -122,6 +135,8 @@ export async function POST(request: NextRequest) {
       compensationModel,
       totalBudgetEur,
       platforms,
+      affiliateEnabled,
+      requiresHighRiskBilling,
     });
     if (!rulesCheck.ok) {
       return NextResponse.json({ success: false, error: rulesCheck.error }, { status: 400 });
@@ -129,20 +144,25 @@ export async function POST(request: NextRequest) {
 
     const budgetPerVideoEur = toPositiveIntOrNull(body.budgetPerVideoEur, 50_000);
     const tkpEurCents = toPositiveIntOrNull(body.tkpEurCents, 50_000);
-    const brandDisplayName = cleanText(body.company, 120) || brand.companyName || brand.contactName || 'Brand';
     const deliverables = cleanText(body.deliverables, 240);
 
-    const requiresBudgetReservation = true;
+    const requiresBudgetReservation = campaignRequiresBudgetReservation({
+      compensationModel,
+      affiliateEnabled,
+      requiresHighRiskBilling,
+    });
 
     // Sicherheit & Zahlungs-Invariante:
     // - Nicht authentifizierte / unbestaetigte Marken erstellen IMMER zuerst einen 'draft' ohne Creator-Einladungen.
-    // - Jede Kampagne (inkl. Affiliate & Barter) startet erst nach erfolgreicher Wallet-Reservierung (mind. 149 EUR Netzwerk-Fee).
-    const canStartImmediatelyWithoutBudget = false;
+    // - Reine Festpreis-Videos (ohne Affiliate & ohne High-Risk) starten fuer verifizierte Marken kostenlos (0 % Fee).
+    // - Alle anderen Modelle (Views, Hybrid, Retainer, Affiliate, Barter, Festpreis+Affiliate, High-Risk) starten erst nach Wallet-Reservierung (mind. 149 EUR Netzwerk-Fee).
+    const canStartImmediatelyWithoutBudget =
+      authenticated && Boolean(brand.emailVerifiedAt) && !requiresBudgetReservation;
     const created = await createBrandCampaign(sql, brand, {
       title,
       brandDisplayName,
-      description: cleanMultiline(body.description || body.message, 3000),
-      niche: cleanText(body.niche, 80),
+      description,
+      niche,
       platforms,
       deliverables,
       compensationModel,

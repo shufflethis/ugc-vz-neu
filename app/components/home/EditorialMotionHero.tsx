@@ -413,7 +413,7 @@ export default function EditorialMotionHero({
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1">
                   <Check size={12} className="text-[#06458F]" aria-hidden="true" />
-                  149 € Flat-Fee bis 1.000 €, danach 15 %
+                  Einzelvideo 0 € Fee · Views &amp; Affiliate ab 149 €
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#DCE2EA] bg-[#F5F7FA] px-2.5 py-1">
                   <Check size={12} className="text-[#06458F]" aria-hidden="true" />

@@ -444,14 +444,17 @@ async function main() {
     assert.equal(walletAfterClose.availableCents, 76_700);
     assert.equal(walletAfterClose.reservedCents, 0);
 
-    // Schritt 11: Fixpreis-Einzelvideo (200 EUR) - Reservierung (350 EUR = 200 EUR Video + 149 EUR Flat + 1 EUR Rest) & Wallet-Fallback ohne Doppel-Fee!
+    // Schritt 11: Bezahlte Fixpreis-Kampagne MIT Affiliate (200 EUR) - Reservierung (350 EUR = 200 EUR Video + 149 EUR Flat + 1 EUR Rest) & Wallet-Fallback ohne Doppel-Fee!
     const fixedCreateRes = await postBrandCampaigns(
       new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
         method: 'POST',
         headers: { origin: 'https://ugc-vz.de', cookie: brandCookie, 'content-type': 'application/json' },
         body: JSON.stringify({
-          title: 'Einzelvideo 200 EUR',
+          title: 'Einzelvideo 200 EUR + Affiliate',
           compensationModel: 'fixed',
+          affiliateEnabled: true,
+          affiliateType: 'percent',
+          affiliateRateBps: 1000,
           budgetPerVideoEur: 200,
           totalBudgetEur: 350,
           platforms: ['files_only'],
@@ -554,10 +557,126 @@ async function main() {
       walletBeforeFallback - 20_000,
     );
 
-    // Schritt 12: Unterdeckter Fixpreis-Entwurf (50 EUR Budget fuer 200 EUR Video) darf nicht reservierbar sein
-    const underfundedCamp = await createBrandCampaign(client, verifiedBrand!, {
-      title: 'Unterdeckt 50 EUR',
+    // Schritt 11b: Reine Fixpreis-Kampagne OHNE Affiliate (0 EUR Wallet, 0 % Plattformgebuehr, sofort aktiv, Direktabrechnung)
+    const freeFixedBrand = await upsertBrandAccount(client, {
+      email: 'free-fixed@brand.test',
+      contactName: 'Free Fixed Tester',
+      companyName: 'Free Fixed GmbH',
+    });
+    await db.query(`UPDATE brand_accounts SET email_verified_at = now() WHERE id = $1`, [freeFixedBrand.id]);
+    const freeFixedCookie = `${BRAND_SESSION_COOKIE}=${signBrandSession(freeFixedBrand.id)}`;
+
+    const freeFixedCreateRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: freeFixedCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Reines Einzelvideo 150 EUR (0 EUR Fee)',
+          compensationModel: 'fixed',
+          affiliateEnabled: false,
+          budgetPerVideoEur: 150,
+          totalBudgetEur: 150,
+          platforms: ['files_only'],
+          creatorPublicIds: ['UGC-AAAA111111'],
+        }),
+      }),
+    );
+    assert.equal(freeFixedCreateRes.status, 201);
+    const freeFixedCreateJson = await freeFixedCreateRes.json();
+    assert.equal(freeFixedCreateJson.campaign.status, 'active', 'Reine Fixpreis-Kampagne ohne Affiliate muss sofort aktiv werden');
+    assert.equal(freeFixedCreateJson.budgetReserved, false);
+    const freeFixedPubId = String(freeFixedCreateJson.campaign.publicId);
+    const {
+      rows: [freeFixedDbRow],
+    } = await db.query<{ platform_fee_bps: number; fee_promo_code: string | null }>(
+      `SELECT platform_fee_bps, fee_promo_code FROM brand_campaigns WHERE id = $1`,
+      [freeFixedCreateJson.campaign.id],
+    );
+    assert.equal(Number(freeFixedDbRow.platform_fee_bps), 0);
+    assert.equal(freeFixedDbRow.fee_promo_code, 'FREE_FIXED_DIRECT');
+
+    // Einladung/Auswahl/Einreichung/Freigabe mit 0 EUR Wallet -> directSettlement: true
+    const {
+      rows: [freeFixedApp],
+    } = await db.query<{ id: string }>(
+      'SELECT id FROM brand_campaign_applications WHERE campaign_id = $1 AND creator_id = $2',
+      [freeFixedCreateJson.campaign.id, creator1.id],
+    );
+    const freeSelectRes = await patchApplication(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${freeFixedPubId}/applications/${freeFixedApp.id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: freeFixedCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'selected' }),
+      }),
+      { params: { id: freeFixedPubId, appId: freeFixedApp.id } },
+    );
+    assert.equal(freeSelectRes.status, 200);
+    const freeSubRes = await postCreatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${freeFixedPubId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contentUrl: 'https://www.tiktok.com/@mira/video/free-fixed-150',
+          title: 'Free Fixed Creative',
+          authenticityConfirmed: true,
+        }),
+      }),
+      { params: { id: freeFixedPubId } },
+    );
+    assert.equal(freeSubRes.status, 201);
+    const freeSubId = String((await freeSubRes.json()).submission.id);
+    const freeApproveRes = await patchSubmission(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${freeFixedPubId}/submissions/${freeSubId}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: freeFixedCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'approved', spendEur: 150, releasePayout: true }),
+      }),
+      { params: { id: freeFixedPubId, subId: freeSubId } },
+    );
+    assert.equal(freeApproveRes.status, 200);
+    const freeApproveJson = await freeApproveRes.json();
+    assert.equal(freeApproveJson.directSettlement, true, 'Freigabe ohne Reservierung bei reinem Fixpreis muss directSettlement=true liefern');
+    assert.equal((await ensureBrandWallet(client, freeFixedBrand.id)).availableCents, 0);
+
+    // Schritt 11c: Legacy-Fixpreis-Entwurf (platform_fee_bps=1500, affiliate_enabled=false) laesst sich per PATCH ohne Guthaben mit 0 % Fee aktivieren
+    const legacyDraft = await createBrandCampaign(client, freeFixedBrand, {
+      title: 'Legacy Kartendeck Fixpreis Entwurf',
       compensationModel: 'fixed',
+      budgetPerVideoEur: 100,
+      totalBudgetEur: 100,
+      platforms: ['files_only'],
+      initialStatus: 'draft',
+    });
+    await db.query(
+      `UPDATE brand_campaigns SET platform_fee_bps = 1500, fee_promo_code = NULL WHERE id = $1`,
+      [legacyDraft.id],
+    );
+    const legacyActivateRes = await patchBrandCampaign(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${legacyDraft.publicId}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: freeFixedCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'active' }),
+      }),
+      { params: { id: legacyDraft.publicId } },
+    );
+    assert.equal(legacyActivateRes.status, 200, 'Legacy-Fixpreis-Entwurf ohne Affiliate muss sich ohne Wallet aktivieren lassen');
+    const {
+      rows: [legacyRowAfter],
+    } = await db.query<{ status: string; platform_fee_bps: number; fee_promo_code: string | null }>(
+      `SELECT status, platform_fee_bps, fee_promo_code FROM brand_campaigns WHERE id = $1`,
+      [legacyDraft.id],
+    );
+    assert.equal(legacyRowAfter.status, 'active');
+    assert.equal(Number(legacyRowAfter.platform_fee_bps), 0);
+    assert.equal(legacyRowAfter.fee_promo_code, 'FREE_FIXED_DIRECT');
+
+    // Schritt 12: Unterdeckter Fixpreis-Entwurf MIT Affiliate (50 EUR Budget fuer 200 EUR Video) darf nicht reservierbar sein
+    const underfundedCamp = await createBrandCampaign(client, verifiedBrand!, {
+      title: 'Unterdeckt 50 EUR + Affiliate',
+      compensationModel: 'fixed',
+      affiliateEnabled: true,
+      affiliateType: 'percent',
+      affiliateRateBps: 1000,
       budgetPerVideoEur: 200,
       totalBudgetEur: 50,
       platforms: ['files_only'],
@@ -1011,15 +1130,18 @@ async function main() {
     delete process.env.BRAND_SUPERADMIN_EMAILS;
 
     // 12. Geschlossene Zahlungs-, Draft-Bypass-, Erstattungs- & Auszahlungsluecken (Welle 1 + Welle 2)
-    // 12a. Bezahlte Kampagnenmodelle ohne Gesamtbudget werden beim Anlegen geblockt
+    // 12a. Bezahlte Kampagnenmodelle (Fixpreis MIT Affiliate) ohne Gesamtbudget werden beim Anlegen geblockt
     const missingBudgetFixedRes = await postBrandCampaigns(
       new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
         method: 'POST',
         headers: { origin: 'https://ugc-vz.de', cookie: outsiderCookie, 'content-type': 'application/json' },
         body: JSON.stringify({
-          title: 'Fixpreis ohne Budget Test',
+          title: 'Fixpreis + Affiliate ohne Budget Test',
           brandDisplayName: 'Other Brand',
           compensationModel: 'fixed',
+          affiliateEnabled: true,
+          affiliateType: 'percent',
+          affiliateRateBps: 1000,
           budgetPerVideoEur: 200,
           totalBudgetEur: null,
           platforms: ['instagram'],
@@ -1031,14 +1153,17 @@ async function main() {
     assert.equal(
       missingBudgetFixedRes.status,
       400,
-      'Fixpreis-Kampagne ohne positives Gesamtbudget muss mit HTTP 400 abgelehnt werden',
+      'Bezahlte Fixpreis-Kampagne (mit Affiliate) ohne positives Gesamtbudget muss mit HTTP 400 abgelehnt werden',
     );
 
-    // 12b. Draft-Bypass-Guards: Entwurf erlaubt Vormerken (shortlisted), blockiert aber Freigabe, Chat & Einreichung
+    // 12b. Draft-Bypass-Guards: Bezahlter Entwurf erlaubt Vormerken (shortlisted), blockiert aber Freigabe, Chat & Einreichung
     const draftFixed = await createBrandCampaign(client, outsiderBrand, {
-      title: 'Kaschmir Draft Guard Test',
+      title: 'Kaschmir Draft Guard Test (+ Affiliate)',
       brandDisplayName: 'Other Brand',
       compensationModel: 'fixed',
+      affiliateEnabled: true,
+      affiliateType: 'percent',
+      affiliateRateBps: 1000,
       totalBudgetEur: 500,
       budgetPerVideoEur: 200,
       platforms: ['instagram'],

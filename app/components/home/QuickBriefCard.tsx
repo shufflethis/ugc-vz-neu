@@ -15,6 +15,7 @@ import {
   calculateFixedVideoBudgetBreakdown,
   calculateMinimumBudgetForCreatorPayoutCents,
   formatEuroFromCents,
+  isFreeDirectFixedCampaign,
 } from '@/app/lib/platform-pricing';
 import { trackUGCEvents } from '@/app/lib/analytics';
 
@@ -50,23 +51,37 @@ export default function QuickBriefCard() {
     return Number.isFinite(num) && num > 0 ? num : 500;
   }, [budgetCapInput]);
 
+  const isFreeFixed = isFreeDirectFixedCampaign({
+    compensationModel: model,
+    affiliateEnabled: affiliateBonus,
+  });
   const calc = useMemo(
     () => calculateCampaignBudgetBreakdown(parsedBudget, parsedPrice),
     [parsedBudget, parsedPrice],
   );
   const fixedCalc = useMemo(
-    () => calculateFixedVideoBudgetBreakdown(parsedBudget, parsedVideoPrice),
-    [parsedBudget, parsedVideoPrice],
+    () =>
+      calculateFixedVideoBudgetBreakdown(
+        parsedBudget,
+        parsedVideoPrice,
+        new Date(),
+        isFreeFixed ? { feeRateBps: 0, flatFeeCents: 0 } : undefined,
+      ),
+    [parsedBudget, parsedVideoPrice, isFreeFixed],
   );
   const feePercent = Math.round(calc.feeRate * 100);
 
-  // Einheitliche Formel aus platform-pricing.ts (149 EUR Flat-Fee bis 1.000 EUR, darueber 15 %, volle 1.000er-Schritte).
+  // Einheitliche Formel aus platform-pricing.ts:
+  // - Reiner Festpreis ohne Affiliate: 0 EUR Fee (kostenlose Direktvermittlung)
+  // - Views & Festpreis+Affiliate: 149 EUR Flat-Fee bis 1.000 EUR, darueber 15 %
   const headlineViews = calc.estimatedViews;
-  const oneOffBudgetFor = (count: number) =>
-    Math.max(
+  const oneOffBudgetFor = (count: number, freeOverride: boolean = isFreeFixed) => {
+    if (freeOverride) return Math.round(parsedVideoPrice) * count;
+    return Math.max(
       CAMPAIGN_FLAT_FEE_EUR,
       Math.ceil(calculateMinimumBudgetForCreatorPayoutCents(Math.round(parsedVideoPrice * 100) * count, calc.feeRateBps) / 100),
     );
+  };
   const tkpCreatorUsedCents = calc.ratePer1000Cents > 0 ? Math.floor(calc.estimatedViews / 1000) * calc.ratePer1000Cents : 0;
   const tkpUnallocatedCreatorRestCents = Math.max(0, calc.creatorPoolCents - tkpCreatorUsedCents);
 
@@ -88,9 +103,12 @@ export default function QuickBriefCard() {
     const rawBudget = Number(budgetCapInput.replace(',', '.'));
     const rawPrice = Number(pricePerThousandInput.replace(',', '.'));
     const rawVideo = Number(budgetPerVideoInput.replace(',', '.'));
-    if (!Number.isFinite(rawBudget) || rawBudget < CAMPAIGN_FLAT_FEE_EUR) {
+    const minBudgetRequired = isFreeFixed ? 20 : CAMPAIGN_FLAT_FEE_EUR;
+    if (!Number.isFinite(rawBudget) || rawBudget < minBudgetRequired) {
       setError(
-        `Bitte gib eine Budget-Obergrenze ab ${CAMPAIGN_FLAT_FEE_EUR} € netto an (inkl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %).`,
+        isFreeFixed
+          ? 'Bitte gib ein geplantes Video-Budget ab 20 € an (0 % Plattformgebühr).'
+          : `Bitte gib eine Budget-Obergrenze ab ${CAMPAIGN_FLAT_FEE_EUR} € netto an (inkl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %).`,
       );
       return;
     }
@@ -103,12 +121,19 @@ export default function QuickBriefCard() {
       return;
     }
     if (model === 'fixed') {
-      const submitFixed = calculateFixedVideoBudgetBreakdown(rawBudget, rawVideo);
+      const submitFixed = calculateFixedVideoBudgetBreakdown(
+        rawBudget,
+        rawVideo,
+        new Date(),
+        isFreeFixed ? { feeRateBps: 0, flatFeeCents: 0 } : undefined,
+      );
       if (submitFixed.underfunded) {
         setError(
-          `Budget reicht nicht für 1 Video à ${Math.round(rawVideo).toLocaleString('de-DE')} €. Mindestbudget inkl. ${
-            submitFixed.flatFeeApplied ? `${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee` : `${feePercent} % Servicegebühr`
-          }: ${formatEuroFromCents(submitFixed.minBudgetForOneVideoCents)} (empfohlen: ${submitFixed.minBudgetForOneVideoEur.toLocaleString('de-DE')} €).`,
+          isFreeFixed
+            ? `Budget reicht nicht für 1 Video à ${Math.round(rawVideo).toLocaleString('de-DE')} €. Mindestbudget: ${formatEuroFromCents(submitFixed.minBudgetForOneVideoCents)}.`
+            : `Budget reicht nicht für 1 Video à ${Math.round(rawVideo).toLocaleString('de-DE')} €. Mindestbudget inkl. ${
+                submitFixed.flatFeeApplied ? `${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee` : `${feePercent} % Servicegebühr`
+              }: ${formatEuroFromCents(submitFixed.minBudgetForOneVideoCents)} (empfohlen: ${submitFixed.minBudgetForOneVideoEur.toLocaleString('de-DE')} €).`,
         );
         return;
       }
@@ -172,7 +197,7 @@ export default function QuickBriefCard() {
                 type="button"
                 onClick={() => {
                   setModel('fixed');
-                  setBudgetCapInput(String(oneOffBudgetFor(1)));
+                  setBudgetCapInput(String(oneOffBudgetFor(1, !affiliateBonus)));
                   setError('');
                   trackUGCEvents.quickBriefMode('fixed');
                 }}
@@ -182,7 +207,7 @@ export default function QuickBriefCard() {
                     : 'text-[#5C6470] hover:text-[#202124]'
                 }`}
               >
-                Einzelvideo / Fixpreis
+                {affiliateBonus ? 'Einzelvideo / Fixpreis' : 'Einzelvideo (0 € Fee)'}
               </button>
             </div>
           </div>
@@ -354,13 +379,13 @@ export default function QuickBriefCard() {
                   )}
                   <div>
                     <label htmlFor="qb-budget" className="block text-xs font-medium text-[#5C6470]">
-                      Budget-Obergrenze (€)
+                      {isFreeFixed ? 'Geplantes Budget (€)' : 'Budget-Obergrenze (€)'}
                     </label>
                     <input
                       id="qb-budget"
                       name="budget_cap_eur"
                       type="number"
-                      min={CAMPAIGN_FLAT_FEE_EUR}
+                      min={isFreeFixed ? 20 : CAMPAIGN_FLAT_FEE_EUR}
                       step={50}
                       autoComplete="off"
                       required
@@ -373,13 +398,17 @@ export default function QuickBriefCard() {
                       }}
                       className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-[#DCE2EA] bg-white px-3 text-sm font-semibold tabular-nums text-[#202124] outline-none focus:border-[#06458F] focus:ring-4 focus:ring-[#06458F]/15"
                       {...({
-                        toolparamdescription: 'Verbindliche maximale Budget-Obergrenze in Euro (ab 149 EUR).',
+                        toolparamdescription: isFreeFixed
+                          ? 'Geplantes Netto-Budget für Einzelvideos zum Festpreis (ab 20 EUR, 0 % Plattformgebühr).'
+                          : 'Verbindliche maximale Budget-Obergrenze in Euro (ab 149 EUR).',
                       } as Record<string, string>)}
                     />
                   </div>
                 </div>
                 <p id="qb-budget-hint" className="sr-only">
-                  Im Kampagnen-Budget ist die Netzwerk-Fee (149 Euro Flat bis 1.000 Euro, darüber 15 Prozent) enthalten, Creator zahlen 0 Prozent.
+                  {isFreeFixed
+                    ? 'Für reine Einzelvideos zum Festpreis ohne Affiliate fallen 0 Prozent Plattformgebühr an.'
+                    : 'Im Kampagnen-Budget ist die Netzwerk-Fee (149 Euro Flat bis 1.000 Euro, darüber 15 Prozent) enthalten, Creator zahlen 0 Prozent.'}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {model === 'fixed' ? (
@@ -432,14 +461,21 @@ export default function QuickBriefCard() {
                     type="checkbox"
                     checked={affiliateBonus}
                     onChange={(e) => {
-                      setAffiliateBonus(e.target.checked);
+                      const checked = e.target.checked;
+                      setAffiliateBonus(checked);
+                      if (model === 'fixed') {
+                        setBudgetCapInput(String(oneOffBudgetFor(1, !checked)));
+                      }
                     }}
                     className="h-3.5 w-3.5 rounded accent-[#06458F]"
                     {...({
-                      toolparamdescription: 'Aktiviert zusätzlich 10 % Affiliate-Kickback pro bestätigtem Sale.',
+                      toolparamdescription: 'Aktiviert zusätzlich 10 % Affiliate-Kickback pro bestätigtem Sale (ab 149 EUR Netzwerk-Fee).',
                     } as Record<string, string>)}
                   />
-                  <span>Zusätzlich 10 % Affiliate-Kickback pro Sale</span>
+                  <span>
+                    Zusätzlich 10 % Affiliate-Kickback pro Sale
+                    {model === 'fixed' ? ' (mit 149 € Netzwerk-Fee)' : ''}
+                  </span>
                 </label>
               </div>
             </div>
@@ -455,19 +491,31 @@ export default function QuickBriefCard() {
                       </span>
                     </p>
                     <p className="text-xs text-[#5C6470]">
-                      Bei {Math.round(parsedBudget).toLocaleString('de-DE')} € Budget gehen nur{' '}
-                      <strong className="font-semibold text-[#202124]">
-                        {formatEuroFromCents(fixedCalc.creatorPoolCents)}
-                      </strong>{' '}
-                      in den Creator-Pool. Mindestbudget inkl.{' '}
-                      {fixedCalc.flatFeeApplied
-                        ? `${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee`
-                        : `${feePercent} % Servicegebühr`}
-                      :{' '}
-                      <strong className="font-semibold text-[#202124]">
-                        {formatEuroFromCents(fixedCalc.minBudgetForOneVideoCents)}
-                      </strong>{' '}
-                      (Preset: {fixedCalc.minBudgetForOneVideoEur.toLocaleString('de-DE')} €).{' '}
+                      {isFreeFixed ? (
+                        <>
+                          Bei 0 % Plattformgebühr liegt das Mindestbudget für 1 Video bei{' '}
+                          <strong className="font-semibold text-[#202124]">
+                            {formatEuroFromCents(fixedCalc.minBudgetForOneVideoCents)}
+                          </strong>
+                          .{' '}
+                        </>
+                      ) : (
+                        <>
+                          Bei {Math.round(parsedBudget).toLocaleString('de-DE')} € Budget gehen nur{' '}
+                          <strong className="font-semibold text-[#202124]">
+                            {formatEuroFromCents(fixedCalc.creatorPoolCents)}
+                          </strong>{' '}
+                          in den Creator-Pool. Mindestbudget inkl.{' '}
+                          {fixedCalc.flatFeeApplied
+                            ? `${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee`
+                            : `${feePercent} % Servicegebühr`}
+                          :{' '}
+                          <strong className="font-semibold text-[#202124]">
+                            {formatEuroFromCents(fixedCalc.minBudgetForOneVideoCents)}
+                          </strong>{' '}
+                          (Preset: {fixedCalc.minBudgetForOneVideoEur.toLocaleString('de-DE')} €).{' '}
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -491,7 +539,9 @@ export default function QuickBriefCard() {
                             : `Bis zu ${fixedCalc.affordableVideos} freigegebene Videos à ${Math.round(parsedVideoPrice).toLocaleString('de-DE')} €.`}
                       </span>{' '}
                       <span>
-                        Mehr als {Math.round(parsedBudget).toLocaleString('de-DE')} € zahlst du nicht.
+                        {isFreeFixed
+                          ? '0 € Plattformgebühr.'
+                          : `Mehr als ${Math.round(parsedBudget).toLocaleString('de-DE')} € zahlst du nicht.`}
                       </span>
                     </p>
                     <p className="text-xs text-[#5C6470]">
@@ -513,6 +563,17 @@ export default function QuickBriefCard() {
                           {tkpUnallocatedCreatorRestCents > 0
                             ? ` Nicht abgerufenes Creator-Budget gibt es zu 100 % zurück (${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee nach Aktivierung nicht erstattbar).`
                             : ` Nicht genutztes Creator-Budget gibt es zu 100 % zurück (${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee nach Aktivierung nicht erstattbar).`}
+                        </>
+                      ) : isFreeFixed ? (
+                        <>
+                          <strong className="font-semibold text-emerald-800">
+                            0 € Plattformgebühr (kostenlose Direktvermittlung · 100 % an Creator · keine Vorkasse)
+                          </strong>
+                          . Abrechnung für {fixedCalc.affordableVideos === 1 ? '1 Video' : `${fixedCalc.affordableVideos} Videos`}:{' '}
+                          <strong className="font-semibold text-[#202124]">
+                            {formatEuroFromCents(fixedCalc.allocatedCreatorCents, { hideZeroDecimals: true })}
+                          </strong>{' '}
+                          direkt mit den Creatorn.
                         </>
                       ) : (
                         <>

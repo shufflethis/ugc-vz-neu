@@ -12,6 +12,7 @@ import {
   CAMPAIGN_FLAT_FEE_EUR,
   calculateCampaignFeeAndPoolCents,
   calculateMinimumBudgetForCreatorPayoutCents,
+  isFreeDirectFixedCampaign,
 } from '../lib/platform-pricing';
 
 interface Creator {
@@ -146,14 +147,18 @@ export default function CreatorSelectionPopup({
 
     const rawTotalBudgetStr = String(campaignData.totalBudgetEur ?? '').trim();
     const totalBudgetNum = Number(rawTotalBudgetStr);
-    const requiresBudget = ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel);
+    const isFreeFixed = isFreeDirectFixedCampaign({
+      compensationModel: campaignData.compensationModel,
+      affiliateEnabled: campaignData.affiliateEnabled,
+    });
+    const requiresBudget = !isFreeFixed && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel);
     if (requiresBudget && (!Number.isFinite(totalBudgetNum) || totalBudgetNum < CAMPAIGN_FLAT_FEE_EUR)) {
       setCampaignError(
         `Bitte gib eine Budget-Obergrenze ab ${CAMPAIGN_FLAT_FEE_EUR} € netto an (inkl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee bis 1.000 €, darüber 15 %).`,
       );
       return;
     }
-    if (!requiresBudget && rawTotalBudgetStr !== '' && (!Number.isFinite(totalBudgetNum) || totalBudgetNum < CAMPAIGN_FLAT_FEE_EUR)) {
+    if (!isFreeFixed && !requiresBudget && rawTotalBudgetStr !== '' && (!Number.isFinite(totalBudgetNum) || totalBudgetNum < CAMPAIGN_FLAT_FEE_EUR)) {
       setCampaignError(
         `Für Affiliate-/Produkt-Kampagnen gilt mindestens die ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee (leer lassen = ${CAMPAIGN_FLAT_FEE_EUR} € Aktivierung).`,
       );
@@ -530,11 +535,11 @@ export default function CreatorSelectionPopup({
                         </span>
                         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                           {[
-                            { id: 'fixed' as const, title: 'Fixpreis / Video', sub: 'Klassisches UGC · Budget-Sicherung' },
-                            { id: 'tkp' as const, title: 'Preis pro 1.000 Views', sub: 'Nur für geprüfte Views zahlen' },
-                            { id: 'retainer' as const, title: 'Monats-Retainer', sub: 'Core-Creator Fixum + %' },
-                            { id: 'hybrid' as const, title: 'Hybrid (Fix + Views)', sub: 'Basis-Honorar + Reichweite' },
-                            { id: 'affiliate' as const, title: 'Affiliate / Kickback', sub: '% oder € pro Sale via Code' },
+                            { id: 'fixed' as const, title: 'Fixpreis / Video', sub: '0 € Plattformgebühr · Direktvermittlung' },
+                            { id: 'tkp' as const, title: 'Preis pro 1.000 Views', sub: 'ab 149 € Fee (über 1.000 €: 15 %)' },
+                            { id: 'retainer' as const, title: 'Monats-Retainer', sub: 'ab 149 € Fee · Fixum + %' },
+                            { id: 'hybrid' as const, title: 'Hybrid (Fix + Views)', sub: 'ab 149 € Fee · Basis + Reichweite' },
+                            { id: 'affiliate' as const, title: 'Affiliate / Kickback', sub: 'ab 149 € Fee · % oder € pro Sale' },
                           ].map((opt) => {
                             const active = campaignData.compensationModel === opt.id;
                             return (
@@ -546,9 +551,18 @@ export default function CreatorSelectionPopup({
                                     ...prev,
                                     compensationModel: opt.id,
                                     affiliateEnabled:
-                                      opt.id === 'affiliate' || opt.id === 'retainer' ? true : prev.affiliateEnabled,
+                                      opt.id === 'affiliate' || opt.id === 'retainer'
+                                        ? true
+                                        : opt.id === 'fixed'
+                                          ? false
+                                          : prev.affiliateEnabled,
                                     affiliatePercent: opt.id === 'retainer' ? '20' : prev.affiliatePercent,
-                                    totalBudgetEur: opt.id === 'retainer' ? '3000' : prev.totalBudgetEur,
+                                    totalBudgetEur:
+                                      opt.id === 'retainer'
+                                        ? '3000'
+                                        : opt.id === 'fixed' && prev.totalBudgetEur === '600'
+                                          ? '400'
+                                          : prev.totalBudgetEur,
                                   }))
                                 }
                                 className={`rounded-[10px] border p-3 text-left transition-all ${
@@ -719,19 +733,47 @@ export default function CreatorSelectionPopup({
                         )}
                         <div>
                           <label htmlFor="camp-budget-total" className="mb-1 block text-xs font-semibold text-[#202124]">
-                            Gesamtbudget / Deckel (€ netto){['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) ? ' *' : ` (leer = ${CAMPAIGN_FLAT_FEE_EUR} €)`}
+                            {isFreeDirectFixedCampaign({
+                              compensationModel: campaignData.compensationModel,
+                              affiliateEnabled: campaignData.affiliateEnabled,
+                            })
+                              ? 'Geplantes Video-Budget (€ netto, 0 % Gebühr)'
+                              : `Gesamtbudget / Deckel (€ netto)${['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) ? ' *' : ` (leer = ${CAMPAIGN_FLAT_FEE_EUR} €)`}`}
                           </label>
                           <input
                             type="number"
-                            min={['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) ? CAMPAIGN_FLAT_FEE_EUR : 0}
+                            min={
+                              isFreeDirectFixedCampaign({
+                                compensationModel: campaignData.compensationModel,
+                                affiliateEnabled: campaignData.affiliateEnabled,
+                              })
+                                ? 1
+                                : ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel)
+                                  ? CAMPAIGN_FLAT_FEE_EUR
+                                  : 0
+                            }
                             max={1000000}
-                            required={['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel)}
+                            required={
+                              !isFreeDirectFixedCampaign({
+                                compensationModel: campaignData.compensationModel,
+                                affiliateEnabled: campaignData.affiliateEnabled,
+                              }) && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel)
+                            }
                             id="camp-budget-total"
                             name="totalBudgetEur"
                             value={campaignData.totalBudgetEur}
                             onChange={handleCampaignInputChange}
                             className="w-full rounded-[8px] border border-[#DCE2EA] bg-white px-3 py-2.5 text-sm text-[#202124] outline-none focus:border-[#06458F]"
-                            placeholder={['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel) ? '600' : String(CAMPAIGN_FLAT_FEE_EUR)}
+                            placeholder={
+                              isFreeDirectFixedCampaign({
+                                compensationModel: campaignData.compensationModel,
+                                affiliateEnabled: campaignData.affiliateEnabled,
+                              })
+                                ? '400'
+                                : ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel)
+                                  ? '600'
+                                  : String(CAMPAIGN_FLAT_FEE_EUR)
+                            }
                           />
                         </div>
                         <div>
@@ -754,11 +796,19 @@ export default function CreatorSelectionPopup({
                       {/* Live Budget- & Creator-Match-Check */}
                       {(() => {
                         const rawTotalEur = Number(campaignData.totalBudgetEur) || 0;
-                        const isPaidModel = ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel);
-                        const effectiveTotalEur = rawTotalEur > 0 ? rawTotalEur : !isPaidModel ? CAMPAIGN_FLAT_FEE_EUR : 0;
+                        const isFreeFixed = isFreeDirectFixedCampaign({
+                          compensationModel: campaignData.compensationModel,
+                          affiliateEnabled: campaignData.affiliateEnabled,
+                        });
+                        const isPaidModel =
+                          !isFreeFixed && ['tkp', 'fixed', 'hybrid', 'retainer'].includes(campaignData.compensationModel);
+                        const effectiveTotalEur =
+                          rawTotalEur > 0 ? rawTotalEur : !isFreeFixed && !isPaidModel ? CAMPAIGN_FLAT_FEE_EUR : 0;
                         if (effectiveTotalEur <= 0) return null;
 
-                        const split = calculateCampaignFeeAndPoolCents(Math.round(effectiveTotalEur * 100));
+                        const split = isFreeFixed
+                          ? calculateCampaignFeeAndPoolCents(Math.round(effectiveTotalEur * 100), 0, 0)
+                          : calculateCampaignFeeAndPoolCents(Math.round(effectiveTotalEur * 100));
                         const poolEur = split.creatorPoolCents / 100;
                         const feeEur = split.feeCents / 100;
                         const count = Math.max(1, selectedCreators.length);
@@ -768,9 +818,11 @@ export default function CreatorSelectionPopup({
                           campaignData.compensationModel === 'fixed' || campaignData.compensationModel === 'hybrid';
                         const minOneVideo =
                           isFixedLike && videoEur > 0
-                            ? Math.ceil(calculateMinimumBudgetForCreatorPayoutCents(Math.round(videoEur * 100)) / 100)
+                            ? isFreeFixed
+                              ? Math.ceil(videoEur)
+                              : Math.ceil(calculateMinimumBudgetForCreatorPayoutCents(Math.round(videoEur * 100)) / 100)
                             : null;
-                        const belowFlat = rawTotalEur > 0 && rawTotalEur < CAMPAIGN_FLAT_FEE_EUR;
+                        const belowFlat = !isFreeFixed && rawTotalEur > 0 && rawTotalEur < CAMPAIGN_FLAT_FEE_EUR;
                         const underfundedOne = minOneVideo !== null && effectiveTotalEur < minOneVideo;
                         const tightPerCreator = isFixedLike && selectedCreators.length > 1 && perSelectedEur < 100;
 
@@ -779,20 +831,24 @@ export default function CreatorSelectionPopup({
                             className={`rounded-[10px] border p-3 text-xs leading-5 ${
                               belowFlat || underfundedOne || tightPerCreator
                                 ? 'border-amber-300 bg-amber-50 text-amber-950'
-                                : 'border-[#06458F]/20 bg-[#EBF2FA]/60 text-[#202124]'
+                                : isFreeFixed
+                                  ? 'border-emerald-200 bg-emerald-50/70 text-[#202124]'
+                                  : 'border-[#06458F]/20 bg-[#EBF2FA]/60 text-[#202124]'
                             }`}
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span>
                                 <strong>{effectiveTotalEur.toLocaleString('de-DE')} € netto</strong> ={' '}
-                                <strong className="text-[#06458F]">
+                                <strong className={isFreeFixed ? 'text-emerald-800' : 'text-[#06458F]'}>
                                   {poolEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € Creator-Pool
                                 </strong>{' '}
                                 (0 % Creator-Gebühr) +{' '}
                                 {feeEur.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €{' '}
-                                {split.flatFeeApplied
-                                  ? `Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €)`
-                                  : 'Servicegebühr (15 % ab 1.000 €)'}
+                                {isFreeFixed
+                                  ? 'Plattformgebühr (kostenlose Direktvermittlung · keine Vorkasse · sofort aktiv nach E-Mail-Code)'
+                                  : split.flatFeeApplied
+                                    ? `Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €)`
+                                    : 'Servicegebühr (15 % ab 1.000 €)'}
                               </span>
                               {isFixedLike && selectedCreators.length > 0 && (
                                 <span className="font-semibold">
@@ -807,7 +863,9 @@ export default function CreatorSelectionPopup({
                             )}
                             {!belowFlat && underfundedOne && minOneVideo !== null && (
                               <p className="mt-1.5 font-semibold text-[#C90522]">
-                                Hinweis: Für 1 Video à {videoEur} € werden inkl. {CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee (bis 1.000 €, darüber 15 %) mind. {minOneVideo} € Gesamtbudget benötigt.
+                                {isFreeFixed
+                                  ? `Hinweis: Für 1 Video à ${videoEur} € sollte das geplante Budget mind. ${minOneVideo} € betragen.`
+                                  : `Hinweis: Für 1 Video à ${videoEur} € werden inkl. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee (bis 1.000 €, darüber 15 %) mind. ${minOneVideo} € Gesamtbudget benötigt.`}
                               </p>
                             )}
                             {!belowFlat && !underfundedOne && tightPerCreator && (
@@ -816,7 +874,9 @@ export default function CreatorSelectionPopup({
                               </p>
                             )}
                             <p className="mt-1 text-[11px] text-[#5C6470]">
-                              Einladungen werden erst versendet, nachdem du das Budget (mind. {CAMPAIGN_FLAT_FEE_EUR} € netto) im Marken-Konto reserviert hast. {CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee nach Aktivierung nicht erstattbar; ungenutztes Creator-Budget gibt es zu 100 % zurück.
+                              {isFreeFixed
+                                ? 'Reine Festpreis-Videokampagnen ohne Affiliate sind aktuell mit 0 € Plattformgebühr sofort nach E-Mail-Verifizierung aktiv. Die Abrechnung erfolgt direkt zwischen Marke und Creator.'
+                                : `Einladungen werden erst versendet, nachdem du das Budget (mind. ${CAMPAIGN_FLAT_FEE_EUR} € netto) im Marken-Konto reserviert hast. ${CAMPAIGN_FLAT_FEE_EUR} € Netzwerk-Fee nach Aktivierung nicht erstattbar; ungenutztes Creator-Budget gibt es zu 100 % zurück.`}
                             </p>
                           </div>
                         );
@@ -836,6 +896,11 @@ export default function CreatorSelectionPopup({
                           <Sparkles className="h-3.5 w-3.5 text-[#F2072A]" aria-hidden="true" />
                           <span>Affiliate-Kickback (individueller Creator-Code &amp; Tracking-Link ugc-vz.de/r/...)</span>
                         </label>
+                        {campaignData.compensationModel === 'fixed' && (
+                          <p className="mt-1.5 pl-6 text-[11px] text-[#5C6470]">
+                            Hinweis: Mit aktiviertem Affiliate-Tracking gilt die einmalige 149 € Netzwerk-Fee (bis 1.000 €, darüber 15 %).
+                          </p>
+                        )}
                         {(campaignData.compensationModel === 'affiliate' || campaignData.affiliateEnabled) && (
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
                             <div>

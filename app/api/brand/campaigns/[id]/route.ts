@@ -15,6 +15,7 @@ import {
   CAMPAIGN_FLAT_FEE_EUR,
   calculateMinimumBudgetForCreatorPayoutCents,
   formatEuroFromCents,
+  isFreeDirectFixedCampaign,
   STANDARD_BRAND_FEE_BPS,
 } from '@/app/lib/platform-pricing';
 import { reserveCampaignBudget, splitBudgetCapCents } from '@/app/lib/payments-ledger';
@@ -73,9 +74,9 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   try {
     const [row] = (await sql.query(
       `SELECT id, title, description, visibility, status, deliverables, usage_rights, deadline,
-              compensation_model, platform_fee_bps, budget_per_video_eur,
-              total_budget_eur, tkp_eur_cents, max_payout_per_creator_cents, counting_ends_at,
-              requires_product_choice, product_choice_prompt, discount_code
+              compensation_model, platform_fee_bps, affiliate_enabled, requires_high_risk_billing,
+              budget_per_video_eur, total_budget_eur, tkp_eur_cents, max_payout_per_creator_cents,
+              counting_ends_at, requires_product_choice, product_choice_prompt, discount_code
        FROM brand_campaigns WHERE brand_id = $1 AND public_id = $2 LIMIT 1`,
       [brandId, publicId],
     )) as unknown as Array<any>;
@@ -141,75 +142,93 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       );
     }
     const compModel = String(existing.compensation_model || 'fixed');
-    const isFlatDefaultModel = compModel === 'affiliate' || compModel === 'barter';
-    const feeBps = existing.platform_fee_bps != null ? Number(existing.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
-    const effectiveBudgetEur =
-      nextBudget && Number(nextBudget) > 0
-        ? Number(nextBudget)
-        : isFlatDefaultModel
-          ? CAMPAIGN_FLAT_FEE_EUR
-          : 0;
-
-    if (feeBps > 0 && effectiveBudgetEur <= 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          code: 'budget_required',
-          error: `Bitte hinterlege zuerst eine Budget-Obergrenze (mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto) und reserviere das Budget im Wallet.`,
-        },
-        { status: 400 },
-      );
-    }
-    if (feeBps > 0 && effectiveBudgetEur > 0) {
-      const budgetCapCents = Math.round(effectiveBudgetEur * 100);
-      if (
-        (compModel === 'fixed' || compModel === 'hybrid')
-        && existing.budget_per_video_eur
-        && Number(existing.budget_per_video_eur) > 0
-      ) {
-        const videoCents = Math.round(Number(existing.budget_per_video_eur) * 100);
-        const { creatorPoolCapCents } = splitBudgetCapCents(budgetCapCents, feeBps);
-        if (creatorPoolCapCents < videoCents) {
-          const minCents = calculateMinimumBudgetForCreatorPayoutCents(videoCents, feeBps);
-          return NextResponse.json(
-            {
-              success: false,
-              code: 'budget_underfunded',
-              error: `Budget reicht nicht für 1 Video à ${Number(existing.budget_per_video_eur)} € zzgl. 149 € Netzwerk-Fee. Mindestbudget: ${formatEuroFromCents(minCents)}.`,
-            },
-            { status: 400 },
+    const isFreeFixed = isFreeDirectFixedCampaign({
+      compensationModel: compModel,
+      affiliateEnabled: Boolean(existing.affiliate_enabled),
+      requiresHighRiskBilling: Boolean(existing.requires_high_risk_billing),
+    });
+    if (isFreeFixed) {
+      if (existing.platform_fee_bps !== undefined && Number(existing.platform_fee_bps) !== 0) {
+        try {
+          await sql.query(
+            `UPDATE brand_campaigns SET platform_fee_bps = 0, fee_promo_code = 'FREE_FIXED_DIRECT', updated_at = now() WHERE id = $1`,
+            [existing.id],
           );
+        } catch (feeErr: any) {
+          if (feeErr?.code !== '42703') throw feeErr;
         }
       }
-      if (effectiveBudgetEur < CAMPAIGN_FLAT_FEE_EUR) {
+    } else {
+      const isFlatDefaultModel = compModel === 'affiliate' || compModel === 'barter';
+      const feeBps = existing.platform_fee_bps != null ? Number(existing.platform_fee_bps) : STANDARD_BRAND_FEE_BPS;
+      const effectiveBudgetEur =
+        nextBudget && Number(nextBudget) > 0
+          ? Number(nextBudget)
+          : isFlatDefaultModel
+            ? CAMPAIGN_FLAT_FEE_EUR
+            : 0;
+
+      if (feeBps > 0 && effectiveBudgetEur <= 0) {
         return NextResponse.json(
           {
             success: false,
-            code: 'budget_below_flat_fee',
-            error: `Die einmalige Netzwerk-Fee pro Kampagne beträgt ${CAMPAIGN_FLAT_FEE_EUR} € netto (inkl. bis zu 1.000 € Volumen). Bitte hinterlege mindestens ${CAMPAIGN_FLAT_FEE_EUR} €.`,
+            code: 'budget_required',
+            error: `Bitte hinterlege zuerst eine Budget-Obergrenze (mindestens ${CAMPAIGN_FLAT_FEE_EUR} € netto) und reserviere das Budget im Wallet.`,
           },
           { status: 400 },
         );
       }
-      try {
-        const reservation = await reserveCampaignBudget(sql, {
-          brandId,
-          campaignId: String(existing.id),
-          budgetCapCents,
-          platformFeeBps: feeBps,
-        });
-        await recordBudgetReservedFunnelStage(sql, {
-          brandId,
-          campaignId: String(existing.id),
-          campaignPublicId: publicId,
-          budgetCapCents: reservation.budgetCapCents,
-          platformFeeBps: reservation.platformFeeBps,
-        });
-      } catch (resErr) {
-        const pgCode = (resErr as { code?: string })?.code;
-        if (pgCode !== '42P01') {
-          const msg = resErr instanceof Error ? resErr.message : 'Bitte reserviere zuerst das Kampagnen-Budget.';
-          return NextResponse.json({ success: false, code: 'insufficient_wallet_balance', error: msg }, { status: 402 });
+      if (feeBps > 0 && effectiveBudgetEur > 0) {
+        const budgetCapCents = Math.round(effectiveBudgetEur * 100);
+        if (
+          (compModel === 'fixed' || compModel === 'hybrid')
+          && existing.budget_per_video_eur
+          && Number(existing.budget_per_video_eur) > 0
+        ) {
+          const videoCents = Math.round(Number(existing.budget_per_video_eur) * 100);
+          const { creatorPoolCapCents } = splitBudgetCapCents(budgetCapCents, feeBps);
+          if (creatorPoolCapCents < videoCents) {
+            const minCents = calculateMinimumBudgetForCreatorPayoutCents(videoCents, feeBps);
+            return NextResponse.json(
+              {
+                success: false,
+                code: 'budget_underfunded',
+                error: `Budget reicht nicht für 1 Video à ${Number(existing.budget_per_video_eur)} € zzgl. 149 € Netzwerk-Fee. Mindestbudget: ${formatEuroFromCents(minCents)}.`,
+              },
+              { status: 400 },
+            );
+          }
+        }
+        if (effectiveBudgetEur < CAMPAIGN_FLAT_FEE_EUR) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'budget_below_flat_fee',
+              error: `Die einmalige Netzwerk-Fee pro Kampagne beträgt ${CAMPAIGN_FLAT_FEE_EUR} € netto (inkl. bis zu 1.000 € Volumen). Bitte hinterlege mindestens ${CAMPAIGN_FLAT_FEE_EUR} €.`,
+            },
+            { status: 400 },
+          );
+        }
+        try {
+          const reservation = await reserveCampaignBudget(sql, {
+            brandId,
+            campaignId: String(existing.id),
+            budgetCapCents,
+            platformFeeBps: feeBps,
+          });
+          await recordBudgetReservedFunnelStage(sql, {
+            brandId,
+            campaignId: String(existing.id),
+            campaignPublicId: publicId,
+            budgetCapCents: reservation.budgetCapCents,
+            platformFeeBps: reservation.platformFeeBps,
+          });
+        } catch (resErr) {
+          const pgCode = (resErr as { code?: string })?.code;
+          if (pgCode !== '42P01') {
+            const msg = resErr instanceof Error ? resErr.message : 'Bitte reserviere zuerst das Kampagnen-Budget.';
+            return NextResponse.json({ success: false, code: 'insufficient_wallet_balance', error: msg }, { status: 402 });
+          }
         }
       }
     }
