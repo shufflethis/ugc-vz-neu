@@ -18,6 +18,26 @@ export default function DatenschutzPage() {
         <div className="max-w-4xl mx-auto">
           {/* Page Title */}
           <div className="text-center mb-12">
+            <div className="mb-5 flex justify-center">
+              <Link
+                href="/"
+                aria-label="UGC VZ Startseite"
+                className="inline-flex items-center gap-3 rounded-2xl border border-[#DCE2EA] bg-white px-4 py-2.5 shadow-sm"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/brand/ugcvz-app-icon-1024.png"
+                  alt="UGC VZ App-Icon"
+                  width={44}
+                  height={44}
+                  className="h-11 w-11 rounded-xl border border-[#DCE2EA]/70 bg-white object-contain p-0.5"
+                />
+                <span className="text-left">
+                  <span className="block text-base font-extrabold leading-tight text-[#06458F]">UGC VZ</span>
+                  <span className="block text-xs font-medium text-[#5C6470]">Privacy Policy · Datenschutz</span>
+                </span>
+              </Link>
+            </div>
             <h1 className="text-4xl sm:text-5xl font-bold mb-4">
               <span className="gradient-text">Datenschutzerklärung</span>
             </h1>

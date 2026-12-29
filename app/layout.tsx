@@ -98,11 +98,11 @@ export default function RootLayout({
           }}
         />
         {/* Best-Practice Favicons & App Icons (SVG + Multi-Res ICO + PNG + Apple + PWA Manifest) */}
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
-        <link rel="icon" type="image/png" href="/favicon-32x32.png" sizes="32x32" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+        <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+        <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
+        <link rel="icon" type="image/png" href="/favicon-96x96.png?v=2" sizes="96x96" />
+        <link rel="icon" type="image/png" href="/favicon-32x32.png?v=2" sizes="32x32" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
         <meta name="apple-mobile-web-app-title" content="UGC VZ" />
         <meta name="theme-color" content="#06458F" />
       </head>

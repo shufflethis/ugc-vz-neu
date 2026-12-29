@@ -16,6 +16,26 @@ export default function PrivacyPage() {
   return (
     <div className="px-4 sm:px-8 md:px-16 lg:px-24 pb-24 bg-white text-ink">
       <div className="max-w-2xl mx-auto py-14">
+        <div className="mb-6">
+          <Link
+            href="/"
+            aria-label="UGC VZ Home"
+            className="inline-flex items-center gap-3 rounded-2xl border border-[#DCE2EA] bg-white px-4 py-2.5 shadow-sm"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/ugcvz-app-icon-1024.png"
+              alt="UGC VZ App Icon"
+              width={44}
+              height={44}
+              className="h-11 w-11 rounded-xl border border-[#DCE2EA]/70 bg-white object-contain p-0.5"
+            />
+            <span className="text-left">
+              <span className="block text-base font-extrabold leading-tight text-[#06458F]">UGC VZ</span>
+              <span className="block text-xs font-medium text-[#5C6470]">Privacy Policy</span>
+            </span>
+          </Link>
+        </div>
         <p className="text-sm font-bold uppercase tracking-[0.15em] text-geo-violet">Privacy</p>
         <h1 className="mt-3 text-4xl font-bold">Privacy at UGC VZ</h1>
         <p className="mt-4 leading-7 text-ink-soft">
