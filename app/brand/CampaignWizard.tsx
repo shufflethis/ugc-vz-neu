@@ -14,6 +14,7 @@ import {
   Package,
   Repeat,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Square,
   TrendingUp,
@@ -172,11 +173,24 @@ function pickAudioMime(): string {
   return '';
 }
 
+export interface CampaignWizardConciergeTarget {
+  id: string;
+  email: string;
+  companyName: string;
+  contactName: string;
+  website: string;
+  availableCents: number;
+}
+
 export default function CampaignWizard({
   brand,
+  conciergeTarget = null,
+  onClearConciergeTarget,
   onCreated,
 }: {
   brand: BrandAccount;
+  conciergeTarget?: CampaignWizardConciergeTarget | null;
+  onClearConciergeTarget?: () => void;
   onCreated: (campaignPublicId: string) => void;
 }) {
   const [step, setStep] = useState(0);
@@ -191,7 +205,9 @@ export default function CampaignWizard({
 
   // Form fields
   const [title, setTitle] = useState('');
-  const [brandDisplayName, setBrandDisplayName] = useState(brand.companyName || brand.contactName || '');
+  const [brandDisplayName, setBrandDisplayName] = useState(
+    conciergeTarget?.companyName || conciergeTarget?.contactName || brand.companyName || brand.contactName || '',
+  );
   const [niche, setNiche] = useState('');
   const [deliverables, setDeliverables] = useState('1 bis 3 authentische Short-Videos (TikTok / Reels / Shorts)');
   const [compensationModel, setCompensationModel] = useState<CompensationModel>('tkp');
@@ -204,6 +220,7 @@ export default function CampaignWizard({
   const [productChoicePrompt, setProductChoicePrompt] = useState('');
   const [discountCode, setDiscountCode] = useState('');
   const [affiliateEnabled, setAffiliateEnabled] = useState(false);
+  const [useFixedWalletEscrow, setUseFixedWalletEscrow] = useState(false);
   const [affiliateType, setAffiliateType] = useState<'percent' | 'fixed_per_sale'>('percent');
   const [affiliateRatePercent, setAffiliateRatePercent] = useState('10');
   const [affiliateFixedEur, setAffiliateFixedEur] = useState('15');
@@ -226,7 +243,7 @@ export default function CampaignWizard({
 
   // Voice / AI Draft state
   const [aiPrompt, setAiPrompt] = useState('');
-  const [aiWebsiteUrl, setAiWebsiteUrl] = useState(brand.website || '');
+  const [aiWebsiteUrl, setAiWebsiteUrl] = useState(conciergeTarget?.website || brand.website || '');
   const [aiDraftBusy, setAiDraftBusy] = useState(false);
   const [aiDraftNotice, setAiDraftNotice] = useState('');
   const [aiDraftError, setAiDraftError] = useState('');
@@ -744,6 +761,8 @@ export default function CampaignWizard({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...(conciergeTarget ? { targetBrandId: conciergeTarget.id } : {}),
+          ...(isFreeFixed && useFixedWalletEscrow ? { useWalletEscrow: true } : {}),
           title,
           brandDisplayName,
           niche,
@@ -811,6 +830,44 @@ export default function CampaignWizard({
 
   return (
     <div className="space-y-6">
+      {conciergeTarget && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-[#06458F]/35 bg-[#EBF2FA] px-4 py-3.5 text-sm text-[#202124]"
+        >
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck size={18} className="mt-0.5 shrink-0 text-[#06458F]" aria-hidden="true" />
+            <div>
+              <p>
+                <strong className="text-[#06458F]">Concierge-Modus (Kundenkonto):</strong>{' '}
+                Diese Kampagne wird direkt im Konto von{' '}
+                <strong>{conciergeTarget.companyName || conciergeTarget.contactName || conciergeTarget.email}</strong>{' '}
+                ({conciergeTarget.email}) angelegt.
+              </p>
+              <p className="mt-0.5 text-xs text-[#5C6470]">
+                Verfügbares Kunden-Wallet:{' '}
+                <strong className="font-mono text-[#06458F]">
+                  {(conciergeTarget.availableCents / 100).toLocaleString('de-DE', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{' '}
+                  €
+                </strong>{' '}
+                · Budget-Reservierung und Rechnungen laufen direkt über dieses Kundenkonto.
+              </p>
+            </div>
+          </div>
+          {onClearConciergeTarget && (
+            <button
+              type="button"
+              onClick={onClearConciergeTarget}
+              className="shrink-0 text-xs font-semibold text-[#06458F] underline underline-offset-2 hover:text-[#053673]"
+            >
+              Stattdessen für eigenes Konto anlegen
+            </button>
+          )}
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-7">
           <h2 className="font-display text-2xl font-bold text-[#202124] sm:text-3xl">Neue Kampagne</h2>
@@ -1395,6 +1452,28 @@ export default function CampaignWizard({
               </div>
             )}
 
+            {/* Optionales 0-%-Wallet-Escrow fuer reine Fixpreis-Kampagnen (z. B. Sammelrechnung / Agentur-Guthaben) */}
+            {isFreeFixed && (
+              <div className="rounded-card border border-[#06458F]/20 bg-[#F5F7FA] p-4">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={useFixedWalletEscrow}
+                    onChange={(e) => setUseFixedWalletEscrow(e.target.checked)}
+                    className="mt-1 h-4 w-4 shrink-0 rounded border-[#DCE2EA] accent-[#06458F]"
+                  />
+                  <span className="text-xs leading-5 text-[#202124]">
+                    <strong className="block text-sm font-bold text-[#06458F]">
+                      Aus Marken-Wallet auszahlen (0 % Gebühr · inkl. Creator-Gutschrift)
+                    </strong>
+                    Ideal, wenn das Video-Budget per Sammelrechnung im Marken-Wallet liegt (z. B. 750 € für 5 Videos à 150 €):
+                    100 % des reservierten Budgets gehen direkt an die Creator, UGC VZ erstellt die Gutschriften und bucht
+                    ungenutztes Restbudget 1:1 zurück. Ohne Haken läuft die Kampagne als direkte Abrechnung zwischen Marke &amp; Creator.
+                  </span>
+                </label>
+              </div>
+            )}
+
             {/* Live Budget-Rechnung */}
             {effectiveTotalBudgetEur > 0 && feeSplit && (
               <div
@@ -1409,7 +1488,9 @@ export default function CampaignWizard({
                   <div>
                     <span className="text-[#5C6470]">
                       {isFreeFixed
-                        ? 'Geplantes Video-Budget'
+                        ? useFixedWalletEscrow
+                          ? 'Wallet-Reservierung (Video-Budget)'
+                          : 'Geplantes Video-Budget'
                         : isPaidBudgetRequired || totalBudgetNumeric > 0
                           ? 'Deine Budget-Obergrenze'
                           : 'Aktivierungs-Budget (Netzwerk-Fee)'}
@@ -1419,14 +1500,18 @@ export default function CampaignWizard({
                     </p>
                     <span className="text-xs text-[#5C6470]">
                       {isFreeFixed
-                        ? 'Keine Vorkasse · Abrechnung direkt mit Creator'
+                        ? useFixedWalletEscrow
+                          ? '100 % Creator-Pool · Auszahlung & Gutschrift über UGC VZ'
+                          : 'Keine Vorkasse · Abrechnung direkt mit Creator'
                         : 'Mehr zahlst du garantiert nie'}
                     </span>
                   </div>
                   <div>
                     <span className="text-[#5C6470]">
                       {isFreeFixed
-                        ? '0 € Plattformgebühr (kostenlose Direktvermittlung)'
+                        ? useFixedWalletEscrow
+                          ? '0 € Plattformgebühr (Wallet-Escrow inkl. Gutschrift)'
+                          : '0 € Plattformgebühr (kostenlose Direktvermittlung)'
                         : feeSplit.flatFeeApplied
                           ? `Netzwerk-Fee (${CAMPAIGN_FLAT_FEE_EUR} € Flat bis 1.000 €)`
                           : 'Servicegebühr (15 % ab 1.000 €)'}
@@ -1440,7 +1525,9 @@ export default function CampaignWizard({
                     </p>
                     <span className="text-xs text-[#5C6470]">
                       {isFreeFixed
-                        ? 'Keine Vorkasse · sofort aktiv · Creator 0 %'
+                        ? useFixedWalletEscrow
+                          ? '0 € Gebühr · ungenutztes Budget 100 % erstattbar'
+                          : 'Keine Vorkasse · sofort aktiv · Creator 0 %'
                         : `${CAMPAIGN_FLAT_FEE_EUR} € nach Aktivierung nicht erstattbar · Creator 0 %`}
                     </span>
                   </div>

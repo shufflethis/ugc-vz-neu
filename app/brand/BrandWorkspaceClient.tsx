@@ -21,7 +21,7 @@ import SearchBox from '@/app/components/SearchBox';
 import BudgetBar from '@/app/components/motion/BudgetBar';
 import { StepSlide } from '@/app/components/motion/Reveal';
 import BrandLogoMark from '@/app/components/BrandLogoMark';
-import AdminBrandsPanel from './AdminBrandsPanel';
+import AdminBrandsPanel, { type ConciergeTargetBrand } from './AdminBrandsPanel';
 import BrandWalletPanel from './BrandWalletPanel';
 import BalanceBar from './wallet/BalanceBar';
 import { fmtEur, useBrandWallet, type BrandWallet } from './wallet/useBrandWallet';
@@ -544,6 +544,7 @@ function BrandDashboard({
   const [creating, setCreating] = useState(initialCampaigns.length === 0);
   // Der Wizard bleibt nach dem ersten Oeffnen gemountet, damit beim Wechseln keine Eingaben verloren gehen.
   const [wizardMounted, setWizardMounted] = useState(initialCampaigns.length === 0);
+  const [conciergeTarget, setConciergeTarget] = useState<ConciergeTargetBrand | null>(null);
   const [showTopup, setShowTopup] = useState(false);
   const [topupResult, setTopupResult] = useState<'success' | 'cancelled' | null>(null);
   const [prefillTopupEur, setPrefillTopupEur] = useState<number | null>(null);
@@ -555,6 +556,14 @@ function BrandDashboard({
   const wallet = useBrandWallet();
 
   const openWizard = () => {
+    setConciergeTarget(null);
+    setWizardMounted(true);
+    setCreating(true);
+    selectTab('campaigns');
+  };
+
+  const openWizardForCustomerBrand = (target: ConciergeTargetBrand) => {
+    setConciergeTarget(target);
     setWizardMounted(true);
     setCreating(true);
     selectTab('campaigns');
@@ -707,17 +716,29 @@ function BrandDashboard({
         >
           {wizardMounted && (
             <div hidden={!showWizard}>
-              {!isEmpty && (
+              {(!isEmpty || conciergeTarget) && (
                 <button
                   type="button"
-                  onClick={() => setCreating(false)}
+                  onClick={() => {
+                    if (conciergeTarget) {
+                      setConciergeTarget(null);
+                      setCreating(false);
+                      selectTab('admin');
+                    } else {
+                      setCreating(false);
+                    }
+                  }}
                   className="mb-4 inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#06458F]"
                 >
-                  <ArrowLeft size={16} aria-hidden="true" /> Zurück zu deinen Kampagnen
+                  <ArrowLeft size={16} aria-hidden="true" />{' '}
+                  {conciergeTarget ? 'Zurück zu Alle Marken (Admin)' : 'Zurück zu deinen Kampagnen'}
                 </button>
               )}
               <CampaignWizard
+                key={conciergeTarget?.id || 'self'}
                 brand={brand}
+                conciergeTarget={conciergeTarget}
+                onClearConciergeTarget={() => setConciergeTarget(null)}
                 onCreated={(campaignPublicId) => {
                   clearQuickBriefDraft();
                   window.location.href = `/brand/kampagnen/${campaignPublicId}`;
@@ -835,7 +856,9 @@ function BrandDashboard({
             hidden={tab !== 'admin'}
             className="mt-8"
           >
-            {tab === 'admin' && <AdminBrandsPanel />}
+            {tab === 'admin' && (
+              <AdminBrandsPanel onStartCampaignForBrand={openWizardForCustomerBrand} />
+            )}
           </div>
         )}
       </div>

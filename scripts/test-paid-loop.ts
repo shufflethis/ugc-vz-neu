@@ -50,6 +50,8 @@ import { POST as postAdminCreditWallet } from '../app/api/brand/admin/credit-wal
 import { POST as postAdminCancelTopup } from '../app/api/brand/admin/cancel-topup/route';
 import { POST as postAdminProcessRefund } from '../app/api/brand/admin/process-refund/route';
 import { POST as postAdminCreatorPayout } from '../app/api/brand/admin/creator-payout/route';
+import { POST as postAdminCreateBrand } from '../app/api/brand/admin/create-brand/route';
+import { POST as postAdminTransferCampaign } from '../app/api/brand/admin/transfer-campaign/route';
 import { GET as getAuthSession } from '../app/api/auth/session/route';
 import { logSearchWithFunnel } from '../app/lib/search-log';
 import { recordBrandPaymentFunnelStage } from '../app/lib/funnel-tracking';
@@ -2035,8 +2037,241 @@ async function main() {
       'Auch bei paralleler Abrechnung ueber 2 Hybrid-Clips darf Creator 3 exakt max. 500,00 EUR erhalten',
     );
 
+    // 15. Deep Sake Deck Concierge-Modus: Kundenkonto anlegen, Kampagnen im Kundenkonto erstellen, 0-%-Fixpreis-Wallet-Escrow & Entwurf uebertragen
+    const nonAdminCreateBrandRes = await postAdminCreateBrand(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/create-brand', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'forbidden@deepsakedeck.test', companyName: 'Blocked Brand' }),
+      }),
+    );
+    assert.equal(nonAdminCreateBrandRes.status, 403, 'Nicht-Admin darf keine fremden Kundenkonten anlegen');
+
+    const createDeepSakeRes = await postAdminCreateBrand(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/create-brand', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email: 'founder@deepsakedeck.test',
+          companyName: 'Deep Sake Deck GmbH',
+          contactName: 'Deep Sake Gruender',
+          website: 'https://deepsakedeck.de',
+          billing: {
+            street: 'Spielweg 7',
+            postalCode: '10115',
+            city: 'Berlin',
+            country: 'DE',
+          },
+        }),
+      }),
+    );
+    assert.equal(createDeepSakeRes.status, 201);
+    const deepSakeJson = await createDeepSakeRes.json();
+    assert.equal(deepSakeJson.createdNow, true);
+    const deepSakeBrandId = String(deepSakeJson.brand.id);
+
+    // Idempotenter Zweitaufruf liefert bestehendes Konto (200, createdNow=false)
+    const createDeepSakeReplay = await postAdminCreateBrand(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/create-brand', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email: 'founder@deepsakedeck.test',
+          companyName: 'Deep Sake Deck GmbH',
+        }),
+      }),
+    );
+    assert.equal(createDeepSakeReplay.status, 200);
+    assert.equal((await createDeepSakeReplay.json()).createdNow, false);
+
+    // Nicht-Admin darf NICHT per targetBrandId im Namen von Deep Sake Deck anlegen (403)
+    const nonAdminConciergeRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          targetBrandId: deepSakeBrandId,
+          title: 'Unerlaubte Fremd-Kampagne',
+          compensationModel: 'fixed',
+          budgetPerVideoEur: 150,
+          totalBudgetEur: 750,
+          platforms: ['tiktok'],
+        }),
+      }),
+    );
+    assert.equal(nonAdminConciergeRes.status, 403);
+
+    // Sammelrechnung 2026: 1.250 EUR netto ins Deep-Sake-Deck-Wallet einbuchen (750 EUR Fixpreis + 500 EUR Pay-per-View)
+    const deepSakeCreditRes = await postAdminCreditWallet(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/credit-wallet', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          brandId: deepSakeBrandId,
+          mode: 'net_budget',
+          amountEur: 1250,
+          reference: 'invoice_deepsakedeck_2026_01',
+          dryRun: false,
+        }),
+      }),
+    );
+    assert.equal(deepSakeCreditRes.status, 200);
+    assert.equal((await ensureBrandWallet(client, deepSakeBrandId)).availableCents, 125_000);
+
+    // Kampagne 1 (Concierge): 150 EUR Fixpreis pro Video + optionales 0-%-Wallet-Escrow (750 EUR -> 100 % Creator-Pool, 0 EUR Fee)
+    const deepFixedRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          targetBrandId: deepSakeBrandId,
+          useWalletEscrow: true,
+          title: 'Deep Sake Deck – 5x UGC Videos (150 EUR)',
+          compensationModel: 'fixed',
+          budgetPerVideoEur: 150,
+          totalBudgetEur: 750,
+          usageRights: 'Volle Paid-Ads & Organic Nutzungsrechte',
+          platforms: ['files_only', 'tiktok'],
+          creatorPublicIds: ['UGC-AAAA111111'],
+        }),
+      }),
+    );
+    assert.equal(deepFixedRes.status, 201);
+    const deepFixedJson = await deepFixedRes.json();
+    assert.equal(deepFixedJson.actingAsAdmin, true);
+    assert.equal(deepFixedJson.ownerBrand.id, deepSakeBrandId);
+    assert.equal(deepFixedJson.campaign.status, 'active');
+    assert.equal(deepFixedJson.budgetReserved, true);
+    assert.equal(deepFixedJson.reservation.budgetCapCents, 75_000);
+    assert.equal(deepFixedJson.reservation.platformFeeBps, 0);
+    assert.equal(deepFixedJson.reservation.creatorPoolCapCents, 75_000);
+    assert.equal(deepFixedJson.reservation.releasedFeeCents, 0);
+    const deepFixedPublicId = String(deepFixedJson.campaign.publicId);
+
+    // Creator 1 liefert Video -> Super-Admin gibt frei -> 150,00 EUR aus Deep Sake Wallet (0 EUR Fee!)
+    const {
+      rows: [deepFixedApp],
+    } = await db.query<{ id: string }>(
+      `SELECT id FROM brand_campaign_applications WHERE campaign_id = $1 AND creator_id = $2`,
+      [deepFixedJson.campaign.id, creator1.id],
+    );
+    await patchApplication(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${deepFixedPublicId}/applications/${deepFixedApp.id}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'selected' }),
+      }),
+      { params: { id: deepFixedPublicId, appId: deepFixedApp.id } },
+    );
+    const deepSubRes = await postCreatorSubmit(
+      new NextRequest(`https://ugc-vz.de/api/creator/campaigns/${deepFixedPublicId}/submit`, {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: creator1Cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contentUrl: 'https://www.tiktok.com/@mira/video/deepsakedeck-150',
+          title: 'Deep Sake Deck Unboxing',
+          authenticityConfirmed: true,
+        }),
+      }),
+      { params: { id: deepFixedPublicId } },
+    );
+    assert.equal(deepSubRes.status, 201);
+    const deepSubId = String((await deepSubRes.json()).submission.id);
+    const c1BalBeforeDeepFixed = (await ensureCreatorBalance(client, creator1.id)).availableCents;
+    const deepApproveRes = await patchSubmission(
+      new NextRequest(`https://ugc-vz.de/api/brand/campaigns/${deepFixedPublicId}/submissions/${deepSubId}`, {
+        method: 'PATCH',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'approved', releasePayout: true }),
+      }),
+      { params: { id: deepFixedPublicId, subId: deepSubId } },
+    );
+    assert.equal(deepApproveRes.status, 200);
+    const deepApproveJson = await deepApproveRes.json();
+    assert.equal(deepApproveJson.settlement.settledNow, true);
+    assert.equal(deepApproveJson.settlement.fundingSource, 'reservation');
+    assert.equal(deepApproveJson.settlement.grantedCreatorCents, 15_000, '150,00 EUR gehen 1:1 an den Creator');
+    assert.equal(deepApproveJson.settlement.grantedFeeCents, 0, '0 EUR Gebuehr bei Fixpreis-Wallet-Escrow');
+    assert.equal((await ensureCreatorBalance(client, creator1.id)).availableCents, c1BalBeforeDeepFixed + 15_000);
+
+    // Kampagne 2 (Concierge): 500 EUR Pay-per-View direkt im Deep-Sake-Deck-Konto (zieht restliche 500 EUR aus dem Wallet)
+    const deepTkpRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          targetBrandId: deepSakeBrandId,
+          title: 'Deep Sake Deck – Pay-per-View Kampagne',
+          compensationModel: 'tkp',
+          tkpEurCents: 200,
+          totalBudgetEur: 500,
+          platforms: ['tiktok', 'instagram'],
+        }),
+      }),
+    );
+    assert.equal(deepTkpRes.status, 201);
+    const deepTkpJson = await deepTkpRes.json();
+    assert.equal(deepTkpJson.campaign.status, 'active');
+    assert.equal(deepTkpJson.budgetReserved, true);
+    assert.equal((await ensureBrandWallet(client, deepSakeBrandId)).availableCents, 0, '1.250 EUR = 750 + 500 EUR voll reserviert');
+
+    // Transfer-Schutz: Kampagne mit aktiver Reservierung darf NICHT nachtraeglich uebertragen werden (409 fail-closed)
+    const blockedTransferRes = await postAdminTransferCampaign(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/transfer-campaign', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ campaignPublicId: deepFixedPublicId, targetBrandId: hybridBrand.id }),
+      }),
+    );
+    assert.equal(blockedTransferRes.status, 409, 'Reservierte Kampagne darf aus Buchhaltungsgruenden nicht umgehaengt werden');
+
+    // Entwurf im eigenen Admin-Konto anlegen und sauber an Deep Sake Deck uebertragen
+    const adminDraftRes = await postBrandCampaigns(
+      new NextRequest('https://ugc-vz.de/api/brand/campaigns', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          saveAsDraft: true,
+          title: 'Deep Sake Deck – Vorbereiteter Entwurf',
+          compensationModel: 'tkp',
+          tkpEurCents: 200,
+          totalBudgetEur: 1000,
+          platforms: ['tiktok'],
+        }),
+      }),
+    );
+    assert.equal(adminDraftRes.status, 201);
+    const adminDraftPublicId = String((await adminDraftRes.json()).campaign.publicId);
+
+    const nonAdminTransferRes = await postAdminTransferCampaign(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/transfer-campaign', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: hybridBrandCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ campaignPublicId: adminDraftPublicId, targetBrandId: deepSakeBrandId }),
+      }),
+    );
+    assert.equal(nonAdminTransferRes.status, 403);
+
+    const transferOkRes = await postAdminTransferCampaign(
+      new NextRequest('https://ugc-vz.de/api/brand/admin/transfer-campaign', {
+        method: 'POST',
+        headers: { origin: 'https://ugc-vz.de', cookie: gordenCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ campaignPublicId: adminDraftPublicId, targetBrandId: deepSakeBrandId }),
+      }),
+    );
+    assert.equal(transferOkRes.status, 200);
+    const transferOkJson = await transferOkRes.json();
+    assert.equal(transferOkJson.transferredNow, true);
+    const {
+      rows: [transferredRow],
+    } = await db.query<{ brand_id: string }>(
+      `SELECT brand_id FROM brand_campaigns WHERE public_id = $1`,
+      [adminDraftPublicId],
+    );
+    assert.equal(String(transferredRow.brand_id), deepSakeBrandId);
+
     console.log(
-      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF + Brand Logo & Invite Transparency + Draft/Budget/Fail-Closed/Refund/Manual-SEPA-Payout + 149 EUR Flat-Fee (Mig 039) + Nebelkind Hybrid Base+Views E2E Guards',
+      'OK: End-to-End Paid Loop + Full Funnel Attribution + Pending Topup Cancel + Brand Super-Admin + Campaign Cost Summary PDF + Brand Logo & Invite Transparency + Draft/Budget/Fail-Closed/Refund/Manual-SEPA-Payout + 149 EUR Flat-Fee (Mig 039) + Nebelkind Hybrid Base+Views + Deep Sake Deck Concierge & Fixed-Escrow E2E Guards',
     );
   } finally {
     await db.close();

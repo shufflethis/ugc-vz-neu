@@ -1039,20 +1039,34 @@ export default function CampaignDetailClient({
                         </p>
                         <p className="text-xs leading-5 text-[#5C6470]">
                           {campaign.status === 'draft'
-                            ? 'Bei Einzelvideos zum Festpreis ohne Affiliate fallen derzeit 0 € Gebühren an — keine Vorkasse im Wallet nötig. Mit Klick auf Aktivieren gehen vorgemerkte Creator-Einladungen direkt raus.'
-                            : 'Absprachen, Abnahme und Abrechnung laufen direkt zwischen dir und dem Creator — UGC VZ zieht 0 % Gebühr ab.'}
+                            ? 'Bei Einzelvideos zum Festpreis ohne Affiliate fallen derzeit 0 € Gebühren an — direkt ohne Vorkasse starten oder optional aus dem Kunden-Wallet (inkl. Creator-Gutschrift) auszahlen.'
+                            : 'Standardmäßig laufen Abnahme & Auszahlung direkt zwischen dir und dem Creator (0 % Gebühr). Optional kannst du das Video-Budget auch aus dem Marken-Wallet reservieren, damit UGC VZ die Creator direkt auszahlt & Gutschriften erstellt.'}
                         </p>
                       </div>
-                      {campaign.status === 'draft' && (
-                        <button
-                          type="button"
-                          disabled={busyId === 'campaign'}
-                          onClick={() => patchCampaign({ status: 'active' })}
-                          className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
-                        >
-                          {busyId === 'campaign' ? 'Aktiviere …' : 'Kampagne kostenlos aktivieren & Einladungen senden'}
-                        </button>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {campaign.status === 'draft' && (
+                          <button
+                            type="button"
+                            disabled={busyId === 'campaign' || busyId === 'reserve'}
+                            onClick={() => patchCampaign({ status: 'active' })}
+                            className="rounded-button bg-[#06458F] min-h-[44px] px-4 py-2 text-sm font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                          >
+                            {busyId === 'campaign' ? 'Aktiviere …' : 'Kostenlos aktivieren (Direktabrechnung)'}
+                          </button>
+                        )}
+                        {campaign.totalBudgetEur && campaign.totalBudgetEur > 0 && (
+                          <button
+                            type="button"
+                            disabled={busyId === 'reserve' || busyId === 'campaign'}
+                            onClick={reserveBudgetAndActivate}
+                            className="rounded-button border border-[#06458F]/40 bg-white min-h-[44px] px-4 py-2 text-xs font-semibold text-[#06458F] hover:bg-[#EBF2FA] disabled:opacity-50"
+                          >
+                            {busyId === 'reserve'
+                              ? 'Reserviere …'
+                              : `${campaign.totalBudgetEur.toLocaleString('de-DE')} € aus Wallet reservieren (0 % Gebühr)`}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}

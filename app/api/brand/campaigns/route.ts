@@ -30,6 +30,7 @@ import {
   normalizeSearchLogId,
   recordBudgetReservedFunnelStage,
 } from '@/app/lib/funnel-tracking';
+import { requireBrandSuperAdmin } from '@/app/lib/brand-superadmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,8 +51,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (!isTrustedSameOrigin(request)) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  const brandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
-  if (!brandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
+  const sessionBrandId = verifyBrandSession(request.cookies.get(BRAND_SESSION_COOKIE)?.value);
+  if (!sessionBrandId) return NextResponse.json({ success: false, error: 'Nicht angemeldet.' }, { status: 401 });
   if (!isDatabaseConfigured()) return NextResponse.json({ success: false, error: 'Datenbank nicht verfügbar.' }, { status: 503 });
 
   let body: Record<string, unknown>;
@@ -65,8 +66,26 @@ export async function POST(request: NextRequest) {
   if (!title) return NextResponse.json({ success: false, error: 'Bitte gib einen Kampagnentitel an.' }, { status: 400 });
 
   const sql = getDatabase();
-  const brand = await getBrandAccount(sql, brandId);
+  const requestedTargetBrandId = cleanText(body.targetBrandId, 64);
+  let actingAsAdmin = false;
+  let brand = await getBrandAccount(sql, sessionBrandId);
   if (!brand) return NextResponse.json({ success: false, error: 'Konto nicht gefunden.' }, { status: 401 });
+
+  if (requestedTargetBrandId && requestedTargetBrandId !== sessionBrandId) {
+    const adminBrand = await requireBrandSuperAdmin(sql, sessionBrandId);
+    if (!adminBrand) {
+      return NextResponse.json(
+        { success: false, error: 'Nur interne UGC VZ Admins dürfen Kampagnen im Namen einer anderen Marke anlegen.' },
+        { status: 403 },
+      );
+    }
+    const targetBrand = await getBrandAccount(sql, requestedTargetBrandId);
+    if (!targetBrand) {
+      return NextResponse.json({ success: false, error: 'Ziel-Markenkonto nicht gefunden.' }, { status: 404 });
+    }
+    brand = targetBrand;
+    actingAsAdmin = true;
+  }
 
   const brandDisplayName = cleanText(body.brandDisplayName, 120) || brand.companyName || brand.contactName || 'Brand';
   const description = cleanMultiline(body.description, 3000);
@@ -86,6 +105,7 @@ export async function POST(request: NextRequest) {
   const rawBudgetEur = toPositiveIntOrNull(body.totalBudgetEur, 1_000_000);
   const totalBudgetEur =
     rawBudgetEur ?? (['affiliate', 'barter'].includes(compensationModel) ? CAMPAIGN_FLAT_FEE_EUR : null);
+  const budgetPerVideoEur = toPositiveIntOrNull(body.budgetPerVideoEur, 50_000);
   const rulesCheck = validateCampaignBusinessRules({
     compensationModel,
     totalBudgetEur,
@@ -97,15 +117,38 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: rulesCheck.error }, { status: 400 });
   }
 
+  const baseRequiresReservation = campaignRequiresBudgetReservation({
+    compensationModel,
+    affiliateEnabled,
+    requiresHighRiskBilling,
+  });
+  const useWalletEscrow = Boolean(body.useWalletEscrow) && !baseRequiresReservation;
+  if (useWalletEscrow && (!totalBudgetEur || totalBudgetEur <= 0)) {
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          'Für die Auszahlung über das Marken-Wallet (0 % Gebühr) bitte das geplante Video-Budget in Euro angeben (z. B. 750 € für 5 Videos à 150 €).',
+      },
+      { status: 400 },
+    );
+  }
+  if (useWalletEscrow && budgetPerVideoEur && totalBudgetEur && totalBudgetEur < budgetPerVideoEur) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Das reservierte Video-Budget (${totalBudgetEur} €) muss mindestens 1 Video à ${budgetPerVideoEur} € abdecken.`,
+      },
+      { status: 400 },
+    );
+  }
+
   try {
     const saveAsDraft = Boolean(body.saveAsDraft);
-    const requiresBudgetReservation = campaignRequiresBudgetReservation({
-      compensationModel,
-      affiliateEnabled,
-      requiresHighRiskBilling,
-    });
+    const requiresBudgetReservation = baseRequiresReservation || useWalletEscrow;
+    const canActivate = Boolean(brand.emailVerifiedAt || actingAsAdmin);
     const initialStatus: CampaignStatus =
-      saveAsDraft || requiresBudgetReservation || !brand.emailVerifiedAt ? 'draft' : 'active';
+      saveAsDraft || requiresBudgetReservation || !canActivate ? 'draft' : 'active';
 
     const created = await createBrandCampaign(sql, brand, {
       title,
@@ -115,7 +158,7 @@ export async function POST(request: NextRequest) {
       platforms,
       deliverables: cleanText(body.deliverables, 240),
       compensationModel,
-      budgetPerVideoEur: toPositiveIntOrNull(body.budgetPerVideoEur, 50_000),
+      budgetPerVideoEur,
       totalBudgetEur,
       tkpEurCents: toPositiveIntOrNull(body.tkpEurCents, 50_000),
       maxPayoutPerCreatorCents: parseMaxPayoutPerCreatorCents({
@@ -161,16 +204,18 @@ export async function POST(request: NextRequest) {
       sourceSurface: 'brand_workspace',
     });
 
-    if (!saveAsDraft && brand.emailVerifiedAt && requiresBudgetReservation && totalBudgetEur) {
-      let feeBps = STANDARD_BRAND_FEE_BPS;
-      try {
-        const [feeRow] = (await sql.query(
-          `SELECT platform_fee_bps FROM brand_campaigns WHERE id = $1 LIMIT 1`,
-          [created.id],
-        )) as unknown as Array<{ platform_fee_bps?: number | null }>;
-        if (feeRow?.platform_fee_bps != null) feeBps = Number(feeRow.platform_fee_bps);
-      } catch {
-        // Fallback auf Standard-Gebuehr
+    if (!saveAsDraft && canActivate && requiresBudgetReservation && totalBudgetEur) {
+      let feeBps = useWalletEscrow ? 0 : STANDARD_BRAND_FEE_BPS;
+      if (!useWalletEscrow) {
+        try {
+          const [feeRow] = (await sql.query(
+            `SELECT platform_fee_bps FROM brand_campaigns WHERE id = $1 LIMIT 1`,
+            [created.id],
+          )) as unknown as Array<{ platform_fee_bps?: number | null }>;
+          if (feeRow?.platform_fee_bps != null) feeBps = Number(feeRow.platform_fee_bps);
+        } catch {
+          // Fallback auf Standard-Gebuehr
+        }
       }
 
       try {
@@ -179,6 +224,7 @@ export async function POST(request: NextRequest) {
           campaignId: created.id,
           budgetCapCents: totalBudgetEur * 100,
           platformFeeBps: feeBps,
+          flatFeeCents: feeBps === 0 ? 0 : undefined,
         });
         await sql.query(
           `UPDATE brand_campaigns SET status = 'active', updated_at = now() WHERE id = $1`,
@@ -210,6 +256,17 @@ export async function POST(request: NextRequest) {
         reservationRequired: requiresBudgetReservation && !reservation,
         reservation,
         reservationError,
+        ...(actingAsAdmin
+          ? {
+              actingAsAdmin: true,
+              ownerBrand: {
+                id: brand.id,
+                email: brand.email,
+                companyName: brand.companyName,
+                contactName: brand.contactName,
+              },
+            }
+          : {}),
       },
       { status: 201 },
     );

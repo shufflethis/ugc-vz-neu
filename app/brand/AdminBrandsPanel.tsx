@@ -3,14 +3,17 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  ArrowRightLeft,
   Banknote,
   CheckCircle2,
   Download,
   ExternalLink,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
+  UserPlus,
   Wallet,
   XCircle,
 } from 'lucide-react';
@@ -24,6 +27,15 @@ import type {
 } from '@/app/lib/brand-superadmin';
 import type { CompensationModel } from '@/app/lib/brand-workspace';
 import { fmtEur } from './wallet/useBrandWallet';
+
+export interface ConciergeTargetBrand {
+  id: string;
+  email: string;
+  companyName: string;
+  contactName: string;
+  website: string;
+  availableCents: number;
+}
 
 const STATUS_BADGES: Record<string, { label: string; cls: string }> = {
   active: { label: 'Aktiv', cls: 'bg-emerald-50 text-emerald-800' },
@@ -84,7 +96,11 @@ interface CreditPreview {
   walletAvailableAfterCents: number;
 }
 
-export default function AdminBrandsPanel() {
+export default function AdminBrandsPanel({
+  onStartCampaignForBrand,
+}: {
+  onStartCampaignForBrand?: (target: ConciergeTargetBrand) => void;
+} = {}) {
   const [data, setData] = useState<AdminBrandsOverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -92,6 +108,23 @@ export default function AdminBrandsPanel() {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'draft' | 'paused' | 'completed'>('all');
   const [cancellingTopupId, setCancellingTopupId] = useState<string | null>(null);
+
+  // Neues Kundenkonto im Concierge-Modus anlegen
+  const [createBrandOpen, setCreateBrandOpen] = useState(false);
+  const [newBrandEmail, setNewBrandEmail] = useState('');
+  const [newBrandCompany, setNewBrandCompany] = useState('');
+  const [newBrandContact, setNewBrandContact] = useState('');
+  const [newBrandWebsite, setNewBrandWebsite] = useState('');
+  const [newBrandStreet, setNewBrandStreet] = useState('');
+  const [newBrandZip, setNewBrandZip] = useState('');
+  const [newBrandCity, setNewBrandCity] = useState('');
+  const [newBrandCountry, setNewBrandCountry] = useState('DE');
+  const [newBrandVatId, setNewBrandVatId] = useState('');
+  const [createBrandBusy, setCreateBrandBusy] = useState(false);
+  const [createBrandError, setCreateBrandError] = useState('');
+
+  // Entwurf / unreservierte Kampagne an Kundenkonto uebertragen
+  const [transferBusyPublicId, setTransferBusyPublicId] = useState<string | null>(null);
 
   // Agentur-Guthaben-Buchung (Inline-Panel pro Brand-Konto)
   const [creditTargetBrand, setCreditTargetBrand] = useState<AdminBrandOverviewItem | null>(null);
@@ -149,6 +182,83 @@ export default function AdminBrandsPanel() {
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  const handleCreateBrand = async (e: FormEvent) => {
+    e.preventDefault();
+    setCreateBrandBusy(true);
+    setCreateBrandError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/brand/admin/create-brand', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: newBrandEmail.trim(),
+          companyName: newBrandCompany.trim(),
+          contactName: newBrandContact.trim(),
+          website: newBrandWebsite.trim(),
+          billing: {
+            company: newBrandCompany.trim() || newBrandContact.trim(),
+            street: newBrandStreet.trim(),
+            postalCode: newBrandZip.trim(),
+            city: newBrandCity.trim(),
+            country: newBrandCountry,
+            vatId: newBrandVatId.trim(),
+          },
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Kundenkonto konnte nicht angelegt werden.');
+      }
+      setCreateBrandOpen(false);
+      setNewBrandEmail('');
+      setNewBrandCompany('');
+      setNewBrandContact('');
+      setNewBrandWebsite('');
+      setNewBrandStreet('');
+      setNewBrandZip('');
+      setNewBrandCity('');
+      setNewBrandVatId('');
+      setNotice(
+        json.createdNow
+          ? `Kundenkonto „${json.brand?.companyName || json.brand?.email}“ (${json.brand?.email}) angelegt & verifiziert — du kannst jetzt direkt Guthaben einbuchen oder Kampagnen im Kundenkonto anlegen.`
+          : `Kundenkonto „${json.brand?.companyName || json.brand?.email}“ (${json.brand?.email}) existiert bereits und ist sofort einsatzbereit.`,
+      );
+      await loadOverview();
+    } catch (err) {
+      setCreateBrandError(err instanceof Error ? err.message : 'Kundenkonto konnte nicht angelegt werden.');
+    } finally {
+      setCreateBrandBusy(false);
+    }
+  };
+
+  const handleTransferCampaign = async (campaignPublicId: string, targetBrandId: string) => {
+    setTransferBusyPublicId(campaignPublicId);
+    setNotice('');
+    setError('');
+    try {
+      const res = await fetch('/api/brand/admin/transfer-campaign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ campaignPublicId, targetBrandId }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Kampagne konnte nicht zugeordnet werden.');
+      }
+      setNotice(
+        json.transferredNow
+          ? `Kampagne ${campaignPublicId} wurde sauber an „${json.targetBrand?.companyName || json.targetBrand?.email}“ übertragen.`
+          : `Kampagne ${campaignPublicId} gehört bereits diesem Kundenkonto.`,
+      );
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Kampagne konnte nicht zugeordnet werden.');
+    } finally {
+      setTransferBusyPublicId(null);
+    }
+  };
 
   const openRefundAction = (req: AdminRefundRequestItem) => {
     if (activeRefundId === req.id) {
@@ -571,7 +681,13 @@ export default function AdminBrandsPanel() {
         ) : (
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             {filteredCampaigns.map((camp) => (
-              <AdminCampaignCard key={camp.id} camp={camp} />
+              <AdminCampaignCard
+                key={camp.id}
+                camp={camp}
+                brands={data?.brands || []}
+                transferBusy={transferBusyPublicId === camp.publicId}
+                onTransfer={handleTransferCampaign}
+              />
             ))}
           </div>
         )}
@@ -579,11 +695,171 @@ export default function AdminBrandsPanel() {
 
       {/* Section 2: Alle Brand-Konten & Wallets */}
       <section aria-labelledby="admin-all-brands-heading" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 id="admin-all-brands-heading" className="text-lg font-bold text-[#202124]">
             Marken-Konten &amp; Wallets ({filteredBrands.length})
           </h3>
+          <button
+            type="button"
+            onClick={() => {
+              setCreateBrandOpen((v) => !v);
+              setCreateBrandError('');
+            }}
+            className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-button px-4 text-xs font-semibold transition-colors ${
+              createBrandOpen
+                ? 'border border-[#06458F] bg-[#EBF2FA] text-[#06458F]'
+                : 'bg-[#06458F] text-white hover:bg-[#053673]'
+            }`}
+          >
+            <UserPlus size={14} aria-hidden="true" />
+            {createBrandOpen ? 'Formular schließen' : 'Neues Kundenkonto anlegen'}
+          </button>
         </div>
+
+        {createBrandOpen && (
+          <form
+            onSubmit={handleCreateBrand}
+            className="space-y-4 rounded-card border border-[#06458F]/30 bg-[#F5F7FA] p-5"
+          >
+            <div>
+              <h4 className="text-sm font-bold text-[#202124]">
+                Neues Kundenkonto im Concierge-Modus anlegen
+              </h4>
+              <p className="mt-0.5 text-xs text-[#5C6470]">
+                Legt das Konto direkt verifiziert inkl. Wallet &amp; Rechnungsadresse an. Du kannst danach sofort
+                Guthaben einbuchen, die B2B-Rechnung herunterladen und Kampagnen im Namen des Kunden erstellen. Der
+                Kunde loggt sich später einfach per 6-stelligem Code mit seiner E-Mail ein.
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="text-xs font-semibold text-[#202124]">
+                <span className="mb-1 block">Geschäftliche E-Mail *</span>
+                <input
+                  type="email"
+                  required
+                  value={newBrandEmail}
+                  onChange={(e) => setNewBrandEmail(e.target.value)}
+                  placeholder="gruender@deepsakedeck.de"
+                  className={fieldClass}
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#202124]">
+                <span className="mb-1 block">Firma / Brand-Name *</span>
+                <input
+                  type="text"
+                  required
+                  value={newBrandCompany}
+                  onChange={(e) => setNewBrandCompany(e.target.value)}
+                  placeholder="Deep Sake Deck GmbH"
+                  className={fieldClass}
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#202124]">
+                <span className="mb-1 block">Ansprechpartner</span>
+                <input
+                  type="text"
+                  value={newBrandContact}
+                  onChange={(e) => setNewBrandContact(e.target.value)}
+                  placeholder="Max Mustermann"
+                  className={fieldClass}
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#202124]">
+                <span className="mb-1 block">Website / Shop-URL</span>
+                <input
+                  type="text"
+                  value={newBrandWebsite}
+                  onChange={(e) => setNewBrandWebsite(e.target.value)}
+                  placeholder="https://deepsakedeck.de"
+                  className={fieldClass}
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <label className="text-xs font-semibold text-[#202124] lg:col-span-2">
+                <span className="mb-1 block">Straße &amp; Hausnr. (optional für Rechnung)</span>
+                <input
+                  type="text"
+                  value={newBrandStreet}
+                  onChange={(e) => setNewBrandStreet(e.target.value)}
+                  placeholder="Musterstraße 12"
+                  className={fieldClass}
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#202124]">
+                <span className="mb-1 block">PLZ</span>
+                <input
+                  type="text"
+                  value={newBrandZip}
+                  onChange={(e) => setNewBrandZip(e.target.value)}
+                  placeholder="10115"
+                  className={fieldClass}
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#202124]">
+                <span className="mb-1 block">Ort</span>
+                <input
+                  type="text"
+                  value={newBrandCity}
+                  onChange={(e) => setNewBrandCity(e.target.value)}
+                  placeholder="Berlin"
+                  className={fieldClass}
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-xs font-semibold text-[#202124]">
+                  <span className="mb-1 block">Land</span>
+                  <select
+                    value={newBrandCountry}
+                    onChange={(e) => setNewBrandCountry(e.target.value)}
+                    className={fieldClass}
+                  >
+                    <option value="DE">DE</option>
+                    <option value="AT">AT</option>
+                    <option value="CH">CH</option>
+                    <option value="EU">EU</option>
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-[#202124]">
+                  <span className="mb-1 block">USt-IdNr.</span>
+                  <input
+                    type="text"
+                    value={newBrandVatId}
+                    onChange={(e) => setNewBrandVatId(e.target.value)}
+                    placeholder="DE..."
+                    className={fieldClass}
+                  />
+                </label>
+              </div>
+            </div>
+
+            {createBrandError && (
+              <p role="alert" className="text-xs font-semibold text-[#D10523]">
+                {createBrandError}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCreateBrandOpen(false)}
+                className="min-h-[40px] rounded-button border border-[#DCE2EA] bg-white px-4 text-xs font-semibold text-[#202124] hover:border-[#06458F]"
+              >
+                Abbrechen
+              </button>
+              <button
+                type="submit"
+                disabled={createBrandBusy}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-button bg-[#06458F] px-5 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+              >
+                <UserPlus size={14} aria-hidden="true" />
+                {createBrandBusy ? 'Lege an …' : 'Kundenkonto anlegen'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {filteredBrands.length === 0 ? (
           <div className="rounded-card border border-[#DCE2EA] bg-[#F5F7FA] p-6 text-sm text-[#5C6470]">
@@ -634,7 +910,7 @@ export default function AdminBrandsPanel() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <div className="rounded-input border border-[#DCE2EA] bg-[#F5F7FA] px-3.5 py-2 text-right">
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C6470]">
                           Wallet verfügbar / reserviert
@@ -645,6 +921,25 @@ export default function AdminBrandsPanel() {
                           <span>{fmtEur(brand.reservedCents)}</span>
                         </p>
                       </div>
+                      {onStartCampaignForBrand && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onStartCampaignForBrand({
+                              id: brand.id,
+                              email: brand.email,
+                              companyName: brand.companyName,
+                              contactName: brand.contactName,
+                              website: brand.website,
+                              availableCents: brand.availableCents,
+                            })
+                          }
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-button border border-[#06458F] bg-white px-3.5 text-xs font-semibold text-[#06458F] transition-colors hover:bg-[#EBF2FA]"
+                        >
+                          <Plus size={14} aria-hidden="true" />
+                          Kampagne anlegen
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openCreditForm(brand)}
@@ -1302,13 +1597,30 @@ function formatAdminRate(camp: AdminCampaignOverviewItem): string {
   return MODEL_LABELS[camp.compensationModel] || camp.compensationModel;
 }
 
-function AdminCampaignCard({ camp }: { camp: AdminCampaignOverviewItem }) {
+function AdminCampaignCard({
+  camp,
+  brands,
+  transferBusy,
+  onTransfer,
+}: {
+  camp: AdminCampaignOverviewItem;
+  brands: AdminBrandOverviewItem[];
+  transferBusy: boolean;
+  onTransfer: (campaignPublicId: string, targetBrandId: string) => Promise<void>;
+}) {
   const statusInfo = STATUS_BADGES[camp.status] || STATUS_BADGES.draft;
   const openClips = Math.max(0, camp.counts.submissions - camp.counts.approvedSubmissions);
   const maxCreatorEur = camp.maxPayoutPerCreatorCents
     ? Math.round(camp.maxPayoutPerCreatorCents / 100)
     : null;
   const displayBrand = camp.brandDisplayName || camp.brandCompanyName || 'Unbekannte Marke';
+  const otherBrands = brands.filter((b) => b.id !== camp.brandId);
+  const canTransfer =
+    !camp.reservation
+    && (camp.status === 'draft' || camp.compensationModel === 'fixed')
+    && otherBrands.length > 0;
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [selectedBrandId, setSelectedBrandId] = useState('');
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-card border border-[#DCE2EA] bg-white shadow-[0_1px_3px_rgba(6,69,143,0.05)] transition-all hover:-translate-y-0.5 hover:border-[#06458F] hover:shadow-[0_10px_28px_rgba(6,69,143,0.10)]">
@@ -1440,19 +1752,75 @@ function AdminCampaignCard({ camp }: { camp: AdminCampaignOverviewItem }) {
           </div>
         </dl>
 
-        <div className="mt-auto pt-4">
+        <div className="mt-auto space-y-2 pt-4">
           {openClips > 0 && (
-            <p className="mb-2 text-xs font-bold text-[#C90522]">
+            <p className="text-xs font-bold text-[#C90522]">
               {openClips === 1 ? '1 Clip wartet auf Prüfung' : `${openClips} Clips warten auf Prüfung`}
             </p>
           )}
-          <Link
-            href={`/brand/kampagnen/${camp.publicId}`}
-            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-button border border-[#06458F] bg-white px-4 text-xs font-semibold text-[#06458F] transition-colors hover:bg-[#06458F] hover:text-white"
-          >
-            Kampagne öffnen
-            <ExternalLink size={13} aria-hidden="true" />
-          </Link>
+          {canTransfer && transferOpen && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!selectedBrandId) return;
+                void onTransfer(camp.publicId, selectedBrandId).then(() => {
+                  setTransferOpen(false);
+                  setSelectedBrandId('');
+                });
+              }}
+              className="space-y-2 rounded-input border border-[#06458F]/25 bg-[#F5F7FA] p-2.5"
+            >
+              <select
+                required
+                value={selectedBrandId}
+                onChange={(e) => setSelectedBrandId(e.target.value)}
+                className="min-h-[36px] w-full rounded-input border border-[#DCE2EA] bg-white px-2.5 text-xs text-[#202124] outline-none focus:border-[#06458F]"
+              >
+                <option value="">Kundenkonto auswählen …</option>
+                {otherBrands.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.companyName || b.contactName || b.email} ({b.email})
+                  </option>
+                ))}
+              </select>
+              <div className="flex gap-1.5">
+                <button
+                  type="submit"
+                  disabled={transferBusy || !selectedBrandId}
+                  className="min-h-[34px] flex-1 rounded-button bg-[#06458F] px-3 text-xs font-semibold text-white hover:bg-[#053673] disabled:opacity-50"
+                >
+                  {transferBusy ? 'Ordne zu …' : 'Übertragen'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTransferOpen(false)}
+                  className="min-h-[34px] rounded-button border border-[#DCE2EA] bg-white px-2.5 text-xs font-semibold text-[#5C6470] hover:text-[#202124]"
+                >
+                  Abbrechen
+                </button>
+              </div>
+            </form>
+          )}
+          <div className="flex gap-2">
+            <Link
+              href={`/brand/kampagnen/${camp.publicId}`}
+              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-button border border-[#06458F] bg-white px-3 text-xs font-semibold text-[#06458F] transition-colors hover:bg-[#06458F] hover:text-white"
+            >
+              Kampagne öffnen
+              <ExternalLink size={13} aria-hidden="true" />
+            </Link>
+            {canTransfer && (
+              <button
+                type="button"
+                onClick={() => setTransferOpen((v) => !v)}
+                title="Kampagne einem anderen Kundenkonto zuordnen"
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-button border border-[#DCE2EA] bg-[#F5F7FA] px-3 text-xs font-semibold text-[#202124] hover:border-[#06458F] hover:text-[#06458F]"
+              >
+                <ArrowRightLeft size={13} aria-hidden="true" />
+                Zuordnen
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </article>
